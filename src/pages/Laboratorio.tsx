@@ -88,7 +88,7 @@ export function FilaMS({ destaque, destaqueColheita }: { destaque: string | null
       {milho.length > 0 && (
         <div className="lab-grupo">
           <div className="lab-cabecalho estatico">
-            <Icone nome="colheita" />
+            <Icone nome="milho" />
             <strong>Milho reidratado</strong>
             <span className="espaco" />
             <span className="selo selo-alto">{milho.length} sem MS</span>
