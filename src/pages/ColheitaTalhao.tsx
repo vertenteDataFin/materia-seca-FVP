@@ -7,6 +7,7 @@ import {
   fmtSaida,
   liquidoKg,
   msColheitaPorTalhao,
+  normalizarPlaca,
   referenciaDoTalhao,
   textoProgresso,
   tituloProgresso,
@@ -16,6 +17,7 @@ import { fmt } from '../util';
 import type { Talhao } from '../tipos';
 import { peFdnDaAmostra, rotuloPeFdn, textoPeFdn, useConfigFdn } from '../fdn';
 import { PercentuaisPenn } from '../PennState';
+import { veiculoDaPlaca } from '../veiculos';
 
 const MAX_CARGAS = 10;
 
@@ -42,6 +44,18 @@ export default function ColheitaTalhao({ talhao: t }: { talhao: Talhao }) {
 
   if (!info) return null;
   const { andamento: a, pesadas, amostras, msCol } = info;
+  // Líquido total por caminhão (todas as cargas pesadas do talhão), do maior para o menor
+  const grupos = new Map<string, { placa: string; numero: number | null; n: number; t: number; motoristas: Set<string> }>();
+  for (const c of pesadas) {
+    const placa = normalizarPlaca(c.placa);
+    const g = grupos.get(placa) ?? { placa, numero: veiculoDaPlaca(dados?.veiculos ?? [], placa)?.numero ?? null, n: 0, t: 0, motoristas: new Set<string>() };
+    g.n++;
+    g.t += (liquidoKg(c) ?? 0) / 1000;
+    if (c.motorista) g.motoristas.add(c.motorista);
+    grupos.set(placa, g);
+  }
+  const porCaminhao = [...grupos.values()].sort((x, y) => y.t - x.t).map((g) => ({ ...g, motoristas: [...g.motoristas].join(', ') }));
+  const totalT = porCaminhao.reduce((s, g) => s + g.t, 0);
 
   if (!a && !amostras.length) {
     return (
@@ -121,6 +135,43 @@ export default function ColheitaTalhao({ talhao: t }: { talhao: Talhao }) {
                     </tr>
                   );
                 })}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+
+      {porCaminhao.length > 0 && (
+        <>
+          <h4>Líquido por caminhão</h4>
+          <div className="rolagem">
+            <table className="tabela-cartoes lista-compacta">
+              <thead>
+                <tr>
+                  <th>Caminhão</th>
+                  <th className="n">Cargas</th>
+                  <th className="n oculta-cel">Média t</th>
+                  <th className="n">Líquido t</th>
+                </tr>
+              </thead>
+              <tbody>
+                {porCaminhao.map((k) => (
+                  <tr key={k.placa}>
+                    <td className="nome-talhao largo-cel">
+                      <strong className="sem-quebra">{k.numero != null ? `${k.numero} · ` : ''}{k.placa || 'sem placa'}</strong>
+                      {k.motoristas && <span className="mudo"><small> · {k.motoristas}</small></span>}
+                    </td>
+                    <td className="n" data-rotulo="Cargas">{k.n}</td>
+                    <td className="n oculta-cel" data-rotulo="Média t">{fmt(k.t / k.n, 2)}</td>
+                    <td className="n" data-rotulo="Líquido t"><strong>{fmt(k.t, 2)}</strong> <small className="mudo">{fmt((k.t / totalT) * 100, 0)}%</small></td>
+                  </tr>
+                ))}
+                <tr className="linha-total">
+                  <td className="nome-talhao largo-cel"><strong>Total</strong></td>
+                  <td className="n" data-rotulo="Cargas"><strong>{pesadas.length}</strong></td>
+                  <td className="n oculta-cel" data-rotulo="Média t">{fmt(totalT / pesadas.length, 2)}</td>
+                  <td className="n" data-rotulo="Líquido t"><strong>{fmt(totalT, 2)}</strong></td>
+                </tr>
               </tbody>
             </table>
           </div>
