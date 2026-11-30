@@ -1,5 +1,5 @@
 import { fmtSaida } from './colheita';
-import { granulometriaMilho, METAS_MILHO, msMilho, PENEIRAS_MILHO } from './milhoReidratado';
+import { granulometriaMilho, METAS_MILHO, MS_MILHO, msMilho, PENEIRAS_MILHO, situacaoMSMilho, TEXTO_SITUACAO_MS_MILHO } from './milhoReidratado';
 import type { AmostraMilho } from './tipos';
 
 /**
@@ -131,23 +131,19 @@ function desenhar(ctx: CanvasRenderingContext2D, a: AmostraMilho): number {
   });
   y += h3 + 64;
 
-  // MS em destaque (amarelo)
+  // MS: verde entre 60 e 64% (meta), vermelho fora; sem aferição, amarelo
   texto(ctx, 'MATÉRIA SECA', MARGEM, y, 26, COR.mudo, 700);
+  texto(ctx, `meta ${MS_MILHO.meta}% · máximo ${MS_MILHO.max}%`, LARGURA - MARGEM, y, 26, COR.mudo, 600, 'right');
   y += 24;
-  const hMs = 200;
-  retangulo(ctx, MARGEM, y, interno, hMs, 18, COR.amarelo, COR.amarelo, 2);
-  texto(ctx, 'MS', LARGURA / 2, y + 50, 28, COR.amareloSuave, 700, 'center');
-  texto(ctx, ms == null ? '—' : `${num(ms)}%`, LARGURA / 2, y + 128, 64, COR.amareloTexto, 800, 'center');
-  texto(
-    ctx,
-    ms == null ? 'aguardando a aferição' : `seco ${num(a.pesoSecoG, 0)} g de ${num(a.pesoUmidoG, 0)} g de MN`,
-    LARGURA / 2,
-    y + 172,
-    24,
-    COR.amareloSuave,
-    500,
-    'center',
-  );
+  const hMs = 240;
+  const s = situacaoMSMilho(ms);
+  const corMs = !s ? COR.amareloTexto : s === 'ok' ? COR.verde : COR.vermelho;
+  if (!s) retangulo(ctx, MARGEM, y, interno, hMs, 18, COR.amarelo, COR.amarelo, 2);
+  else retangulo(ctx, MARGEM, y, interno, hMs, 18, s === 'ok' ? COR.verdeClaro : COR.vermelhoClaro, corMs, 3);
+  texto(ctx, 'MS', LARGURA / 2, y + 50, 28, !s ? COR.amareloSuave : COR.texto, 700, 'center');
+  texto(ctx, ms == null ? '—' : `${num(ms)}%`, LARGURA / 2, y + 128, 64, corMs, 800, 'center');
+  texto(ctx, s ? TEXTO_SITUACAO_MS_MILHO[s].toUpperCase() : 'AGUARDANDO A AFERIÇÃO', LARGURA / 2, y + 172, 26, corMs, 700, 'center');
+  if (ms != null) texto(ctx, `seco ${num(a.pesoSecoG, 0)} g de ${num(a.pesoUmidoG, 0)} g de MN`, LARGURA / 2, y + 212, 24, COR.mudo, 500, 'center');
   return y + hMs + MARGEM;
 }
 

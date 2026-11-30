@@ -4,9 +4,8 @@ import { granulometriaMilho, lancarSecoMilho, msMilho, PENEIRAS_MILHO, UMIDO_PAD
 import { fmtSaida } from '../colheita';
 import { CampoNumero } from '../components';
 import { usePermissoes } from '../permissoes';
-import { fmt } from '../util';
 import type { AmostraMilho } from '../tipos';
-import { LegendaMilho, MetasMilho, PctPeneiraMilho } from '../MetasMilho';
+import { LegendaMilho, MetasMilho, MSMilho, PctPeneiraMilho } from '../MetasMilho';
 import { gerarImagemAmostraMilho } from '../imagemAmostraMilho';
 import { compartilharOuBaixarImagem } from '../imagemAmostraColheita';
 import { BotaoFoto, MAX_FOTOS, MiniaturasFotos } from '../FotosAmostraMilho';
@@ -58,7 +57,7 @@ export default function AmostrasMilhoCard({ destaque }: { destaque: string | nul
                       <div className="mudo so-cel"><small>{a.silo}</small></div>
                     </td>
                     <td className="oculta-cel">{a.silo}</td>
-                    <td className="n" data-rotulo="MS %">{ms == null ? <span className="mudo">aguardando</span> : fmt(ms)}</td>
+                    <td className="n" data-rotulo="MS %"><MSMilho ms={ms} /></td>
                     <td className="n col-penn" data-rotulo="Metas">{g ? <MetasMilho g={g} /> : <span className="mudo">—</span>}</td>
                   </tr>
                   {aberta === a.id && (
@@ -117,10 +116,15 @@ function EdicaoAmostraMilho({ a, podeExcluir }: { a: AmostraMilho; podeExcluir: 
         <label>
           Seco (g) de {a.pesoUmidoG ?? UMIDO_PADRAO_MILHO_G} g
           <CampoNumero valor={a.pesoSecoG} ariaLabel="Peso seco" placeholder="seco (g)" aoSalvar={(v) => atualizarAmostraMilho(a.id, lancarSecoMilho(a, v))} />
-          <small className="mudo">MS {fmt(msMilho(a))} %</small>
+          <small className="mudo">MS {msMilho(a) == null ? '—' : <MSMilho ms={msMilho(a)} />}</small>
         </label>
       </div>
-      {g && <p className="resumo-pefdn"><strong>Metas:</strong> <MetasMilho g={g} /></p>}
+      {(g || msMilho(a) != null) && (
+        <p className="resumo-pefdn">
+          <strong>Metas:</strong> {g && <MetasMilho g={g} />}
+          {msMilho(a) != null && <>{g && <span className="mudo"> · </span>}<span className="mudo">MS </span><MSMilho ms={msMilho(a)} comMeta /></>}
+        </p>
+      )}
       <MiniaturasFotos fotos={fotos} podeExcluir={podeExcluir} />
       {fotos.length > 0 && <p className="mudo"><small>As fotos ficam guardadas por {DIAS_FOTO} dias e depois são apagadas.</small></p>}
       <div className="acoes">

@@ -1,4 +1,4 @@
-import { METAS_MILHO, PENEIRAS_MILHO, type GranulometriaMilho } from './milhoReidratado';
+import { METAS_MILHO, MS_MILHO, PENEIRAS_MILHO, situacaoMSMilho, TEXTO_SITUACAO_MS_MILHO, type GranulometriaMilho } from './milhoReidratado';
 import { fmt } from './util';
 
 /** Meta que cobre só esta peneira (6 mm); nas outras a meta é da soma, mostrada em MetasMilho. */
@@ -33,11 +33,23 @@ export function MetasMilho({ g }: { g: GranulometriaMilho }) {
   );
 }
 
+/** MS (%) com a cor da meta: verde entre 60 e 64%, vermelho fora. */
+export function MSMilho({ ms, comMeta = false }: { ms: number | null; comMeta?: boolean }) {
+  const s = situacaoMSMilho(ms);
+  if (ms == null || !s) return <span className="mudo">aguardando</span>;
+  return (
+    <span title={`${TEXTO_SITUACAO_MS_MILHO[s]} (${MS_MILHO.texto})`}>
+      <span className={s === 'ok' ? 'penn-ok' : 'penn-fora'}>{fmt(ms, 1)}%</span>
+      {comMeta && <small className="mudo"> {TEXTO_SITUACAO_MS_MILHO[s]} ({MS_MILHO.texto})</small>}
+    </span>
+  );
+}
+
 /** Legenda das metas do milho reidratado. */
 export function LegendaMilho() {
   return (
     <span className="legenda-penn">
-      Peneiras {PENEIRAS_MILHO.map((p) => p.curto).join(' · ')}. Meta: {METAS_MILHO.map((m) => `${m.rotulo} ${m.texto}`).join(' · ')}.{' '}
+      Peneiras {PENEIRAS_MILHO.map((p) => p.curto).join(' · ')}. Meta: {METAS_MILHO.map((m) => `${m.rotulo} ${m.texto}`).join(' · ')} · MS de {MS_MILHO.meta}% a {MS_MILHO.max}%.{' '}
       <span className="penn-ok">verde</span> = dentro, <span className="penn-fora">vermelho</span> = fora.
     </span>
   );

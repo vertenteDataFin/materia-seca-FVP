@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { granulometriaMilho, lancarSecoMilho, msMilho, proximoCodigoMilho } from './milhoReidratado';
+import { granulometriaMilho, lancarSecoMilho, msMilho, proximoCodigoMilho, situacaoMSMilho } from './milhoReidratado';
+
+describe('meta de MS do milho reidratado (60% a 64%)', () => {
+  it('dentro, abaixo e acima, pelo valor mostrado (1 casa)', () => {
+    expect([59.9, 59.96, 60, 62, 64, 64.04, 64.1, null].map(situacaoMSMilho)).toEqual(['abaixo', 'ok', 'ok', 'ok', 'ok', 'ok', 'acima', null]);
+  });
+});
 
 const pesos = (p6: number | null, p325: number, p2: number, p125: number, f: number) => ({
   peneira6G: p6, peneira325G: p325, peneira2G: p2, peneira125G: p125, fundoG: f,

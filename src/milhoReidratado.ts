@@ -65,6 +65,24 @@ export function msMilho(a: Pick<AmostraMilho, 'pesoUmidoG' | 'pesoSecoG'>): numb
   return teorMS(a);
 }
 
+/** Meta de MS do milho reidratado (fazenda, 30/11/2026): 60%, com máximo de 64%. */
+export const MS_MILHO = { meta: 60, max: 64, texto: 'meta 60% · máx. 64%' } as const;
+
+export type SituacaoMSMilho = 'ok' | 'abaixo' | 'acima';
+
+/** Dentro da faixa 60–64% ('ok'), abaixo da meta (úmido demais) ou acima do máximo (seco demais). */
+export function situacaoMSMilho(ms: number | null): SituacaoMSMilho | null {
+  if (ms == null) return null;
+  const r = Math.round(ms * 10) / 10; // como aparece na tela
+  return r < MS_MILHO.meta ? 'abaixo' : r > MS_MILHO.max ? 'acima' : 'ok';
+}
+
+export const TEXTO_SITUACAO_MS_MILHO: Record<SituacaoMSMilho, string> = {
+  ok: 'dentro da meta',
+  abaixo: 'abaixo da meta',
+  acima: 'acima do máximo',
+};
+
 /** Próximo código do dia: "MR-2611-1", "MR-2611-2"… (segue o maior já usado). */
 export function proximoCodigoMilho(coletadaEm: string, existentes: Pick<AmostraMilho, 'codigo'>[]): string {
   const [, m, d] = coletadaEm.slice(0, 10).split('-');

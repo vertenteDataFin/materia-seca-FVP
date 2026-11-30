@@ -4,8 +4,8 @@ import { SILOS } from '../silos';
 import { adicionarAmostraMilho, useDados } from '../dados';
 import { agoraLocal } from '../colheita';
 import { usePermissoes } from '../permissoes';
-import { granulometriaMilho, msMilho, PENEIRAS_MILHO, proximoCodigoMilho, UMIDO_PADRAO_MILHO_G, type CampoPeneiraMilho } from '../milhoReidratado';
-import { MetasMilho, PctPeneiraMilho } from '../MetasMilho';
+import { granulometriaMilho, MS_MILHO, msMilho, PENEIRAS_MILHO, proximoCodigoMilho, UMIDO_PADRAO_MILHO_G, type CampoPeneiraMilho } from '../milhoReidratado';
+import { MetasMilho, MSMilho, PctPeneiraMilho } from '../MetasMilho';
 import { fmt, parseNum } from '../util';
 
 const CHAVE_SILO = 'silagem-ms:amostra-milho-silo';
@@ -131,9 +131,10 @@ export default function NovaAmostraMilho() {
             <label>
               Seco (g)
               <input inputMode="decimal" value={seco} onChange={(e) => setSeco(e.target.value)} />
-              <small className="mudo">{ms != null ? `MS ${fmt(ms, 1)}%` : '—'}</small>
+              <small className="mudo">{ms != null ? <>MS <MSMilho ms={ms} /></> : '—'}</small>
             </label>
           </div>
+          {ms != null ? <small><MSMilho ms={ms} comMeta /></small> : <small className="mudo">Meta de MS: {MS_MILHO.meta}% a {MS_MILHO.max}%.</small>}
         </fieldset>
 
         <label className="largo">
