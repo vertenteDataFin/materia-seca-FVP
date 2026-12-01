@@ -91,12 +91,22 @@ export function importarTalhoesFazenda(): Promise<ResultadoSincronizacao> {
  * Talhões divididos em partes no KML (pedido da fazenda). O talhão que já existe vira a primeira parte
  * (mantém coletas e histórico); as coletas com GPS cujos pontos caem na outra parte passam para ela.
  */
-const DIVISOES: { talhao: string; sigla: string; partes: string[] }[] = [
+const DIVISOES: {
+  talhao: string;
+  sigla: string;
+  partes: string[];
+  /**
+   * Separa por ponto: os pontos com GPS dentro de outra parte saem das coletas da primeira parte e viram
+   * uma coleta na outra parte (mesma data). Sem isso, cada coleta vai inteira para a parte com mais pontos.
+   */
+  separarPontos?: boolean;
+}[] = [
   // 18A: parte de cima, com as subdivisões; 18B: parte de baixo, sem subdivisões (2026-11-17)
   { talhao: '18', sigla: 'PD', partes: ['18A', '18B'] },
   // 18A: piquetes 1, 2 e 3 colhidos primeiro; o piquete 4 (sudoeste) vira o 18A-4, colhido depois (2026-12-01).
   // Cargas e amostras de caminhão ficam no 18A (foram dos piquetes 1 a 3).
-  { talhao: '18A', sigla: 'PD', partes: ['18A', '18A4'] },
+  // Os pontos que caíram no piquete 4 (12/11 P1 e 07/11 P2) saem das coletas do 18A e viram coletas do 18A-4.
+  { talhao: '18A', sigla: 'PD', partes: ['18A', '18A4'], separarPontos: true },
 ];
 
 const doLocal = (sigla: string, fazenda: string | undefined, nome: string) => siglaFazenda(fazenda ?? '', nome).toUpperCase() === sigla.toUpperCase();
@@ -155,7 +165,38 @@ async function executar(): Promise<ResultadoSincronizacao> {
   // Coletas do talhão dividido: vão para a parte onde está a maioria dos pontos com GPS.
   // Coletas sem GPS ficam na primeira parte (o talhão antigo).
   const porColeta = amostrasPorColeta(d.amostras);
+  // Divisões por ponto: rodam sempre que as partes existem (idempotente: ponto já separado não está mais na 1ª parte).
+  for (const div of DIVISOES.filter((x) => x.separarPontos)) {
+    const partes = div.partes.map((chave) => {
+      const i = polys.findIndex((p) => chaveNome(p.nome) === chave && doLocal(div.sigla, p.fazenda, p.nome));
+      return i >= 0 && idDoPoligono.has(i) ? { id: idDoPoligono.get(i)!, aneis: polys[i].aneis } : null;
+    });
+    const [primeira, ...outras] = partes;
+    if (!primeira || outras.some((p) => !p)) continue;
+    const talhaoPrimeira = existentes.find((t) => t.id === primeira.id);
+    for (const c of d.coletas.filter((c) => c.talhaoId === primeira.id)) {
+      const pontos = porColeta.get(c.id) ?? [];
+      for (const parte of outras as { id: string; aneis: [number, number][][] }[]) {
+        const fora = pontos.filter(
+          (a) => a.lat != null && a.lng != null && dentroDoTalhao(a.lng, a.lat, parte.aneis) && !dentroDoTalhao(a.lng, a.lat, primeira.aneis),
+        );
+        if (!fora.length) continue;
+        if (fora.length === pontos.length) {
+          // todos os pontos estão na outra parte: a coleta inteira muda
+          ops.push({ tipo: 'atualizar', colecao: 'coletas', id: c.id, dados: { talhaoId: parte.id } });
+          continue;
+        }
+        const novaId = repositorio().novoId();
+        const [, mes, dia] = c.data.split('-');
+        const obs = `Ponto(s) ${fora.map((a) => `P${a.ponto}`).join(', ')} separado(s) da coleta de ${dia}/${mes} do ${talhaoPrimeira?.nome ?? 'talhão de origem'} (caíram nesta parte).`;
+        const nova = { talhaoId: parte.id, data: c.data, responsavel: c.responsavel, areaAmostralM2: c.areaAmostralM2, observacoes: obs, criadoEm: c.criadoEm ?? new Date().toISOString() };
+        ops.push({ tipo: 'adicionar', colecao: 'coletas', id: novaId, dados: nova as Record<string, unknown> });
+        for (const a of fora) ops.push({ tipo: 'atualizar', colecao: 'amostras', id: a.id, dados: { coletaId: novaId } });
+      }
+    }
+  }
   for (const [idOriginal, { div }] of divididos) {
+    if (div.separarPontos) continue;
     const partes = div.partes
       .map((chave) => polys.findIndex((p) => chaveNome(p.nome) === chave && doLocal(div.sigla, p.fazenda, p.nome)))
       .filter((i) => i >= 0 && idDoPoligono.has(i))

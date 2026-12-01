@@ -131,9 +131,23 @@ describe('importarTalhoesFazenda', () => {
     const doP1 = repo.adicionar('coletas', { talhaoId: t18a, data: '2026-11-10', responsavel: '', areaAmostralM2: 1 });
     ponto(doP1, 1, -52.594, -19.427);
     ponto(doP1, 2, -52.588, -19.429);
+    // coleta espalhada: P1 no piquete 4, P2 e P3 no 18A, P4 sem GPS → só o P1 vai para uma coleta nova no 18A-4
+    const mista = repo.adicionar('coletas', { talhaoId: t18a, data: '2026-11-12', responsavel: 'Ezio', areaAmostralM2: 1 });
+    const m1 = ponto(mista, 1, -52.5935, -19.4305);
+    const m2 = ponto(mista, 2, -52.594, -19.427);
+    ponto(mista, 3, -52.588, -19.429);
+    const m4 = repo.adicionar('amostras', { coletaId: mista, ponto: 4, pesoVerdeKg: 2, pesoUmidoG: null, pesoSecoG: null });
     const carga = repo.adicionar('cargas', { talhaoId: t18a, saidaEm: '2026-11-28T10:00' } as never);
     await importarTalhoesFazenda();
     const d = repo.obter()!;
+    const amostra = (id: string) => d.amostras.find((a) => a.id === id)!;
+    const nova = d.coletas.find((c) => c.id === amostra(m1).coletaId)!;
+    expect(nova.id).not.toBe(mista);
+    expect(nova).toMatchObject({ talhaoId: d.talhoes.find((t) => t.nome === 'Talhão 18A-4 - PD')!.id, data: '2026-11-12', responsavel: 'Ezio', areaAmostralM2: 1 });
+    expect(nova.observacoes).toContain('P1');
+    expect(amostra(m2).coletaId).toBe(mista);
+    expect(amostra(m4).coletaId).toBe(mista);
+    expect(d.coletas.find((c) => c.id === mista)!.talhaoId).toBe(t18a);
     const t18a4 = d.talhoes.find((t) => t.nome === 'Talhão 18A-4 - PD')!;
     expect(t18a4).toBeDefined();
     const a = d.talhoes.find((t) => t.id === t18a)!;
@@ -144,9 +158,27 @@ describe('importarTalhoesFazenda', () => {
     expect(d.coletas.find((c) => c.id === doP4)!.talhaoId).toBe(t18a4.id);
     expect(d.coletas.find((c) => c.id === doP1)!.talhaoId).toBe(t18a);
     expect(d.cargas.find((c) => c.id === carga)!.talhaoId).toBe(t18a);
-    // não divide de novo
+    // não divide nem separa de novo
+    const nColetas = d.coletas.length;
     expect(await importarTalhoesFazenda()).toMatchObject({ criados: 0 });
     expect(repo.obter()!.talhoes.filter((t) => /^Talhão 18/.test(t.nome))).toHaveLength(3);
+    expect(repo.obter()!.coletas).toHaveLength(nColetas);
+  });
+
+  it('18A-4 já criado numa sincronização anterior: os pontos do piquete 4 ainda são separados', async () => {
+    const t18a = repo.adicionar('talhoes', { nome: 'Talhão 18A - PD', capim: 'Miyagi', capimKml: 'Miyagi', areaHa: 70.6, areaKmlHa: 70.6, fazenda: 'Pedra' });
+    repo.adicionar('talhoes', { nome: 'Talhão 18B - PD', capim: 'Miyagi', capimKml: 'Miyagi', areaHa: 37.2, areaKmlHa: 37.2, fazenda: 'Pedra' });
+    await importarTalhoesFazenda(); // divide (versão anterior do app, sem separar pontos)
+    const c = repo.adicionar('coletas', { talhaoId: t18a, data: '2026-11-07', responsavel: '', areaAmostralM2: 1 });
+    const p1 = repo.adicionar('amostras', { coletaId: c, ponto: 1, pesoVerdeKg: 2, pesoUmidoG: 100, pesoSecoG: 24, lat: -19.427, lng: -52.594 });
+    const p2 = repo.adicionar('amostras', { coletaId: c, ponto: 2, pesoVerdeKg: 2, pesoUmidoG: 100, pesoSecoG: 23, lat: -19.431, lng: -52.594 });
+    await importarTalhoesFazenda();
+    const d = repo.obter()!;
+    const t18a4 = d.talhoes.find((t) => t.nome === 'Talhão 18A-4 - PD')!;
+    expect(d.amostras.find((a) => a.id === p1)!.coletaId).toBe(c);
+    const nova = d.coletas.find((x) => x.id === d.amostras.find((a) => a.id === p2)!.coletaId)!;
+    expect(nova.talhaoId).toBe(t18a4.id);
+    expect(nova.data).toBe('2026-11-07');
   });
 });
 
