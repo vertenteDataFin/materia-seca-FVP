@@ -10,6 +10,7 @@ import { gerarImagemAmostraMilho } from '../imagemAmostraMilho';
 import { compartilharOuBaixarImagem } from '../imagemAmostraColheita';
 import { BotaoFoto, MAX_FOTOS, MiniaturasFotos } from '../FotosAmostraMilho';
 import { DIAS_FOTO, excluirFotosDaAmostra, imagemDaFoto, useFotosMilho } from '../fotosMilho';
+import GraficoMSMilho from '../GraficoMSMilho';
 
 const LIMITE = 40;
 
@@ -27,6 +28,7 @@ export default function AmostrasMilhoCard({ destaque }: { destaque: string | nul
         <h2>Milho reidratado</h2>
         <span className="mudo">{dados.amostrasMilho.length}</span>
       </div>
+      <GraficoMSMilho amostras={dados.amostrasMilho} />
       <p className="dica"><LegendaMilho /></p>
       <div className="rolagem">
         <table className="tabela-cartoes tabela-amostras-colheita">

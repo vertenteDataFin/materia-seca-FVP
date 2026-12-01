@@ -785,6 +785,15 @@ button.selo-filtro.ativo { opacity: 1; border-color: var(--texto); box-shadow: 0
 .grafico-ms .ponto.pendente { fill: #fff; stroke: var(--verde); stroke-width: 1.2; }
 .grafico-ms .inicio-colheita line { stroke: #b26b00; stroke-width: 0.8; stroke-dasharray: 2.5 2; }
 .grafico-ms .inicio-colheita text { font-size: 5px; font-weight: 600; fill: #b26b00; }
+/* Evolução da MS do milho reidratado */
+.grafico-ms-milho { margin: 0.25rem 0 0.75rem; }
+.grafico-ms-milho .linha-media { stroke: var(--mudo); stroke-width: 1.2; }
+.grafico-ms-milho .ponto.ok { fill: var(--verde); }
+.grafico-ms-milho .ponto.fora { fill: #c0392b; }
+.grafico-ms-milho .ponto { stroke-width: 0.8; }
+.grafico-milho-botoes { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-bottom: 0.3rem; }
+.grafico-milho-botoes button { min-height: 0; padding: 0.25rem 0.6rem; font-size: 0.8rem; border-radius: 999px; border: 1px solid var(--borda); background: #fff; color: var(--texto); }
+.grafico-milho-botoes button.sel { background: var(--verde); border-color: var(--verde); color: #fff; }
 /* Gráfico ampliado (tela cheia) */
 .grafico-ms-fundo { position: fixed; inset: 0; z-index: 1200; background: var(--fundo); overflow: auto; padding: max(0.75rem, env(safe-area-inset-top)) 1rem max(0.75rem, env(safe-area-inset-bottom)); }
 .grafico-ms-tela figcaption { display: flex; align-items: center; gap: 0.4rem; font-size: 1.05rem; margin-bottom: 0.5rem; }
