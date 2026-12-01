@@ -36,7 +36,7 @@ describe('importarTalhoesFazenda', () => {
     const comColeta = repo.adicionar('talhoes', { nome: 'Talhão 13 - PD', capim: 'Miyagi', capimKml: 'Miyagi', areaHa: 63, areaKmlHa: 63 });
     repo.adicionar('coletas', { talhaoId: comColeta, data: '2026-11-06', responsavel: '', areaAmostralM2: 1 });
     const r = await importarTalhoesFazenda();
-    expect(r).toEqual({ criados: 14, atualizados: 5, removidos: 1 });
+    expect(r).toEqual({ criados: 15, atualizados: 5, removidos: 1 });
     const d = repo.obter()!;
     const nome = (id: string) => d.talhoes.find((t) => t.id === id)!.nome;
     expect(nome(antigo)).toBe('Talhão 18A - PD'); // talhão 18 dividido: o antigo vira o 18A
@@ -49,11 +49,12 @@ describe('importarTalhoesFazenda', () => {
     expect(t17a.capim).toBe('Mombaça');
     expect(t17a.areaHa).toBeCloseTo(28.4, 0); // área em uso era a do KML: acompanha a nova parte
     expect(t17a.geometria).toHaveLength(1);
-    // 18A: parte de cima (4 anéis) com a área da parte; 18B criado com a parte de baixo
+    // 18A: parte de cima sem o piquete 4 (4 anéis) com a área da parte; 18B e 18A-4 criados
     expect(d.talhoes.find((t) => t.id === antigo)!.geometria).toHaveLength(4);
-    expect(d.talhoes.find((t) => t.id === antigo)!.areaKmlHa).toBe(70.6);
-    expect(d.talhoes.find((t) => t.id === antigo)!.areaHa).toBe(70.6);
+    expect(d.talhoes.find((t) => t.id === antigo)!.areaKmlHa).toBe(52.55);
+    expect(d.talhoes.find((t) => t.id === antigo)!.areaHa).toBe(52.55);
     expect(d.talhoes.find((t) => t.nome === 'Talhão 18B - PD')!.areaHa).toBe(37.2);
+    expect(d.talhoes.find((t) => t.nome === 'Talhão 18A-4 - PD')!.areaHa).toBe(18.05);
     // capim derivado do KML acompanha o KML; capim escolhido pelo usuário fica
     const t23 = d.talhoes.find((t) => t.nome === 'Talhão 23 - Conf')!;
     expect(t23.capim).toBe('Mombaça');
@@ -85,9 +86,9 @@ describe('importarTalhoesFazenda', () => {
     // contorno redesenhado (102,8 ha) difere muito dos 70 ha da descrição: vale o contorno
     expect(cau2a.areaHa).toBeCloseTo(102.8, 1);
     expect(nomes).not.toContain('Talhão 2 - CAU'); // os demais "sem atividade" continuam de fora
-    expect(d.talhoes).toHaveLength(21); // 19 do KML + personalizado + TL 13 com coleta
+    expect(d.talhoes).toHaveLength(22); // 20 do KML + personalizado + TL 13 com coleta
     // rodar de novo não cria nem remove nada
-    expect(await importarTalhoesFazenda()).toEqual({ criados: 0, atualizados: 19, removidos: 0 });
+    expect(await importarTalhoesFazenda()).toEqual({ criados: 0, atualizados: 20, removidos: 0 });
     expect(repo.obter()!.talhoes).toHaveLength(d.talhoes.length);
   });
 
@@ -111,7 +112,41 @@ describe('importarTalhoesFazenda', () => {
     expect(d.coletas.find((c) => c.id === semGps)!.talhaoId).toBe(t18);
     // não divide de novo
     await importarTalhoesFazenda();
-    expect(repo.obter()!.talhoes.filter((t) => /^Talhão 18/.test(t.nome)).map((t) => t.nome).sort()).toEqual(['Talhão 18A - PD', 'Talhão 18B - PD']);
+    expect(repo.obter()!.talhoes.filter((t) => /^Talhão 18/.test(t.nome)).map((t) => t.nome).sort()).toEqual(['Talhão 18A - PD', 'Talhão 18A-4 - PD', 'Talhão 18B - PD']);
+  });
+
+  it('18A já existente: piquete 4 vira o 18A-4; coletas com GPS nele mudam, cargas e o resto ficam no 18A', async () => {
+    const t18a = repo.adicionar('talhoes', {
+      nome: 'Talhão 18A - PD', capim: 'Miyagi', capimKml: 'Miyagi', areaHa: 70.6, areaKmlHa: 70.6, fazenda: 'Pedra',
+      areaColhidaInformada: { ha: 52, data: '2026-11-30' }, colheitaFinalizadaEm: null,
+    });
+    const t18b = repo.adicionar('talhoes', { nome: 'Talhão 18B - PD', capim: 'Miyagi', capimKml: 'Miyagi', areaHa: 37.2, areaKmlHa: 37.2, fazenda: 'Pedra' });
+    const ponto = (coletaId: string, ponto: number, lng: number, lat: number) =>
+      repo.adicionar('amostras', { coletaId, ponto, pesoVerdeKg: 2, pesoUmidoG: null, pesoSecoG: null, lat, lng });
+    // piquete 4: sudoeste do 18A (entre a cerca oeste e a cerca sul)
+    const doP4 = repo.adicionar('coletas', { talhaoId: t18a, data: '2026-11-10', responsavel: '', areaAmostralM2: 1 });
+    ponto(doP4, 1, -52.594, -19.431);
+    ponto(doP4, 2, -52.593, -19.4305);
+    // piquete 1 (noroeste) e piquete 3 (leste)
+    const doP1 = repo.adicionar('coletas', { talhaoId: t18a, data: '2026-11-10', responsavel: '', areaAmostralM2: 1 });
+    ponto(doP1, 1, -52.594, -19.427);
+    ponto(doP1, 2, -52.588, -19.429);
+    const carga = repo.adicionar('cargas', { talhaoId: t18a, saidaEm: '2026-11-28T10:00' } as never);
+    await importarTalhoesFazenda();
+    const d = repo.obter()!;
+    const t18a4 = d.talhoes.find((t) => t.nome === 'Talhão 18A-4 - PD')!;
+    expect(t18a4).toBeDefined();
+    const a = d.talhoes.find((t) => t.id === t18a)!;
+    expect(a.nome).toBe('Talhão 18A - PD');
+    expect(a.areaHa).toBe(52.55);
+    expect(a.areaColhidaInformada).toEqual({ ha: 52, data: '2026-11-30' });
+    expect(d.talhoes.find((t) => t.id === t18b)!.areaHa).toBe(37.2);
+    expect(d.coletas.find((c) => c.id === doP4)!.talhaoId).toBe(t18a4.id);
+    expect(d.coletas.find((c) => c.id === doP1)!.talhaoId).toBe(t18a);
+    expect(d.cargas.find((c) => c.id === carga)!.talhaoId).toBe(t18a);
+    // não divide de novo
+    expect(await importarTalhoesFazenda()).toMatchObject({ criados: 0 });
+    expect(repo.obter()!.talhoes.filter((t) => /^Talhão 18/.test(t.nome))).toHaveLength(3);
   });
 });
 

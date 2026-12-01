@@ -94,6 +94,9 @@ export function importarTalhoesFazenda(): Promise<ResultadoSincronizacao> {
 const DIVISOES: { talhao: string; sigla: string; partes: string[] }[] = [
   // 18A: parte de cima, com as subdivisões; 18B: parte de baixo, sem subdivisões (2026-11-17)
   { talhao: '18', sigla: 'PD', partes: ['18A', '18B'] },
+  // 18A: piquetes 1, 2 e 3 colhidos primeiro; o piquete 4 (sudoeste) vira o 18A-4, colhido depois (2026-12-01).
+  // Cargas e amostras de caminhão ficam no 18A (foram dos piquetes 1 a 3).
+  { talhao: '18A', sigla: 'PD', partes: ['18A', '18A4'] },
 ];
 
 const doLocal = (sigla: string, fazenda: string | undefined, nome: string) => siglaFazenda(fazenda ?? '', nome).toUpperCase() === sigla.toUpperCase();
@@ -109,7 +112,8 @@ async function executar(): Promise<ResultadoSincronizacao> {
   const divididos = new Map<string, { nome: string; div: (typeof DIVISOES)[number] }>();
   for (const div of DIVISOES) {
     const original = d.talhoes.find((t) => chaveNome(t.nome) === div.talhao && doLocal(div.sigla, t.fazenda, t.nome));
-    const jaDividido = d.talhoes.some((t) => div.partes.includes(chaveNome(t.nome)) && doLocal(div.sigla, t.fazenda, t.nome));
+    // Já dividido = alguma das outras partes já existe (a primeira pode ter o mesmo nome do talhão original).
+    const jaDividido = d.talhoes.some((t) => div.partes.slice(1).includes(chaveNome(t.nome)) && doLocal(div.sigla, t.fazenda, t.nome));
     const primeira = polys.find((p) => chaveNome(p.nome) === div.partes[0] && doLocal(div.sigla, p.fazenda, p.nome));
     if (original && !jaDividido && primeira) divididos.set(original.id, { nome: primeira.nomeApp, div });
   }

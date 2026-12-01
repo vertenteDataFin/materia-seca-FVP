@@ -91,12 +91,12 @@ describe('KML embutido no app (public/talhoes-fazenda.kml)', () => {
   const polys = lerKml(readFileSync('public/talhoes-fazenda.kml', 'utf8')).filter((p) => p.capim);
   const por = (nomeApp: string) => polys.find((p) => p.nomeApp === nomeApp)!;
 
-  it('lê 17 talhões com capim, com nomes distintos no padrão do app', () => {
+  it('lê 18 talhões com capim, com nomes distintos no padrão do app', () => {
     expect(polys.map((p) => p.nomeApp).sort(compararNomes)).toEqual([
       'Pivô 1 - Conf', 'Pivô 2 - Conf',
       'Talhão 13A - PD', 'Talhão 13B - PD',
       'Talhão 17A Miyagi - PD', 'Talhão 17A Mombaça - PD', 'Talhão 17B Miyagi - PD', 'Talhão 17B Mombaça - PD',
-      'Talhão 17C - PD', 'Talhão 17D - PD', 'Talhão 17E - PD', 'Talhão 18A - PD', 'Talhão 18B - PD',
+      'Talhão 17C - PD', 'Talhão 17D - PD', 'Talhão 17E - PD', 'Talhão 18A - PD', 'Talhão 18A-4 - PD', 'Talhão 18B - PD',
       'Talhão 20 - Conf', 'Talhão 21 - Conf', 'Talhão 23 - Conf', 'Talhão C3 - Conf',
     ]);
   });
@@ -112,9 +112,15 @@ describe('KML embutido no app (public/talhoes-fazenda.kml)', () => {
     expect(por('Talhão 13B - PD').fazenda).toBe('Pedra');
     expect(por('Talhão 17B Mombaça - PD').fazenda).toBe('Pedra');
     // Talhão 18 dividido (2026-11-17): 18A = parte de cima, com as subdivisões; 18B = parte de baixo
+    // 18A dividido de novo (2026-12-01): piquetes 1 a 3 no 18A; piquete 4 (sudoeste) no 18A-4
     const t18a = por('Talhão 18A - PD');
     expect(t18a.aneis).toHaveLength(4);
-    expect(areaDoKml(t18a)).toBe(70.6);
+    expect(areaDoKml(t18a)).toBe(52.55);
+    const t18a4 = por('Talhão 18A-4 - PD');
+    expect(t18a4.aneis).toHaveLength(1);
+    expect(t18a4.fazenda).toBe('Pedra');
+    expect(t18a4.capim).toBe('Miyagi');
+    expect(areaDoKml(t18a4)).toBe(18.05);
     const t18b = por('Talhão 18B - PD');
     expect(t18b.aneis).toHaveLength(1);
     expect(t18b.fazenda).toBe('Pedra');

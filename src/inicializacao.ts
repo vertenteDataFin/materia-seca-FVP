@@ -7,7 +7,8 @@ import { corrigirPlacasRegistradas, importarVeiculosIniciais } from './veiculos'
 
 // Mude a versão para forçar uma nova sincronização com o KML embutido (edições do usuário são preservadas).
 // v10: Talhão 18 dividido em 18A e 18B (2026-11-17).
-export const CHAVE_SEED = 'silagem-ms:talhoes-carregados-v10';
+// v11: piquete 4 do 18A separado como Talhão 18A-4 (2026-12-01).
+export const CHAVE_SEED = 'silagem-ms:talhoes-carregados-v11';
 // Coletas já feitas em campo (fichas de 06–07/11/2026) entram uma vez por aparelho; não duplicam.
 export const CHAVE_COLETAS = 'silagem-ms:coletas-iniciais-v6';
 // Relação de veículos da silagem (planilha): entra uma vez por aparelho, só para quem cadastra veículos.
