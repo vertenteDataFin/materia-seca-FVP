@@ -1,6 +1,7 @@
 import { fmtSaida } from './colheita';
 import { granulometriaMilho, METAS_MILHO, MS_MILHO, msMilho, PENEIRAS_MILHO, situacaoMSMilho, TEXTO_SITUACAO_MS_MILHO } from './milhoReidratado';
 import type { AmostraMilho } from './tipos';
+import { gerarComFotos } from './fotosRelatorio';
 
 /**
  * "Print" de uma amostra de silagem de milho reidratado, em PNG, para mandar pelo WhatsApp.
@@ -147,82 +148,6 @@ function desenhar(ctx: CanvasRenderingContext2D, a: AmostraMilho): number {
   return y + hMs + MARGEM;
 }
 
-/** Largura máxima da área de fotos ao lado do relatório. */
-const LARGURA_MAX_FOTOS = 2400;
-const TOPO_FOTOS = 206;
-const GAP_FOTOS = 20;
-
-interface Retangulo {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
-
-/**
- * Arruma as fotos em linhas (cada uma com a sua proporção, sem sobra entre elas) na altura do relatório,
- * escolhendo quantas por linha deixa as fotos maiores. Posições relativas ao canto da área de fotos.
- */
-function arrumarFotos(fotos: ImageBitmap[], alturaUtil: number): { rets: Retangulo[]; largura: number } {
-  // Prefere arrumações em que nenhuma linha precisou encolher (sem faixa vazia em cima e embaixo); entre elas, a de fotos maiores.
-  let melhor = { rets: [] as Retangulo[], largura: 0, area: -1, cabe: false };
-  for (let porLinha = 1; porLinha <= fotos.length; porLinha++) {
-    const linhas = Math.ceil(fotos.length / porLinha);
-    const hLinha = (alturaUtil - (linhas - 1) * GAP_FOTOS) / linhas;
-    const rets: Retangulo[] = [];
-    let largura = 0;
-    let area = 0;
-    let cabe = true;
-    for (let l = 0; l < linhas; l++) {
-      const daLinha = fotos.slice(l * porLinha, (l + 1) * porLinha);
-      const gaps = (daLinha.length - 1) * GAP_FOTOS;
-      const natural = daLinha.reduce((s, f) => s + (hLinha * f.width) / f.height, 0);
-      const e = Math.min(1, (LARGURA_MAX_FOTOS - gaps) / natural);
-      if (e < 1) cabe = false;
-      const h = hLinha * e;
-      let x = 0;
-      for (const f of daLinha) {
-        const w = (h * f.width) / f.height;
-        rets.push({ x, y: l * (hLinha + GAP_FOTOS) + (hLinha - h) / 2, w, h });
-        x += w + GAP_FOTOS;
-        area += w * h;
-      }
-      largura = Math.max(largura, x - GAP_FOTOS);
-    }
-    if ((cabe && !melhor.cabe) || (cabe === melhor.cabe && area > melhor.area)) melhor = { rets, largura, area, cabe };
-  }
-  return melhor;
-}
-
-/** Fotos ao lado do relatório, do cartão de dados até o fim. */
-function desenharFotos(ctx: CanvasRenderingContext2D, fotos: ImageBitmap[], rets: Retangulo[], x0: number) {
-  fotos.forEach((foto, i) => {
-    const { w, h } = rets[i];
-    const x = x0 + rets[i].x;
-    const y = TOPO_FOTOS + rets[i].y;
-    ctx.save();
-    ctx.beginPath();
-    ctx.roundRect(x, y, w, h, 18);
-    ctx.clip();
-    ctx.drawImage(foto, x, y, w, h);
-    ctx.restore();
-  });
-}
-
 export async function gerarImagemAmostraMilho(a: AmostraMilho, fotos: ImageBitmap[] = []): Promise<Blob> {
-  const medida = document.createElement('canvas').getContext('2d');
-  if (!medida) throw new Error('Este navegador não gera imagens.');
-  medida.canvas.width = LARGURA;
-  medida.canvas.height = 4000;
-  const altura = Math.ceil(desenhar(medida, a));
-  // Fotos (só no print; não ficam gravadas) à direita, na altura do relatório.
-  const arrumacao = fotos.length ? arrumarFotos(fotos, altura - TOPO_FOTOS - MARGEM) : null;
-  const x0 = LARGURA - MARGEM + 32;
-  const canvas = document.createElement('canvas');
-  canvas.width = arrumacao ? Math.ceil(x0 + arrumacao.largura + MARGEM) : LARGURA;
-  canvas.height = altura;
-  const ctx = canvas.getContext('2d')!;
-  desenhar(ctx, a);
-  if (arrumacao) desenharFotos(ctx, fotos, arrumacao.rets, x0);
-  return new Promise((ok, falha) => canvas.toBlob((b) => (b ? ok(b) : falha(new Error('Falha ao gerar a imagem.'))), 'image/png'));
+  return gerarComFotos(LARGURA, MARGEM, fotos, (ctx) => desenhar(ctx, a));
 }

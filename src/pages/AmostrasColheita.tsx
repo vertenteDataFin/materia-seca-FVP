@@ -11,6 +11,8 @@ import { faltaPeFdn, peFdnDaAmostra, rotuloPeFdn, textoFonteFdn, textoPeFdn, use
 import { LegendaPenn, PctPeneira, PercentuaisPenn } from '../PennState';
 import { compartilharOuBaixarImagem, gerarImagemAmostra } from '../imagemAmostraColheita';
 import { veiculoDaPlaca } from '../veiculos';
+import { BotaoFoto, MAX_FOTOS, MiniaturasFotos } from '../FotosAmostraMilho';
+import { DIAS_FOTO, excluirFotosDaAmostra, imagemDaFoto, useFotosMilho } from '../fotosMilho';
 
 const LIMITE = 80;
 
@@ -117,10 +119,13 @@ function EdicaoAmostra({ a, talhao, podeExcluir, capim }: { a: AmostraColheita; 
   const pe = peFdnDaAmostra(a, capim, cfgFdn);
   const pct = (v: number | null) => (v == null ? '—' : `${fmt(v * 100, 1)}%`);
   const [gerando, setGerando] = useState(false);
+  // Fotos gravadas (ficam 7 dias, mesmo armazenamento das do milho): baixadas só quando a amostra é aberta.
+  const fotos = useFotosMilho(a.id) ?? [];
   async function exportarImagem() {
     setGerando(true);
     try {
-      const blob = await gerarImagemAmostra({ amostra: a, talhao, capim, pe, pef: cfgFdn.pef, numeroCaminhao: veiculoDaPlaca(dados?.veiculos ?? [], a.placa)?.numero ?? null });
+      const imagens = await Promise.all(fotos.slice(0, MAX_FOTOS).map((f) => imagemDaFoto(f.dataUrl)));
+      const blob = await gerarImagemAmostra({ amostra: a, talhao, capim, pe, pef: cfgFdn.pef, numeroCaminhao: veiculoDaPlaca(dados?.veiculos ?? [], a.placa)?.numero ?? null }, imagens);
       const nome = `coleta-${(a.codigo ?? a.placa).replace(/[^\w-]+/g, '_')}.png`;
       await compartilharOuBaixarImagem(blob, nome, `Amostra ${a.codigo ?? a.placa}`);
     } catch (e) {
@@ -178,15 +183,18 @@ function EdicaoAmostra({ a, talhao, podeExcluir, capim }: { a: AmostraColheita; 
           </>
         )}
       </p>
+      <MiniaturasFotos fotos={fotos} podeExcluir={podeExcluir} />
+      {fotos.length > 0 && <p className="mudo"><small>As fotos ficam guardadas por {DIAS_FOTO} dias e depois são apagadas.</small></p>}
       <div className="acoes">
+        {fotos.length < MAX_FOTOS && <BotaoFoto amostraId={a.id} vagas={MAX_FOTOS - fotos.length} />}
         <button type="button" className="primario" disabled={gerando} onClick={exportarImagem}>
-          {gerando ? 'Gerando print…' : 'Compartilhar print da coleta'}
+          {gerando ? 'Gerando relatório…' : 'Compartilhar relatório'}
         </button>
         {podeExcluir && (
           <button
             type="button"
             className="perigo"
-            onClick={() => confirm(`Excluir a amostra ${a.codigo ?? ''} do caminhão ${a.placa} (${fmtSaida(a.coletadaEm)})?`) && excluirAmostraColheita(a.id)}
+            onClick={() => confirm(`Excluir a amostra ${a.codigo ?? ''} do caminhão ${a.placa} (${fmtSaida(a.coletadaEm)})?`) && (excluirFotosDaAmostra(a.id), excluirAmostraColheita(a.id))}
           >
             Excluir amostra
           </button>

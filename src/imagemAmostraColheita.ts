@@ -2,11 +2,12 @@ import { dentroDaFaixa, FAIXAS_IDEAIS_PENN, PENEIRAS, msColheita, pennState } fr
 import { fmtSaida } from './colheita';
 import { textoFonteFdn, type FaixaPef, type PeFdn } from './fdn';
 import type { AmostraColheita } from './tipos';
+import { gerarComFotos } from './fotosRelatorio';
 
 /**
  * "Print" de uma amostra de caminhão, em PNG, para mandar pelo WhatsApp:
  * os 4 cards do Penn State (% de cada peneira, verde dentro / vermelho fora da faixa ideal),
- * MS, FDN e FDN efetiva com o fator de efetividade física usado.
+ * MS, FDN e FDN efetiva com o fator de efetividade física usado; as fotos da amostra vão ao lado.
  */
 export interface DadosImagemAmostra {
   amostra: AmostraColheita;
@@ -63,15 +64,17 @@ function desenhar(ctx: CanvasRenderingContext2D, d: DadosImagemAmostra): number 
   const ms = msColheita(a);
   const interno = LARGURA - 2 * MARGEM;
 
+  // Com fotos, a imagem é mais larga (fotos ao lado): fundo e cabeçalho ocupam a largura toda.
+  const total = ctx.canvas.width;
   ctx.fillStyle = COR.fundo;
-  ctx.fillRect(0, 0, LARGURA, 4000);
+  ctx.fillRect(0, 0, total, ctx.canvas.height);
 
   // Cabeçalho
-  retangulo(ctx, 0, 0, LARGURA, 170, 0, COR.verde);
+  retangulo(ctx, 0, 0, total, 170, 0, COR.verde);
   texto(ctx, 'COLETA DE COLHEITA', MARGEM, 58, 26, '#cfe6cc', 600);
   texto(ctx, a.codigo ?? a.placa, MARGEM, 128, 60, '#ffffff', 700);
-  texto(ctx, 'Silagem MS', LARGURA - MARGEM, 58, 26, '#cfe6cc', 600, 'right');
-  texto(ctx, fmtSaida(a.coletadaEm), LARGURA - MARGEM, 128, 32, '#ffffff', 600, 'right');
+  texto(ctx, 'Silagem MS', total - MARGEM, 58, 26, '#cfe6cc', 600, 'right');
+  texto(ctx, fmtSaida(a.coletadaEm), total - MARGEM, 128, 32, '#ffffff', 600, 'right');
 
   // Dados da coleta: quadro com rótulos, 2 colunas
   const [dataIso, horaIso] = a.coletadaEm.split('T');
@@ -167,17 +170,9 @@ function desenhar(ctx: CanvasRenderingContext2D, d: DadosImagemAmostra): number 
   return y + MARGEM;
 }
 
-export async function gerarImagemAmostra(d: DadosImagemAmostra): Promise<Blob> {
-  const medida = document.createElement('canvas').getContext('2d');
-  if (!medida) throw new Error('Este navegador não gera imagens.');
-  medida.canvas.width = LARGURA;
-  medida.canvas.height = 4000;
-  const altura = Math.ceil(desenhar(medida, d));
-  const canvas = document.createElement('canvas');
-  canvas.width = LARGURA;
-  canvas.height = altura;
-  desenhar(canvas.getContext('2d')!, d);
-  return new Promise((ok, falha) => canvas.toBlob((b) => (b ? ok(b) : falha(new Error('Falha ao gerar a imagem.'))), 'image/png'));
+/** Relatório da amostra; as fotos (até 4) vão ao lado, à direita. */
+export async function gerarImagemAmostra(d: DadosImagemAmostra, fotos: ImageBitmap[] = []): Promise<Blob> {
+  return gerarComFotos(LARGURA, MARGEM, fotos, (ctx) => desenhar(ctx, d));
 }
 
 /** No celular abre o compartilhar (WhatsApp etc.); no computador (ou sem suporte) baixa o PNG. */
