@@ -785,6 +785,12 @@ button.selo-filtro.ativo { opacity: 1; border-color: var(--texto); box-shadow: 0
 .grafico-ms .ponto.pendente { fill: #fff; stroke: var(--verde); stroke-width: 1.2; }
 .grafico-ms .inicio-colheita line { stroke: #b26b00; stroke-width: 0.8; stroke-dasharray: 2.5 2; }
 .grafico-ms .inicio-colheita text { font-size: 5px; font-weight: 600; fill: #b26b00; }
+/* Legenda das metas do milho reidratado */
+.legenda-milho { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.4rem; }
+.legenda-milho-titulo { font-weight: 700; color: var(--texto); margin-right: 0.1rem; }
+.legenda-milho .meta-chip { background: #fff; border: 1px solid var(--borda); border-radius: 999px; padding: 0.1rem 0.55rem; white-space: nowrap; }
+.legenda-milho .meta-chip b { color: var(--texto); }
+.legenda-milho-cores { white-space: nowrap; margin-left: 0.3rem; }
 /* Evolução da MS do milho reidratado */
 .grafico-ms-milho { margin: 0.25rem 0 0.75rem; }
 .grafico-ms-milho .linha-media { stroke: var(--mudo); stroke-width: 1.2; }

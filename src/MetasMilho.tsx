@@ -1,4 +1,4 @@
-import { METAS_MILHO, MS_MILHO, PENEIRAS_MILHO, situacaoMSMilho, TEXTO_SITUACAO_MS_MILHO, type GranulometriaMilho } from './milhoReidratado';
+import { METAS_MILHO, MS_MILHO,situacaoMSMilho, TEXTO_SITUACAO_MS_MILHO, type GranulometriaMilho } from './milhoReidratado';
 import { fmt } from './util';
 
 /** Meta que cobre só esta peneira (6 mm); nas outras a meta é da soma, mostrada em MetasMilho. */
@@ -48,9 +48,13 @@ export function MSMilho({ ms, comMeta = false }: { ms: number | null; comMeta?: 
 /** Legenda das metas do milho reidratado. */
 export function LegendaMilho() {
   return (
-    <span className="legenda-penn">
-      Peneiras {PENEIRAS_MILHO.map((p) => p.curto).join(' · ')}. Meta: {METAS_MILHO.map((m) => `${m.rotulo} ${m.texto}`).join(' · ')} · MS de {MS_MILHO.meta}% a {MS_MILHO.max}%.{' '}
-      <span className="penn-ok">verde</span> = dentro, <span className="penn-fora">vermelho</span> = fora.
+    <span className="legenda-milho">
+      <span className="legenda-milho-titulo">Metas</span>
+      <span className="meta-chip"><b>MS</b> {MS_MILHO.meta} a {MS_MILHO.max}%</span>
+      {METAS_MILHO.map((m) => (
+        <span key={m.chave} className="meta-chip"><b>{m.rotulo}</b> {m.texto}</span>
+      ))}
+      <span className="legenda-milho-cores"><span className="penn-ok">verde</span> dentro · <span className="penn-fora">vermelho</span> fora</span>
     </span>
   );
 }
