@@ -7,6 +7,10 @@ import { compararNomes } from './tipos';
 import { fundirDuplicados, importarTalhoesFazenda } from './importarFazenda';
 import { chaveTalhao } from './talhoesExcluidos';
 
+// A sincronização consulta a lista de talhões excluídos (Firestore, sem acesso nos testes) antes de cair no
+// aparelho: com a suíte inteira rodando em paralelo, isso passa dos 5 s padrão.
+vi.setConfig({ testTimeout: 30000 });
+
 let repo: RepositorioMemoria;
 
 beforeEach(() => {
