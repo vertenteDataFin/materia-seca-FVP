@@ -76,10 +76,38 @@ export function corrigirPlacasRegistradas(): number {
   return n;
 }
 
+/** Último dia da substituição; em aberto = sem fim. */
+export const SEM_FIM = '9999-12-31';
+export const fimDaSubstituicao = (s: Pick<Substituicao, 'ate'>) => s.ate || SEM_FIM;
+
+/** "21/11 a 27/11" ou, em aberto, "desde 02/12". */
+export function textoPeriodo(s: Pick<Substituicao, 'de' | 'ate'>): string {
+  const dm = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
+  return s.ate ? `${dm(s.de)} a ${dm(s.ate)}` : `desde ${dm(s.de)}`;
+}
+
 /** Substituição do motorista que vale nesta data ("AAAA-MM-DD…"), se houver. */
 export function substituicaoNaData(v: Pick<Veiculo, 'substituicoes'>, data?: string | null): Substituicao | undefined {
   const d = (data ?? '').slice(0, 10);
-  return d ? (v.substituicoes ?? []).find((s) => s.de <= d && d <= s.ate) : undefined;
+  return d ? (v.substituicoes ?? []).find((s) => s.de <= d && d <= fimDaSubstituicao(s)) : undefined;
+}
+
+/**
+ * Novo motorista no caminhão a partir de `de` (sem data de fim). O que estava em aberto e começou antes
+ * termina na véspera. Devolve as substituições novas, ou a mensagem de erro.
+ */
+export function incluirMotorista(lista: Substituicao[], motorista: string, de: string): { substituicoes: Substituicao[]; encerrada?: Substituicao } | { erro: string } {
+  const vespera = new Date(Date.parse(`${de}T12:00:00Z`) - 86400000).toISOString().slice(0, 10);
+  let encerrada: Substituicao | undefined;
+  const ajustadas = lista.map((s) => {
+    if (s.ate || s.de >= de) return s;
+    encerrada = s;
+    return { ...s, ate: vespera };
+  });
+  const sobre = ajustadas.find((s) => s.de <= de && de <= fimDaSubstituicao(s)) ?? ajustadas.find((s) => s.de > de);
+  if (sobre) return { erro: `Já há ${sobre.motorista} no caminhão ${textoPeriodo(sobre)}. Ajuste o último dia dele ou remova antes.` };
+  const substituicoes = [...ajustadas, { motorista, de, ate: null }].sort((a, b) => a.de.localeCompare(b.de));
+  return { substituicoes, encerrada };
 }
 
 /** Motorista do caminhão nesta data: o substituto do período, ou o titular. */
@@ -91,10 +119,10 @@ export function motoristaNaData(v: Pick<Veiculo, 'motorista' | 'substituicoes'>,
  * Acerta o motorista das cargas e amostras de colheita do caminhão já registradas, conforme o
  * titular e as substituições. Só olha os registros dos períodos indicados. Devolve quantos mudaram.
  */
-export function acertarMotoristas(v: Veiculo, periodos: { de: string; ate: string }[]): number {
+export function acertarMotoristas(v: Veiculo, periodos: Pick<Substituicao, 'de' | 'ate'>[]): number {
   const { cargas, amostrasColheita } = dadosAtuais();
   const p = normalizarPlaca(v.placa);
-  const noPeriodo = (data: string) => periodos.some((x) => x.de <= data.slice(0, 10) && data.slice(0, 10) <= x.ate);
+  const noPeriodo = (data: string) => periodos.some((x) => x.de <= data.slice(0, 10) && data.slice(0, 10) <= fimDaSubstituicao(x));
   let n = 0;
   for (const c of cargas) {
     if (normalizarPlaca(c.placa) !== p || !noPeriodo(c.saidaEm)) continue;

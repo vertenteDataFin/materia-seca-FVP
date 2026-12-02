@@ -110,8 +110,10 @@ export interface Veiculo {
 
 export interface Substituicao {
   motorista: string;
+  /** Primeiro dia dele no caminhão. */
   de: string;
-  ate: string;
+  /** Último dia trabalhado; vazio = ainda no caminhão (em aberto). */
+  ate?: string | null;
 }
 
 /**

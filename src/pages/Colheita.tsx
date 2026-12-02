@@ -17,7 +17,7 @@ import {
 } from '../colheita';
 import type { Carga } from '../tipos';
 import VeiculosCard from '../VeiculosCard';
-import { veiculoDaPlaca } from '../veiculos';
+import { textoPeriodo, veiculoDaPlaca } from '../veiculos';
 import { SILOS } from '../silos';
 import ImportarBalanca from './ImportarBalanca';
 import { CampoNumero } from '../components';
@@ -283,7 +283,7 @@ export default function Colheita() {
                         <tr key={placa + m.nome} className="sub-motorista">
                           <td>
                             ↳ {m.nome}
-                            {s && <div className="mudo"><small>{fmtData(s.de).slice(0, 5)} a {fmtData(s.ate).slice(0, 5)}</small></div>}
+                            {s && <div className="mudo"><small>{textoPeriodo(s)}</small></div>}
                           </td>
                           <td className="oculta-cel" />
                           <td className="n">{m.n}</td>

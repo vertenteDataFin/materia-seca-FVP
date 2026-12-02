@@ -1,16 +1,11 @@
 import { Fragment, useState, type FormEvent } from 'react';
 import { adicionarVeiculo, atualizarVeiculo, excluirVeiculo, useDados } from './dados';
 import { normalizarPlaca } from './colheita';
-import { acertarMotoristas, placaValida, proximoNumero, substituicaoNaData, veiculoDaPlaca } from './veiculos';
+import { acertarMotoristas, incluirMotorista, placaValida, proximoNumero, substituicaoNaData, textoPeriodo, veiculoDaPlaca } from './veiculos';
 import { fmtData, hoje } from './util';
 import { usePermissoes } from './permissoes';
 import { Icone } from './Icone';
-import type { Veiculo } from './tipos';
-
-/** Dia anterior a "AAAA-MM-DD". */
-export function diaAnterior(dia: string): string {
-  return new Date(Date.parse(`${dia}T12:00:00Z`) - 86400000).toISOString().slice(0, 10);
-}
+import type { Substituicao, Veiculo } from './tipos';
 
 /**
  * Colheita → Veículos da colheita: motorista e placa de cada caminhão. Todos veem; só quem cadastra
@@ -25,28 +20,35 @@ export default function VeiculosCard() {
   const [ok, setOk] = useState('');
   const [editando, setEditando] = useState<string | null>(null);
   const [substituindo, setSubstituindo] = useState<string | null>(null);
+  const [encerrando, setEncerrando] = useState<{ id: string; i: number } | null>(null);
 
   if (!dados) return null;
   const veiculos = dados.veiculos;
 
   function removerSubstituicao(v: Veiculo, i: number) {
     const s = v.substituicoes![i];
-    if (!confirm(`Remover a substituição de ${v.motorista} por ${s.motorista} (${fmtData(s.de)} a ${fmtData(s.ate)})? As cargas e amostras do período voltam para ${v.motorista}.`)) return;
+    if (!confirm(`Remover ${s.motorista} (${textoPeriodo(s)}) do caminhão ${v.placa}? As cargas e amostras do período voltam para ${v.motorista}.`)) return;
     const resto = v.substituicoes!.filter((_, j) => j !== i);
     atualizarVeiculo(v.id, { substituicoes: resto });
     const n = acertarMotoristas({ ...v, substituicoes: resto }, [s]);
     setOk(`Substituição removida${n ? `; ${n} registro(s) voltaram para ${v.motorista}` : ''}.`);
   }
 
-  /** Termina a substituição em andamento ontem: de hoje em diante volta o titular (cargas e amostras já lançadas também). */
-  function encerrarSubstituicao(v: Veiculo, i: number) {
+  /**
+   * Último dia trabalhado do motorista: depois dele volta o titular (ou vale o próximo motorista).
+   * Cargas e amostras já lançadas no período antigo são acertadas.
+   */
+  function definirUltimoDia(v: Veiculo, i: number, ultimo: string): string | null {
     const s = v.substituicoes![i];
-    const ontem = diaAnterior(hoje());
-    if (!confirm(`${s.motorista} fica no caminhão ${v.placa} até ${fmtData(ontem)} e ${v.motorista} volta a partir de hoje (${fmtData(hoje())})? Cargas e amostras de hoje em diante passam para ${v.motorista}.`)) return;
-    const substituicoes = v.substituicoes!.map((x, j) => (j === i ? { ...x, ate: ontem } : x));
+    if (!ultimo) return 'Informe o último dia trabalhado.';
+    if (ultimo < s.de) return `O último dia não pode ser antes do primeiro (${fmtData(s.de)}).`;
+    const proxima = v.substituicoes!.find((x, j) => j !== i && x.de > s.de);
+    if (proxima && ultimo >= proxima.de) return `${proxima.motorista} começou em ${fmtData(proxima.de)}: o último dia de ${s.motorista} tem que ser antes.`;
+    const substituicoes = v.substituicoes!.map((x, j) => (j === i ? { ...x, ate: ultimo } : x));
     atualizarVeiculo(v.id, { substituicoes });
-    const n = acertarMotoristas({ ...v, substituicoes }, [s]);
-    setOk(`Substituição por ${s.motorista} encerrada em ${fmtData(ontem)}${n ? `; ${n} registro(s) voltaram para ${v.motorista}` : ''}.`);
+    const n = acertarMotoristas({ ...v, substituicoes }, [s, { de: s.de, ate: null }]);
+    setOk(`${s.motorista}: último dia no caminhão ${v.placa} em ${fmtData(ultimo)}${n ? `; ${n} registro(s) acertado(s)` : ''}.`);
+    return null;
   }
 
   /** Confere motorista e placa; devolve a mensagem de erro ou null. */
@@ -107,17 +109,28 @@ export default function VeiculosCard() {
                     {(v.substituicoes ?? []).map((s, i) => (
                       <div key={i} className="substituicao">
                         <small>
-                          <Icone nome="trocar" /> {s.motorista} · {fmtData(s.de).slice(0, 5)} a {fmtData(s.ate).slice(0, 5)}
+                          <Icone nome="trocar" /> {s.motorista} · {textoPeriodo(s)}
                           {substituicaoNaData(v, hoje()) === s && <> <span className="selo">hoje</span></>}
                         </small>
-                        {podeCadastrarVeiculos && s.de < hoje() && s.ate >= hoje() && (
-                          <button type="button" className="link" onClick={() => encerrarSubstituicao(v, i)} title={`${s.motorista} até ontem; ${v.motorista} a partir de hoje`}>
-                            encerrar ontem
-                          </button>
-                        )}
-                        {podeCadastrarVeiculos && (
-                          <button type="button" className="link" onClick={() => removerSubstituicao(v, i)}>remover</button>
-                        )}
+                        {podeCadastrarVeiculos &&
+                          (encerrando?.id === v.id && encerrando.i === i ? (
+                            <FormUltimoDia
+                              s={s}
+                              aoSalvar={(d) => {
+                                const e = definirUltimoDia(v, i, d);
+                                if (!e) setEncerrando(null);
+                                return e;
+                              }}
+                              aoFechar={() => setEncerrando(null)}
+                            />
+                          ) : (
+                            <>
+                              <button type="button" className="link" onClick={() => setEncerrando({ id: v.id, i })} title={`Data do último dia de ${s.motorista} neste caminhão`}>
+                                {s.ate ? 'mudar último dia' : 'último dia'}
+                              </button>
+                              <button type="button" className="link" onClick={() => removerSubstituicao(v, i)}>remover</button>
+                            </>
+                          ))}
                       </div>
                     ))}
                   </td>
@@ -128,7 +141,7 @@ export default function VeiculosCard() {
                         type="button"
                         className="icone-acao"
                         aria-label={`Motorista substituto de ${v.placa}`}
-                        title="Motorista substituto por um período"
+                        title="Novo motorista neste caminhão (a partir de um dia)"
                         onClick={() => setSubstituindo(substituindo === v.id ? null : v.id)}
                       >
                         <Icone nome="trocar" />
@@ -180,30 +193,55 @@ export default function VeiculosCard() {
   );
 }
 
+/** Data do último dia trabalhado de um motorista no caminhão (logo ao lado do nome dele). */
+function FormUltimoDia({ s, aoSalvar, aoFechar }: { s: Substituicao; aoSalvar: (d: string) => string | null; aoFechar: () => void }) {
+  const [dia, setDia] = useState(s.ate ?? hoje());
+  const [erro, setErro] = useState('');
+  return (
+    <form
+      className="form-ultimo-dia"
+      onSubmit={(e) => {
+        e.preventDefault();
+        setErro(aoSalvar(dia) ?? '');
+      }}
+    >
+      <label>
+        <small>Último dia de {s.motorista}</small>
+        <input type="date" value={dia} min={s.de} onChange={(e) => setDia(e.target.value)} autoFocus />
+      </label>
+      <button type="submit" className="primario mini">Salvar</button>
+      <button type="button" className="mini" onClick={aoFechar}>Cancelar</button>
+      {erro && <p className="erro">{erro}</p>}
+    </form>
+  );
+}
+
 /**
- * Motorista substituto por um período: as cargas e amostras de colheita do caminhão nessas datas
- * (as já registradas e as que entrarem depois) ficam com o nome do substituto.
+ * Novo motorista no caminhão: nome e o dia em que começou (fica até ser informado o último dia dele).
+ * O motorista que estava em aberto termina na véspera. Cargas e amostras a partir desse dia, as já
+ * registradas e as que entrarem depois, ficam com o novo motorista. Com o nome do titular, ele volta.
  */
 function FormSubstituto({ v, aoFechar, aoSalvar }: { v: Veiculo; aoFechar: () => void; aoSalvar: (msg: string) => void }) {
   const [nome, setNome] = useState('');
   const [de, setDe] = useState(hoje());
-  const [ate, setAte] = useState('');
   const [erro, setErro] = useState('');
 
   function salvar(e: FormEvent) {
     e.preventDefault();
     const m = nome.trim().replace(/\s+/g, ' ');
-    if (!m) return setErro('Informe o nome do motorista substituto.');
-    if (!de || !ate) return setErro('Informe o período (de e até).');
-    if (ate < de) return setErro('A data final é antes da inicial.');
-    const outras = v.substituicoes ?? [];
-    const sobre = outras.find((s) => s.de <= ate && de <= s.ate);
-    if (sobre) return setErro(`O período se sobrepõe à substituição por ${sobre.motorista} (${fmtData(sobre.de)} a ${fmtData(sobre.ate)}).`);
-    const nova = { motorista: m, de, ate };
-    const substituicoes = [...outras, nova].sort((a, b) => a.de.localeCompare(b.de));
+    if (!m) return setErro('Informe o nome do motorista.');
+    if (!de) return setErro('Informe o dia em que ele começou.');
+    const lista = v.substituicoes ?? [];
+    const titular = m.toLocaleLowerCase('pt-BR') === v.motorista.toLocaleLowerCase('pt-BR');
+    // O titular voltando: só termina quem estava em aberto, na véspera
+    const r = incluirMotorista(lista, m, de);
+    if ('erro' in r) return setErro(r.erro);
+    const substituicoes = titular ? r.substituicoes.filter((s) => !(s.motorista === m && s.de === de && !s.ate)) : r.substituicoes;
+    if (titular && !r.encerrada) return setErro(`${v.motorista} já é o motorista do caminhão nessa data.`);
     atualizarVeiculo(v.id, { substituicoes });
-    const n = acertarMotoristas({ ...v, substituicoes }, [nova]);
-    aoSalvar(`${m} substitui ${v.motorista} no caminhão ${v.placa} de ${fmtData(de)} a ${fmtData(ate)}${n ? `; ${n} carga(s)/amostra(s) do período atualizada(s)` : ''}.`);
+    const n = acertarMotoristas({ ...v, substituicoes }, [{ de, ate: null }, ...(r.encerrada ? [r.encerrada] : [])]);
+    const antes = r.encerrada ? ` ${r.encerrada.motorista} ficou até ${fmtData(r.substituicoes.find((s) => s.motorista === r.encerrada!.motorista && s.de === r.encerrada!.de)!.ate!)}.` : '';
+    aoSalvar(`${m} no caminhão ${v.placa} a partir de ${fmtData(de)}.${antes}${n ? ` ${n} carga(s)/amostra(s) atualizada(s).` : ''}`);
     aoFechar();
   }
 
@@ -211,25 +249,24 @@ function FormSubstituto({ v, aoFechar, aoSalvar }: { v: Veiculo; aoFechar: () =>
     <tr className="linha-detalhe linha-substituto">
       <td colSpan={4}>
         <form className="form-substituto" onSubmit={salvar}>
-          <strong>Substituto de {v.motorista} ({v.placa})</strong>
+          <strong>Novo motorista no caminhão {v.numero ?? ''} ({v.placa})</strong>
           <label>
-            Motorista substituto
+            Nome do motorista
             <input value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Nome do motorista" autoComplete="off" autoFocus />
           </label>
           <label>
-            De
+            Começou em
             <input type="date" value={de} onChange={(e) => setDe(e.target.value)} />
-          </label>
-          <label>
-            Até
-            <input type="date" value={ate} onChange={(e) => setAte(e.target.value)} />
           </label>
           <div className="acoes">
             <button type="submit" className="primario mini">Salvar</button>
             <button type="button" className="mini" onClick={aoFechar}>Cancelar</button>
           </div>
           {erro && <p className="erro">{erro}</p>}
-          <p className="dica">As cargas e amostras de colheita deste caminhão no período passam para o substituto, inclusive as já registradas.</p>
+          <p className="dica">
+            Ele fica no caminhão até você informar o último dia dele (link "último dia" ao lado do nome). Quem estava no caminhão termina
+            na véspera. Para o titular ({v.motorista}) voltar, informe o último dia do substituto ou cadastre {v.motorista} aqui.
+          </p>
         </form>
       </td>
     </tr>

@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { definirRepositorio } from './dados';
 import { RepositorioMemoria } from './repositorio';
-import { acertarMotoristas, corrigirPlacasRegistradas, importarVeiculosIniciais, motoristaNaData, veiculoDaCarga, veiculoDaPlaca, VEICULOS_INICIAIS } from './veiculos';
+import { acertarMotoristas, corrigirPlacasRegistradas, importarVeiculosIniciais, incluirMotorista, motoristaNaData, textoPeriodo, veiculoDaCarga, veiculoDaPlaca, VEICULOS_INICIAIS } from './veiculos';
 import type { Veiculo } from './tipos';
 
 let repo: RepositorioMemoria;
@@ -76,6 +76,30 @@ describe('substituição de motorista', () => {
     expect(motoristaNaData(v, '2026-11-27T18:30')).toBe('José Cláudio');
     expect(motoristaNaData(v, '2026-11-28')).toBe('Claudinei Marques');
     expect(motoristaNaData({ motorista: 'X' }, '2026-11-22')).toBe('X');
+  });
+
+  it('em aberto (sem último dia) vale dali em diante; texto "desde"', () => {
+    const aberto = { ...v, substituicoes: [{ motorista: 'Pedro', de: '2026-12-05', ate: null }] };
+    expect(motoristaNaData(aberto, '2026-12-04')).toBe('Claudinei Marques');
+    expect(motoristaNaData(aberto, '2026-12-05')).toBe('Pedro');
+    expect(motoristaNaData(aberto, '2027-03-01')).toBe('Pedro');
+    expect(textoPeriodo({ de: '2026-12-05', ate: null })).toBe('desde 05/12');
+    expect(textoPeriodo({ de: '2026-11-21', ate: '2026-11-27' })).toBe('21/11 a 27/11');
+  });
+
+  it('novo motorista: só nome e início; quem estava em aberto termina na véspera; não sobrepõe', () => {
+    const r = incluirMotorista([{ motorista: 'José Cláudio', de: '2026-11-21', ate: '2026-11-27' }, { motorista: 'Pedro', de: '2026-12-05', ate: null }], 'Ana', '2026-12-10');
+    expect(r).toEqual({
+      substituicoes: [
+        { motorista: 'José Cláudio', de: '2026-11-21', ate: '2026-11-27' },
+        { motorista: 'Pedro', de: '2026-12-05', ate: '2026-12-09' },
+        { motorista: 'Ana', de: '2026-12-10', ate: null },
+      ],
+      encerrada: { motorista: 'Pedro', de: '2026-12-05', ate: null },
+    });
+    expect(incluirMotorista([{ motorista: 'José Cláudio', de: '2026-11-21', ate: '2026-11-27' }], 'Ana', '2026-11-25')).toHaveProperty('erro');
+    expect(incluirMotorista([{ motorista: 'Pedro', de: '2026-12-05', ate: null }], 'Ana', '2026-12-01')).toHaveProperty('erro');
+    expect(incluirMotorista([{ motorista: 'Pedro', de: '2026-12-05', ate: null }], 'Ana', '2026-12-05')).toHaveProperty('erro');
   });
 
   it('acerta as cargas e amostras já registradas do caminhão no período, e só elas', () => {
