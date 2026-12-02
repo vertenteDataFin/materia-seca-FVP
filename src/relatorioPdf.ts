@@ -142,7 +142,7 @@ export function montarRelatorio(d: Dados = dadosAtuais(), p: Parametros = lerPar
   }
 
   // 3. por talhão (última coleta de cada um)
-  const ultima = ultimaColetaPorTalhao(coletas);
+  const ultima = ultimaColetaPorTalhao(coletas, talhoes);
   const resumos = talhoes
     .filter((t) => ultima.has(t.id))
     .map((t) => {

@@ -22,6 +22,11 @@ export interface Talhao {
   areaColhidaInformada?: AreaInformada | null;
   /** Todas as áreas colhidas informadas (uma por data); a de data mais recente fica também em areaColhidaInformada. */
   historicoAreaColhida?: AreaInformada[];
+  /**
+   * Coleta escolhida para estimar a colheita (ex.: a última saiu fora da curva). Vazio = automática
+   * (a mais recente com produção e MS).
+   */
+  coletaReferenciaId?: string | null;
 }
 
 /** Área colhida informada pelo setor agrícola até o fim do dia `data`. */

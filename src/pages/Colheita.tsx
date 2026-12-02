@@ -2,6 +2,7 @@ import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent } from '
 import { amostrasPorColeta, atualizarCarga, atualizarTalhao, excluirCarga, useDados } from '../dados';
 import {
   agoraLocal,
+  amostragensDoTalhao,
   andamentoTalhao,
   camposAreaInformada,
   cargaPesada,
@@ -14,6 +15,7 @@ import {
   tarasPorPlaca,
   type AndamentoTalhao,
   type MSColheitaTalhao,
+  type OpcaoReferencia,
 } from '../colheita';
 import type { Carga } from '../tipos';
 import VeiculosCard from '../VeiculosCard';
@@ -49,12 +51,14 @@ export default function Colheita() {
     const msPorTalhao = msColheitaPorTalhao(dados.amostrasColheita);
     const andamentos = dados.talhoes
       .filter((t) => comCarga.has(t.id))
-      .map((t) => andamentoTalhao(t, dados.cargas, referenciaDoTalhao(t.id, dados.coletas, porColeta), msPorTalhao.get(t.id) ?? null))
+      .map((t) => andamentoTalhao(t, dados.cargas, referenciaDoTalhao(t.id, dados.coletas, porColeta, t.coletaReferenciaId), msPorTalhao.get(t.id) ?? null))
       // em colheita primeiro, pela carga mais recente
       .sort((a, b) => Number(a.finalizada) - Number(b.finalizada) || (b.ultima ?? '').localeCompare(a.ultima ?? ''));
     return {
       nomes,
       andamentos,
+      // amostragens que podem servir de estimativa em cada talhão (para escolher outra)
+      opcoesRef: new Map(andamentos.map((a) => [a.talhao.id, amostragensDoTalhao(a.talhao.id, dados.coletas, porColeta)])),
       pendentes: dados.cargas.filter((c) => !cargaPesada(c)).sort((a, b) => a.saidaEm.localeCompare(b.saidaEm)),
       pesadas: dados.cargas.filter(cargaPesada),
       taras: tarasPorPlaca(dados.cargas),
@@ -148,14 +152,14 @@ export default function Colheita() {
         {!emColheita.length ? (
           <p className="vazio">Nenhum talhão em colheita. O talhão aparece aqui quando o relatório da balança trouxer a primeira carga dele.</p>
         ) : (
-          emColheita.map((a) => <CartaoAndamento key={a.talhao.id} a={a} />)
+          emColheita.map((a) => <CartaoAndamento key={a.talhao.id} a={a} opcoes={calc.opcoesRef.get(a.talhao.id) ?? []} />)
         )}
         {finalizados.length > 0 && (
           <>
             <button type="button" className="link mostrar-finalizados" onClick={() => setMostrarFinalizados((v) => !v)}>
               {mostrarFinalizados ? 'Ocultar' : 'Mostrar'} talhões com colheita finalizada ({finalizados.length})
             </button>
-            {mostrarFinalizados && finalizados.map((a) => <CartaoAndamento key={a.talhao.id} a={a} />)}
+            {mostrarFinalizados && finalizados.map((a) => <CartaoAndamento key={a.talhao.id} a={a} opcoes={calc.opcoesRef.get(a.talhao.id) ?? []} />)}
           </>
         )}
       </div>
@@ -381,7 +385,7 @@ function CargaPendente({ c, nomeTalhao, podePesar, podeExcluir, taraDoCaminhao }
   );
 }
 
-function CartaoAndamento({ a }: { a: AndamentoTalhao }) {
+function CartaoAndamento({ a, opcoes }: { a: AndamentoTalhao; opcoes: OpcaoReferencia[] }) {
   const { podeFinalizarColheita, podeEditarTalhoes } = usePermissoes();
   const pct = a.pctColhida;
   // Barra em toneladas: verde = entregue; amarelo = nova estimativa (produtividade real da colheita);
@@ -411,7 +415,10 @@ function CartaoAndamento({ a }: { a: AndamentoTalhao }) {
     atualizarTalhao(a.talhao.id, campos);
     if (!campos.areaColhidaInformada) setHaInformado('');
   };
-  const desvio = a.finalizada && a.tMVhaReal != null && a.ref ? (a.tMVhaReal / a.ref.tMVha - 1) * 100 : null;
+  // amostragem escolhida à mão (ainda válida) e a que seria usada automaticamente
+  const escolhida = !!a.talhao.coletaReferenciaId && opcoes.some((o) => o.coletaId === a.talhao.coletaReferenciaId);
+  const automatica = opcoes.find((o) => o.tMSha != null && o.tMSha > 0) ?? opcoes[0];
+  const desvio = a.finalizada &&a.tMVhaReal != null && a.ref ? (a.tMVhaReal / a.ref.tMVha - 1) * 100 : null;
   const [menuAberto, setMenuAberto] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -448,6 +455,7 @@ function CartaoAndamento({ a }: { a: AndamentoTalhao }) {
                       {fmt(a.ref.tMVha, 1)} t MN/ha
                       {a.ref.msPct != null ? ` · MS ${fmt(a.ref.msPct, 1)}% (${fmt(a.ref.tMSha, 1)} t MS/ha)` : ' · sem MS aferida'}
                       {desvio != null && ` · real ${desvio >= 0 ? '+' : ''}${fmt(desvio, 0)}% em relação à estimativa`}
+                      {escolhida && <><br /><small>Amostragem escolhida à mão (a automática seria a de {fmtData(automatica?.data ?? '')}).</small></>}
                     </p>
                   ) : (
                     <p>Faça uma amostragem neste talhão para estimar a área colhida.</p>
@@ -493,6 +501,23 @@ function CartaoAndamento({ a }: { a: AndamentoTalhao }) {
                     !a.finalizada && <p>A área colhida é estimada pela amostragem. Se o setor agrícola informar a área, registre abaixo para refazer a estimativa de produção.</p>
                   )}
                 </div>
+                {podeEditarTalhoes && opcoes.length > 1 && (
+                  <label className="escolha-referencia">
+                    Estimar pela amostragem de
+                    <select
+                      value={escolhida ? a.talhao.coletaReferenciaId! : ''}
+                      onChange={(e) => atualizarTalhao(a.talhao.id, { coletaReferenciaId: e.target.value || null })}
+                    >
+                      <option value="">Automática ({automatica ? fmtData(automatica.data) : '—'})</option>
+                      {opcoes.map((o) => (
+                        <option key={o.coletaId} value={o.coletaId}>
+                          {fmtData(o.data)} · {fmt(o.tMVha, 1)} t MN/ha · {o.nPontos} ponto{o.nPontos === 1 ? '' : 's'}
+                          {o.msPct != null ? ` · MS ${fmt(o.msPct, 1)}%` : ' · sem MS'}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
                 {podeEditarTalhoes && !a.finalizada && (
                   <form className="form-area-colhida" onSubmit={salvarArea}>
                     <label>

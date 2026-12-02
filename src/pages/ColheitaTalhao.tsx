@@ -32,7 +32,7 @@ export default function ColheitaTalhao({ talhao: t }: { talhao: Talhao }) {
     if (!dados) return null;
     const cargas = dados.cargas.filter((c) => c.talhaoId === t.id);
     const amostras = dados.amostrasColheita.filter((a) => a.talhaoId === t.id); // já em ordem: mais recente primeiro
-    const ref = referenciaDoTalhao(t.id, dados.coletas, amostrasPorColeta(dados.amostras));
+    const ref = referenciaDoTalhao(t.id, dados.coletas, amostrasPorColeta(dados.amostras), t.coletaReferenciaId);
     const msCol = msColheitaPorTalhao(dados.amostrasColheita).get(t.id) ?? null;
     return {
       andamento: cargas.length ? andamentoTalhao(t, dados.cargas, ref, msCol) : null,

@@ -992,3 +992,8 @@ tr.linha-grafico-ms > td { padding: 0.5rem 0.5rem 1rem; text-align: left; backgr
 
 /* Painel: talhão já colhido mostra o resultado da colheita */
 .da-colheita { color: var(--verde); font-weight: 600; }
+
+/* escolha da amostragem usada na estimativa da colheita (menu do talhão) */
+.escolha-referencia { display: grid; gap: 0.15rem; padding: 0.5rem; border-top: 1px solid var(--borda); font-size: 0.8rem; font-weight: 600; color: var(--mudo); }
+.escolha-referencia select { width: 100%; box-sizing: border-box; font-weight: 400; }
+.escolha-referencia-talhao select { max-width: 100%; margin-top: 0.2rem; }

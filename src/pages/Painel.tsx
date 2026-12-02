@@ -107,7 +107,7 @@ export default function Painel() {
 
   const { linhas, colheita } = useMemo(() => {
     if (!dados) return { linhas: [], colheita: null };
-    const ultima = ultimaColetaPorTalhao(dados.coletas);
+    const ultima = ultimaColetaPorTalhao(dados.coletas, dados.talhoes);
     const porColeta = amostrasPorColeta(dados.amostras);
     const colheita = resumoColheita(dados.talhoes, dados.cargas, dados.coletas, porColeta, dados.amostrasColheita);
     const linhas = dados.talhoes.map((t) => {

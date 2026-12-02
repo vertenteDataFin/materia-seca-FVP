@@ -32,18 +32,29 @@ export interface ReferenciaAmostragem {
   tMSha: number | null;
 }
 
-export function referenciaDoTalhao(talhaoId: string, coletas: Coleta[], porColeta: Map<string, Amostra[]>): ReferenciaAmostragem | null {
-  const doTalhao = coletas.filter((c) => c.talhaoId === talhaoId).sort(compararColetasDesc);
-  let semMS: ReferenciaAmostragem | null = null;
-  for (const c of doTalhao) {
-    const r = resumoColeta(c, porColeta.get(c.id) ?? []);
-    if (r.tMVha == null || !(r.tMVha > 0)) continue;
-    const ref = { coletaId: c.id, data: c.data, tMVha: r.tMVha, msPct: r.msPct, tMSha: r.tMSha };
-    // prefere a última com MS aferida; se nenhuma tiver, usa a última com massa verde
-    if (r.tMSha != null && r.tMSha > 0) return ref;
-    semMS ??= ref;
-  }
-  return semMS;
+/** Amostragem do talhão que pode servir de estimativa (tem produção), com o nº de pontos. */
+export interface OpcaoReferencia extends ReferenciaAmostragem {
+  nPontos: number;
+}
+
+/** Coletas do talhão com produção, da mais recente para a mais antiga. */
+export function amostragensDoTalhao(talhaoId: string, coletas: Coleta[], porColeta: Map<string, Amostra[]>): OpcaoReferencia[] {
+  return coletas
+    .filter((c) => c.talhaoId === talhaoId)
+    .sort(compararColetasDesc)
+    .map((c) => ({ c, r: resumoColeta(c, porColeta.get(c.id) ?? []) }))
+    .filter(({ r }) => r.tMVha != null && r.tMVha > 0)
+    .map(({ c, r }) => ({ coletaId: c.id, data: c.data, tMVha: r.tMVha!, msPct: r.msPct, tMSha: r.tMSha, nPontos: r.nPontos }));
+}
+
+/**
+ * Estimativa do talhão: a coleta escolhida (coletaReferenciaId), se ainda tiver produção; senão a
+ * última com MS aferida; se nenhuma tiver, a última com massa verde.
+ */
+export function referenciaDoTalhao(talhaoId: string, coletas: Coleta[], porColeta: Map<string, Amostra[]>, escolhida?: string | null): ReferenciaAmostragem | null {
+  const opcoes = amostragensDoTalhao(talhaoId, coletas, porColeta);
+  const ref = (escolhida && opcoes.find((o) => o.coletaId === escolhida)) || opcoes.find((o) => o.tMSha != null && o.tMSha > 0) || opcoes[0];
+  return ref ? { coletaId: ref.coletaId, data: ref.data, tMVha: ref.tMVha, msPct: ref.msPct, tMSha: ref.tMSha } : null;
 }
 
 /** MS das amostras de caminhão (amostragem de colheita) de um talhão: média geral e por dia. */
@@ -384,7 +395,7 @@ export function resumoColheita(
   const porTalhao = new Map<string, AndamentoTalhao>();
   for (const t of talhoes) {
     if (comCarga.has(t.id)) {
-      porTalhao.set(t.id, andamentoTalhao(t, cargas, referenciaDoTalhao(t.id, coletas, porColeta), msPorTalhao.get(t.id) ?? null));
+      porTalhao.set(t.id, andamentoTalhao(t, cargas, referenciaDoTalhao(t.id, coletas, porColeta, t.coletaReferenciaId), msPorTalhao.get(t.id) ?? null));
     }
   }
   let areaColhidaHa = 0;

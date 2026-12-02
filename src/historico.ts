@@ -48,7 +48,7 @@ const ROTULO_CAMPO: Record<string, string> = {
   lat: 'posição', lng: 'posição', precisaoM: 'precisão GPS', capturadoEm: 'posição', origemPos: 'origem da posição',
   areaKmlHa: 'área do KML (ha)', capimKml: 'capim do KML', geometria: 'contorno',
   saidaEm: 'saída', placa: 'placa', silo: 'silo', pesoBrutoKg: 'peso bruto (kg)', taraKg: 'tara (kg)', pesadoEm: 'pesagem',
-  romaneio: 'romaneio', msPct: 'MS da carga (%)', colheitaFinalizadaEm: 'colheita finalizada', areaColhidaInformada: 'área colhida informada', historicoAreaColhida: 'histórico da área colhida',
+  romaneio: 'romaneio', msPct: 'MS da carga (%)', colheitaFinalizadaEm: 'colheita finalizada', areaColhidaInformada: 'área colhida informada', historicoAreaColhida: 'histórico da área colhida', coletaReferenciaId: 'amostragem da estimativa',
   motorista: 'motorista', numero: 'nº de cadastro', substituicoes: 'substituições de motorista',
   coletadaEm: 'amostrada em', fdnPct: 'FDN laboratório (%)', peneira19G: 'peneira 19 mm (g)', peneira8G: 'peneira 8 mm (g)', peneira4G: 'peneira 4 mm (g)', fundoG: 'fundo (g)',
   peneira6G: 'peneira 6 mm (g)', peneira325G: 'peneira 3,25 mm (g)', peneira2G: 'peneira 2 mm (g)', peneira125G: 'peneira 1,25 mm (g)',

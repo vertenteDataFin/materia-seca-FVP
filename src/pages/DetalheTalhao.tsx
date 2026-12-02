@@ -67,6 +67,10 @@ export default function DetalheTalhao({ talhao: t, aoFechar, aoEditar, embutido 
       .map((c) => ({ c, r: resumoColeta(c, porColeta.get(c.id) ?? []) }));
   }, [dados, t.id]);
 
+  // Coletas que podem servir de estimativa (têm produção); a escolhida à mão, se ainda existir
+  const comProducao = coletas.filter(({ r }) => r.tMVha != null && r.tMVha > 0);
+  const escolhida = !!t.coletaReferenciaId && comProducao.some(({ c }) => c.id === t.coletaReferenciaId);
+
   // Todos os pontos com posição, de todas as coletas do talhão; cada coleta com uma cor
   const mapaPontos = useMemo(() => {
     if (!dados) return { marcadores: [] as Marcador[], coletasDe: [] as string[], legenda: [] as { id: string; data: string; cor: string; n: number }[] };
@@ -246,6 +250,26 @@ export default function DetalheTalhao({ talhao: t, aoFechar, aoEditar, embutido 
             </tbody>
           </table>
         </div>
+      )}
+      {comProducao.length > 0 && (
+        <p className="dica escolha-referencia-talhao">
+          {podeEditarTalhoes && comProducao.length > 1 ? (
+            <label>
+              Estimativa de produção pela coleta de{' '}
+              <select value={escolhida ? t.coletaReferenciaId! : ''} onChange={(e) => atualizarTalhao(t.id, { coletaReferenciaId: e.target.value || null })}>
+                <option value="">automática (a mais recente: {fmtData(comProducao[0].c.data)})</option>
+                {comProducao.map(({ c, r }) => (
+                  <option key={c.id} value={c.id}>
+                    {fmtData(c.data)} · {fmt(r.tMVha, 1)} t MN/ha · {r.nPontos} ponto{r.nPontos === 1 ? '' : 's'}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : (
+            <>Estimativa de produção pela coleta de {fmtData((comProducao.find(({ c }) => escolhida && c.id === t.coletaReferenciaId) ?? comProducao[0]).c.data)}.</>
+          )}
+          {escolhida && <span className="mudo"> Escolhida à mão (a mais recente ficou de fora).</span>}
+        </p>
       )}
       {mapaPontos.marcadores.length > 0 && (
         <div className="mapa-pontos-talhao">

@@ -8,6 +8,7 @@ import {
   msColheitaPorTalhao,
   msDaCarga,
   referenciaDoTalhao,
+  amostragensDoTalhao,
   resultadoColheita,
   resumoColheita,
   sugestoes,
@@ -56,6 +57,15 @@ describe('colheita', () => {
     expect(ref.tMVha).toBeCloseTo(40);
     expect(ref.msPct).toBeCloseTo(25);
     expect(ref.tMSha).toBeCloseTo(10);
+  });
+
+  it('referência escolhida à mão (outra amostragem); escolha inválida volta à automática', () => {
+    const porColeta = amostrasPorColeta(amostras);
+    const opcoes = amostragensDoTalhao('t1', coletas, porColeta);
+    const outra = opcoes.find((o) => o.coletaId !== 'c1')!;
+    expect(referenciaDoTalhao('t1', coletas, porColeta, outra.coletaId)!.coletaId).toBe(outra.coletaId);
+    expect(referenciaDoTalhao('t1', coletas, porColeta, 'apagada')!.coletaId).toBe('c1');
+    expect(referenciaDoTalhao('t1', coletas, porColeta, null)!.coletaId).toBe('c1');
   });
 
   it('área colhida pela MS, ritmo, previsão e cargas pendentes', () => {

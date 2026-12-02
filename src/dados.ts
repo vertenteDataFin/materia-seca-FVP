@@ -72,12 +72,19 @@ export function amostrasPorColeta(amostras: Amostra[]): Map<string, Amostra[]> {
   return m;
 }
 
-/** Coleta mais recente de cada talhão. */
-export function ultimaColetaPorTalhao(coletas: Coleta[]): Map<string, Coleta> {
+/**
+ * Coleta mais recente de cada talhão. Com os talhões, vale a coleta escolhida para a estimativa
+ * (coletaReferenciaId), quando ela existe.
+ */
+export function ultimaColetaPorTalhao(coletas: Coleta[], talhoes?: Pick<Talhao, 'id' | 'coletaReferenciaId'>[]): Map<string, Coleta> {
   const m = new Map<string, Coleta>();
   for (const c of coletas) {
     const a = m.get(c.talhaoId);
     if (!a || c.data > a.data || (c.data === a.data && (c.criadoEm ?? '') > (a.criadoEm ?? ''))) m.set(c.talhaoId, c);
+  }
+  for (const t of talhoes ?? []) {
+    const escolhida = t.coletaReferenciaId && coletas.find((c) => c.id === t.coletaReferenciaId && c.talhaoId === t.id);
+    if (escolhida) m.set(t.id, escolhida);
   }
   return m;
 }
