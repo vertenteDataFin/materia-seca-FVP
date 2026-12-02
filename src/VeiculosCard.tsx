@@ -7,6 +7,11 @@ import { usePermissoes } from './permissoes';
 import { Icone } from './Icone';
 import type { Veiculo } from './tipos';
 
+/** Dia anterior a "AAAA-MM-DD". */
+export function diaAnterior(dia: string): string {
+  return new Date(Date.parse(`${dia}T12:00:00Z`) - 86400000).toISOString().slice(0, 10);
+}
+
 /**
  * Colheita → Veículos da colheita: motorista e placa de cada caminhão. Todos veem; só quem cadastra
  * veículos (GESTORES_VEICULOS) inclui, edita e remove. A Colheita usa esta lista ao registrar a carga.
@@ -31,6 +36,17 @@ export default function VeiculosCard() {
     atualizarVeiculo(v.id, { substituicoes: resto });
     const n = acertarMotoristas({ ...v, substituicoes: resto }, [s]);
     setOk(`Substituição removida${n ? `; ${n} registro(s) voltaram para ${v.motorista}` : ''}.`);
+  }
+
+  /** Termina a substituição em andamento ontem: de hoje em diante volta o titular (cargas e amostras já lançadas também). */
+  function encerrarSubstituicao(v: Veiculo, i: number) {
+    const s = v.substituicoes![i];
+    const ontem = diaAnterior(hoje());
+    if (!confirm(`${s.motorista} fica no caminhão ${v.placa} até ${fmtData(ontem)} e ${v.motorista} volta a partir de hoje (${fmtData(hoje())})? Cargas e amostras de hoje em diante passam para ${v.motorista}.`)) return;
+    const substituicoes = v.substituicoes!.map((x, j) => (j === i ? { ...x, ate: ontem } : x));
+    atualizarVeiculo(v.id, { substituicoes });
+    const n = acertarMotoristas({ ...v, substituicoes }, [s]);
+    setOk(`Substituição por ${s.motorista} encerrada em ${fmtData(ontem)}${n ? `; ${n} registro(s) voltaram para ${v.motorista}` : ''}.`);
   }
 
   /** Confere motorista e placa; devolve a mensagem de erro ou null. */
@@ -94,6 +110,11 @@ export default function VeiculosCard() {
                           <Icone nome="trocar" /> {s.motorista} · {fmtData(s.de).slice(0, 5)} a {fmtData(s.ate).slice(0, 5)}
                           {substituicaoNaData(v, hoje()) === s && <> <span className="selo">hoje</span></>}
                         </small>
+                        {podeCadastrarVeiculos && s.de < hoje() && s.ate >= hoje() && (
+                          <button type="button" className="link" onClick={() => encerrarSubstituicao(v, i)} title={`${s.motorista} até ontem; ${v.motorista} a partir de hoje`}>
+                            encerrar ontem
+                          </button>
+                        )}
                         {podeCadastrarVeiculos && (
                           <button type="button" className="link" onClick={() => removerSubstituicao(v, i)}>remover</button>
                         )}
