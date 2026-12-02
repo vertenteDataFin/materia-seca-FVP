@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { lerLinhasBalanca, lerObs, lerXlsxBalanca, nomeMotorista, sugerirTalhao } from './relatorioBalanca';
+import { chavesImportadas, lerLinhasBalanca, lerObs, lerXlsxBalanca, nomeMotorista, romaneioJaImportado, sugerirTalhao } from './relatorioBalanca';
 import type { Talhao } from './tipos';
 
 const talhoes: Talhao[] = [
@@ -69,4 +69,18 @@ describe('relatório da balança', () => {
     // completas sempre com líquido positivo
     expect(linhas.filter((l) => l.completa).every((l) => (l.liquidoKg ?? 0) > 0)).toBe(true);
   }, 30_000); // lê o arquivo real com o Excel: com os outros testes rodando juntos, passa de 5 s
+});
+
+describe('romaneio já importado', () => {
+  it('a balança reutiliza o nº do romaneio: vale o romaneio no mesmo dia', () => {
+    const chaves = chavesImportadas([
+      { romaneio: '13161', saidaEm: '2026-11-21T08:10', pesadoEm: new Date('2026-11-21T08:10').toISOString() },
+      // saída editada depois: o dia da pesagem gravada ainda identifica a carga
+      { romaneio: '13170', saidaEm: '2026-11-25T23:50', pesadoEm: new Date('2026-11-24T21:30').toISOString() },
+    ]);
+    expect(romaneioJaImportado(chaves, { romaneio: '13161', pesadoEm: '2026-11-21T08:10' })).toBe(true);
+    expect(romaneioJaImportado(chaves, { romaneio: '13161', pesadoEm: '2026-12-02T11:33' })).toBe(false);
+    expect(romaneioJaImportado(chaves, { romaneio: '13170', pesadoEm: '2026-11-24T21:30' })).toBe(true);
+    expect(romaneioJaImportado(chaves, { romaneio: '13999', pesadoEm: '2026-11-21T08:10' })).toBe(false);
+  });
 });

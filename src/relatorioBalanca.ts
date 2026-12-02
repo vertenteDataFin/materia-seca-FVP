@@ -9,7 +9,10 @@ import type { Talhao } from './tipos';
  * destino e a origem: "TRINCHEIRA 01-CAU TALHÃO 02" → silo "Trincheira 1", talhão "CAU TALHÃO 02".
  */
 export interface LinhaBalanca {
-  /** Nº do romaneio (NR_ROMANEIO): identifica a carga e evita importar duas vezes. */
+  /**
+   * Nº do romaneio (NR_ROMANEIO). A balança reutiliza os números (13161 saiu em 21/11 e de novo em 02/12),
+   * então a carga é identificada pelo romaneio junto com o dia da pesagem (ver romaneioJaImportado).
+   */
   romaneio: string;
   /** Data e hora da pesagem com o caminhão cheio ("AAAA-MM-DDTHH:mm"). */
   pesadoEm: string;
@@ -123,6 +126,28 @@ export function lerLinhasBalanca(tabela: Celula[][]): LinhaBalanca[] {
     });
   }
   return resultado;
+}
+
+/**
+ * Chaves (romaneio + dia) das cargas já importadas. O nº do romaneio sozinho não basta: a balança
+ * reutiliza os números. O dia sai da saída da carga e, se ela foi editada, também da pesagem gravada.
+ */
+export function chavesImportadas(cargas: { romaneio?: string; saidaEm: string; pesadoEm?: string | null }[]): Set<string> {
+  const s = new Set<string>();
+  for (const c of cargas) {
+    if (!c.romaneio) continue;
+    s.add(`${c.romaneio}|${c.saidaEm.slice(0, 10)}`);
+    if (c.pesadoEm) {
+      const d = new Date(c.pesadoEm);
+      if (!Number.isNaN(d.getTime())) s.add(`${c.romaneio}|${d.toLocaleDateString('sv-SE')}`);
+    }
+  }
+  return s;
+}
+
+/** A linha do relatório já virou carga (mesmo romaneio no mesmo dia)? */
+export function romaneioJaImportado(chaves: Set<string>, l: Pick<LinhaBalanca, 'romaneio' | 'pesadoEm'>): boolean {
+  return chaves.has(`${l.romaneio}|${l.pesadoEm.slice(0, 10)}`);
 }
 
 /** Lê o .xlsx da balança escolhido pelo usuário. */

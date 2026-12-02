@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { importarCargas, useDados } from '../dados';
-import { lerArquivoBalanca, sugerirTalhao, type LinhaBalanca } from '../relatorioBalanca';
+import { chavesImportadas, lerArquivoBalanca, romaneioJaImportado, sugerirTalhao, type LinhaBalanca } from '../relatorioBalanca';
 import { fmtSaida, normalizarPlaca } from '../colheita';
 import { motoristaNaData, placaCorrigida, veiculoDaCarga, veiculoDaPlaca } from '../veiculos';
 import { nomeComSigla } from '../MapaTalhoes';
@@ -38,11 +38,12 @@ export default function ImportarBalanca({ aoFechar }: { aoFechar: () => void }) 
   const [lendo, setLendo] = useState(false);
   const [feito, setFeito] = useState('');
 
-  const romaneiosImportados = useMemo(() => new Set((dados?.cargas ?? []).map((c) => c.romaneio).filter(Boolean)), [dados]);
+  // romaneio + dia: a balança reutiliza os números de romaneio
+  const importadas = useMemo(() => chavesImportadas(dados?.cargas ?? []), [dados]);
 
   if (!dados) return null;
   const talhoes = dados.talhoes;
-  const situacao = (l: LinhaBalanca) => (romaneiosImportados.has(l.romaneio) ? 'importada' : !l.completa ? 'incompleta' : 'nova');
+  const situacao = (l: LinhaBalanca) => (romaneioJaImportado(importadas, l) ? 'importada' : !l.completa ? 'incompleta' : 'nova');
   const novas = (linhas ?? []).filter((l) => situacao(l) === 'nova');
   const gruposNovos = [...new Set(novas.map(origemDe))];
   const aImportar = novas.filter((l) => origens[origemDe(l)]);
@@ -176,7 +177,7 @@ export default function ImportarBalanca({ aoFechar }: { aoFechar: () => void }) 
                   const s = situacao(l);
                   const talhao = talhoes.find((t) => t.id === origens[origemDe(l)]);
                   return (
-                    <tr key={l.romaneio} className={s !== 'nova' ? 'ignorada' : ''}>
+                    <tr key={`${l.romaneio}|${l.pesadoEm}`}className={s !== 'nova' ? 'ignorada' : ''}>
                       <td><strong>{l.romaneio}</strong></td>
                       <td>{l.pesadoEm ? fmtSaida(l.pesadoEm) : '—'}</td>
                       {(() => {
