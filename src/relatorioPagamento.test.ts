@@ -44,12 +44,11 @@ describe('relatório de pagamento', () => {
     expect(rel.caminhoes[0].linhas[0].situacao).toBe('Finalizada em 28/11/2026');
   });
 
-  it('frete por talhão: até 10 km R$ 13/t, mais de 10 km (ou sem distância) R$ 17/t', () => {
-    expect(rel.talhoes.map((t) => [t.talhaoId, t.distanciaKm])).toEqual([['t2', 12], ['t18', null]]);
-    expect(valorPorTDoTalhao(10)).toBe(13);
-    expect(valorPorTDoTalhao(10.1)).toBe(17);
-    expect(valorPorTDoTalhao(null)).toBe(17);
-    expect(valorPorTDoTalhao(4, { ate10km: 12, acima10km: 18 })).toBe(12);
+  it('frete por talhão: até 10 km R$ 13/t, mais de 10 km R$ 17/t', () => {
+    expect(rel.talhoes.map((t) => [t.talhaoId, t.frete.acima10km, t.frete.origem])).toEqual([['t2', true, 'distância informada'], ['t18', true, 'sem contorno']]);
+    expect(valorPorTDoTalhao(false)).toBe(13);
+    expect(valorPorTDoTalhao(true)).toBe(17);
+    expect(valorPorTDoTalhao(false, { ate10km: 12, acima10km: 18 })).toBe(12);
   });
 
   it('planilha de pagamento: por placa, valor por t da fórmula, link da nota mantido', () => {

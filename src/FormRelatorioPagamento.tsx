@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type FormEvent } from 'react';
 import { atualizarTalhao, useDados } from './dados';
-import { CampoNumero } from './components';
+import { textoFaixa } from './frete';
 import { cargaPesada } from './colheita';
 import { baixarRelatorioPagamento, lerArquivoPagamento, montarRelatorioPagamento, TAXAS_PADRAO, valorPorTDoTalhao } from './relatorioPagamento';
 import {
@@ -151,35 +151,45 @@ export default function FormRelatorioPagamento({ aoFechar }: { aoFechar: () => v
         <div className="distancias-frete">
           <strong>Frete por talhão</strong>{' '}
           <small className="mudo">
-            (até 10 km da trincheira R$ {fmt(TAXAS_PADRAO.ate10km, 0)}/t; mais de 10 km R$ {fmt(TAXAS_PADRAO.acima10km, 0)}/t)
+            (trecho até as trincheiras: até 10 km R$ {fmt(TAXAS_PADRAO.ate10km, 0)}/t; mais de 10 km R$ {fmt(TAXAS_PADRAO.acima10km, 0)}/t)
           </small>
           <table className="lista-compacta">
             <thead>
               <tr>
                 <th>Talhão</th>
-                <th className="n">Distância até a trincheira (km)</th>
+                <th className="n">Linha reta (km)</th>
+                <th>Trecho</th>
                 <th className="n">R$/t</th>
                 <th className="n">t no período</th>
               </tr>
             </thead>
             <tbody>
-              {rel.talhoes.map((tl) => (
-                <tr key={tl.talhaoId}>
-                  <td>{tl.talhao}</td>
-                  <td className="n">
-                    <CampoNumero
-                      valor={tl.distanciaKm}
-                      ariaLabel={`Distância de ${tl.talhao} até a trincheira (km)`}
-                      aoSalvar={(v) => atualizarTalhao(tl.talhaoId, { distanciaTrincheiraKm: v != null && v >= 0 ? v : null })}
-                    />
-                  </td>
-                  <td className="n">
-                    {fmt(valorPorTDoTalhao(tl.distanciaKm), 0)}
-                    {tl.distanciaKm == null && <small className="aviso-conferir"> informe a distância</small>}
-                  </td>
-                  <td className="n">{fmt(tl.t, 1)}</td>
-                </tr>
-              ))}
+              {rel.talhoes.map((tl) => {
+                const auto = tl.frete.origem === 'escolhida' ? null : tl.frete;
+                const motivo = { 'distância informada': 'distância informada', fazenda: 'Cauaçu, pela estrada', 'linha reta': 'linha reta', 'sem contorno': 'sem contorno: confira', escolhida: '' };
+                return (
+                  <tr key={tl.talhaoId}>
+                    <td>{tl.talhao}</td>
+                    <td className="n">{fmt(tl.frete.linhaRetaKm, 1)}</td>
+                    <td>
+                      <select
+                        aria-label={`Trecho de ${tl.talhao} até as trincheiras`}
+                        value={tl.frete.origem === 'escolhida' ? (tl.frete.acima10km ? 'acima' : 'ate') : ''}
+                        onChange={(e) => atualizarTalhao(tl.talhaoId, { freteAcima10km: e.target.value === '' ? null : e.target.value === 'acima' })}
+                      >
+                        <option value="">{auto ? `automático: ${textoFaixa(auto)} (${motivo[auto.origem]})` : 'automático'}</option>
+                        <option value="ate">até 10 km</option>
+                        <option value="acima">mais de 10 km</option>
+                      </select>
+                    </td>
+                    <td className="n">
+                      {fmt(valorPorTDoTalhao(tl.frete.acima10km), 0)}
+                      {tl.frete.origem === 'sem contorno' && <small className="aviso-conferir"> confira</small>}
+                    </td>
+                    <td className="n">{fmt(tl.t, 1)}</td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
