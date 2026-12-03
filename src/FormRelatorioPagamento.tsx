@@ -1,11 +1,13 @@
 import { useMemo, useRef, useState, type FormEvent } from 'react';
-import { useDados } from './dados';
+import { atualizarTalhao, useDados } from './dados';
+import { CampoNumero } from './components';
 import { cargaPesada } from './colheita';
 import {
   baixarRelatorioPagamento,
   lerArquivoPagamento,
   montarRelatorioPagamento,
-  valorPorTDaPlanilha,
+  TAXAS_PADRAO,
+  valorPorTDoTalhao,
   type InfoPagamento,
 } from './relatorioPagamento';
 import { fmt, hoje } from './util';
@@ -32,8 +34,6 @@ export default function FormRelatorioPagamento({ aoFechar }: { aoFechar: () => v
   const primeiro = useMemo(() => (dados?.cargas ?? []).filter(cargaPesada).map((c) => c.saidaEm.slice(0, 10)).sort()[0] ?? hoje(), [dados]);
   const [de, setDe] = useState(primeiro);
   const [ate, setAte] = useState(hoje());
-  // valor por t: o da planilha de pagamento (sem ela, 17); no Excel fica numa célula editável
-  const [valorT, setValorT] = useState(17);
   const [info, setInfo] = useState<Map<string, InfoPagamento> | null>(null);
   const [nomeArquivo, setNomeArquivo] = useState('');
   const [erro, setErro] = useState('');
@@ -56,8 +56,6 @@ export default function FormRelatorioPagamento({ aoFechar }: { aoFechar: () => v
       const m = await lerArquivoPagamento(f);
       setInfo(m);
       setNomeArquivo(f.name);
-      const v = valorPorTDaPlanilha(m);
-      setValorT(v ?? 17);
     } catch (e) {
       setInfo(null);
       setNomeArquivo('');
@@ -72,7 +70,7 @@ export default function FormRelatorioPagamento({ aoFechar }: { aoFechar: () => v
     setErro('');
     setGerando(true);
     try {
-      await baixarRelatorioPagamento(rel, valorT, info);
+      await baixarRelatorioPagamento(rel, TAXAS_PADRAO, info);
     } catch (err) {
       setErro(`Não foi possível gerar o Excel: ${(err as Error).message}`);
     } finally {
@@ -119,6 +117,43 @@ export default function FormRelatorioPagamento({ aoFechar }: { aoFechar: () => v
           {semInfo > 0 && <span className="aviso-conferir"> · {semInfo} caminhão(ões) do período sem dados na planilha</span>}. A planilha é lida só neste
           aparelho e não fica gravada no app.
         </p>
+      )}
+      {rel.talhoes.length > 0 && (
+        <div className="distancias-frete">
+          <strong>Frete por talhão</strong>{' '}
+          <small className="mudo">
+            (até 10 km da trincheira R$ {fmt(TAXAS_PADRAO.ate10km, 0)}/t; mais de 10 km R$ {fmt(TAXAS_PADRAO.acima10km, 0)}/t)
+          </small>
+          <table className="lista-compacta">
+            <thead>
+              <tr>
+                <th>Talhão</th>
+                <th className="n">Distância até a trincheira (km)</th>
+                <th className="n">R$/t</th>
+                <th className="n">t no período</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rel.talhoes.map((tl) => (
+                <tr key={tl.talhaoId}>
+                  <td>{tl.talhao}</td>
+                  <td className="n">
+                    <CampoNumero
+                      valor={tl.distanciaKm}
+                      ariaLabel={`Distância de ${tl.talhao} até a trincheira (km)`}
+                      aoSalvar={(v) => atualizarTalhao(tl.talhaoId, { distanciaTrincheiraKm: v != null && v >= 0 ? v : null })}
+                    />
+                  </td>
+                  <td className="n">
+                    {fmt(valorPorTDoTalhao(tl.distanciaKm), 0)}
+                    {tl.distanciaKm == null && <small className="aviso-conferir"> informe a distância</small>}
+                  </td>
+                  <td className="n">{fmt(tl.t, 1)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
       <p className="resumo-importacao">
         {rel.cargas.length} carga(s) · {rel.caminhoes.length} caminhão(ões) · {rel.talhoes.length} talhão(ões) · {fmt(t, 1)} t

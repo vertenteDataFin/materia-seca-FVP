@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { lerInfoPagamento, montarRelatorioPagamento, valorPorTDaPlanilha } from './relatorioPagamento';
+import { lerInfoPagamento, montarRelatorioPagamento, valorPorTDaPlanilha, valorPorTDoTalhao } from './relatorioPagamento';
 import type { Carga, Talhao, Veiculo } from './tipos';
 
 const talhoes = [
-  { id: 't2', nome: 'Talhão 2A', fazenda: 'Cauaçu', areaHa: 50, colheitaFinalizadaEm: '2026-11-28' },
+  { id: 't2', nome: 'Talhão 2A', fazenda: 'Cauaçu', areaHa: 50, colheitaFinalizadaEm: '2026-11-28', distanciaTrincheiraKm: 12 },
   { id: 't18', nome: 'Talhão 18A', fazenda: 'Pedra', areaHa: 50 },
 ] as Talhao[];
 const veiculos: Veiculo[] = [
@@ -42,6 +42,14 @@ describe('relatório de pagamento', () => {
     ]);
     expect(rel.caminhoes[0].linhas[1].situacao).toBe('Em colheita · última carga 02/12/2026');
     expect(rel.caminhoes[0].linhas[0].situacao).toBe('Finalizada em 28/11/2026');
+  });
+
+  it('frete por talhão: até 10 km R$ 13/t, mais de 10 km (ou sem distância) R$ 17/t', () => {
+    expect(rel.talhoes.map((t) => [t.talhaoId, t.distanciaKm])).toEqual([['t2', 12], ['t18', null]]);
+    expect(valorPorTDoTalhao(10)).toBe(13);
+    expect(valorPorTDoTalhao(10.1)).toBe(17);
+    expect(valorPorTDoTalhao(null)).toBe(17);
+    expect(valorPorTDoTalhao(4, { ate10km: 12, acima10km: 18 })).toBe(12);
   });
 
   it('planilha de pagamento: por placa, valor por t da fórmula, link da nota mantido', () => {

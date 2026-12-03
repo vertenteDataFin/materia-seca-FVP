@@ -9,7 +9,7 @@ import { Icone } from '../Icone';
 import DetalheTalhao from './DetalheTalhao';
 import { capimFoto, mesmoCapim } from '../capinsFoto';
 
-const vazio = { nome: '', fazenda: '', area: '', capim: '', observacoes: '' };
+const vazio = { nome: '', fazenda: '', area: '', capim: '', observacoes: '', distancia: '' };
 
 export default function Talhoes() {
   const dados = useDados();
@@ -52,6 +52,7 @@ export default function Talhoes() {
       areaHa,
       capim: form.capim.trim(),
       observacoes: form.observacoes.trim(),
+      distanciaTrincheiraKm: parseNum(form.distancia),
     };
     // Só edição: talhão novo não se cria pelo app (vem do mapa da fazenda, KML).
     // atualizar preserva os demais campos (ex.: contorno importado do KML)
@@ -61,7 +62,7 @@ export default function Talhoes() {
 
   function editar(t: Talhao) {
     setEditandoId(t.id);
-    setForm({ nome: t.nome, fazenda: t.fazenda ?? '', area: numParaTexto(t.areaHa), capim: t.capim, observacoes: t.observacoes ?? '' });
+    setForm({ nome: t.nome, fazenda: t.fazenda ?? '', area: numParaTexto(t.areaHa), capim: t.capim, observacoes: t.observacoes ?? '', distancia: t.distanciaTrincheiraKm != null ? numParaTexto(t.distanciaTrincheiraKm) : '' });
     setMostrarForm(true);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
@@ -140,6 +141,10 @@ export default function Talhoes() {
               <option key={c} value={c} />
             ))}
           </datalist>
+        </label>
+        <label>
+          Distância até a trincheira (km)
+          <input inputMode="decimal" value={form.distancia} onChange={(e) => setForm({ ...form, distancia: e.target.value })} placeholder="Ex.: 8 (frete: até 10 km R$ 13/t, mais R$ 17/t)" />
         </label>
         <label className="largo">
           Observações

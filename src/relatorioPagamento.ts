@@ -26,6 +26,8 @@ export interface LinhaTalhaoCaminhao {
   talhaoId: string;
   talhao: string;
   situacao: string;
+  /** Distância do talhão até a trincheira (km), do cadastro; null = não informada. */
+  distanciaKm: number | null;
   n: number;
   t: number;
 }
@@ -45,6 +47,7 @@ export interface TalhaoPagamento {
   talhaoId: string;
   talhao: string;
   finalizada: boolean;
+  distanciaKm: number | null;
   /** Data de finalização ou, em colheita, a da última carga ("AAAA-MM-DD"). */
   data: string | null;
   situacao: string;
@@ -124,7 +127,7 @@ export function montarRelatorioPagamento(d: Pick<Dados, 'cargas' | 'talhoes' | '
     for (const c of cs) {
       const motorista = c.motorista || titular || '—';
       const k = `${motorista}|${c.talhaoId}`;
-      const g = grupos.get(k) ?? { motorista, talhaoId: c.talhaoId, talhao: nomeTalhao(c.talhaoId), situacao: sit(c.talhaoId).texto, n: 0, t: 0 };
+      const g = grupos.get(k) ?? { motorista, talhaoId: c.talhaoId, talhao: nomeTalhao(c.talhaoId), situacao: sit(c.talhaoId).texto, distanciaKm: talhaoPorId.get(c.talhaoId)?.distanciaTrincheiraKm ?? null, n: 0, t: 0 };
       g.n++;
       g.t += liquidoKg(c)! / 1000;
       grupos.set(k, g);
@@ -149,7 +152,7 @@ export function montarRelatorioPagamento(d: Pick<Dados, 'cargas' | 'talhoes' | '
   const porTalhao = new Map<string, TalhaoPagamento>();
   for (const c of doPeriodo) {
     const s = sit(c.talhaoId);
-    const g = porTalhao.get(c.talhaoId) ?? { talhaoId: c.talhaoId, talhao: nomeTalhao(c.talhaoId), finalizada: s.finalizada, data: s.data, situacao: s.texto, n: 0, t: 0 };
+    const g = porTalhao.get(c.talhaoId) ?? { talhaoId: c.talhaoId, talhao: nomeTalhao(c.talhaoId), finalizada: s.finalizada, distanciaKm: talhaoPorId.get(c.talhaoId)?.distanciaTrincheiraKm ?? null, data: s.data, situacao: s.texto, n: 0, t: 0 };
     g.n++;
     g.t += liquidoKg(c)! / 1000;
     porTalhao.set(c.talhaoId, g);
@@ -286,11 +289,27 @@ export async function lerXlsxPagamento(conteudo: ArrayBuffer): Promise<Map<strin
 
 const VERDE = 'FF2F6B3A';
 const FUNDO_CAMINHAO = 'FFE8F3D6';
+const LARANJA = 'FFFCE4CC';
 const MOEDA = '"R$" #,##0.00';
 const T = '#,##0.0';
 
+/** Valor do frete por tonelada conforme a distância do talhão até a trincheira. */
+export interface TaxasFrete {
+  /** Até 10 km (inclusive). */
+  ate10km: number;
+  /** Mais de 10 km. */
+  acima10km: number;
+}
+
+export const TAXAS_PADRAO: TaxasFrete = { ate10km: 13, acima10km: 17 };
+
+/** R$/t do talhão: até 10 km a taxa menor; mais de 10 km (ou distância não informada) a maior. */
+export function valorPorTDoTalhao(distanciaKm: number | null | undefined, taxas: TaxasFrete = TAXAS_PADRAO): number {
+  return distanciaKm != null && distanciaKm <= 10 ? taxas.ate10km : taxas.acima10km;
+}
+
 /** Gera o .xlsx do relatório (conteúdo do arquivo). */
-export async function gerarXlsxPagamento(rel: RelatorioPagamento, valorPorT: number, info: Map<string, InfoPagamento> | null): Promise<ArrayBuffer> {
+export async function gerarXlsxPagamento(rel: RelatorioPagamento, taxas: TaxasFrete, info: Map<string, InfoPagamento> | null): Promise<ArrayBuffer> {
   const { Workbook } = (await carregarModulo(() => import('exceljs'))).default;
   const wb: ExcelJS.Workbook = new Workbook();
   wb.creator = 'Silagem MS';
@@ -306,10 +325,11 @@ export async function gerarXlsxPagamento(rel: RelatorioPagamento, valorPorT: num
   };
 
   // 1. Pagamento por caminhão
-  const ws = wb.addWorksheet('Pagamento por caminhão', { views: [{ state: 'frozen', ySplit: 5 }] });
+  const ws = wb.addWorksheet('Pagamento por caminhão', { views: [{ state: 'frozen', ySplit: 6 }] });
   const colunas: [string, number, string?][] = [
-    ['Nº', 6], ['Placa', 10], ['Motorista', 22], ['Talhão', 18], ['Situação da colheita do talhão', 30], ['Cargas', 8], ['Total (t)', 10, T],
-    ['Média por carga (t)', 10, '0.0'], ['Valor (R$)', 13, MOEDA], ['Diesel (R$)', 12, MOEDA], ['Saldo (R$)', 13, MOEDA],
+    ['Nº', 6], ['Placa', 10], ['Motorista', 22], ['Talhão', 18], ['Situação da colheita do talhão', 30], ['Distância até a trincheira (km)', 11, '0.0'],
+    ['R$ por t', 10, MOEDA], ['Cargas', 8], ['Total (t)', 10, T], ['Média por carga (t)', 10, '0.0'], ['Valor (R$)', 13, MOEDA],
+    ['Diesel (R$)', 12, MOEDA], ['Saldo (R$)', 13, MOEDA],
     ['Nome da nota', 16], ['NFSe', 14], ['CNPJ', 19], ['Nome da conta', 16], ['Banco', 10], ['Agência', 9], ['Conta', 13],
   ];
   ws.columns = colunas.map(([, w]) => ({ width: w }));
@@ -317,36 +337,43 @@ export async function gerarXlsxPagamento(rel: RelatorioPagamento, valorPorT: num
   ws.getCell('A1').value = `Pagamento dos caminhões da colheita — ${periodoTxt}`;
   ws.getCell('A2').value = `Fonte: Silagem MS (cargas pesadas da balança), gerado em ${fmtData(hoje())}.${info ? ' Dados de pagamento da planilha escolhida.' : ''}`;
   fonte(ws.getCell('A2'), { italic: true, color: { argb: 'FF666666' } });
-  ws.getCell('A3').value = 'Valor por tonelada (R$)';
-  fonte(ws.getCell('A3'), { bold: true });
-  const taxa = ws.getCell('D3');
-  taxa.value = valorPorT;
-  taxa.numFmt = MOEDA;
-  fonte(taxa, { bold: true, color: { argb: 'FF0000FF' } });
-  const TAXA = '$D$3';
-  const cab = ws.getRow(5);
+  const taxaCel = (linha: number, rotulo: string, valor: number) => {
+    ws.getCell(`A${linha}`).value = rotulo;
+    fonte(ws.getCell(`A${linha}`), { bold: true });
+    const c = ws.getCell(`E${linha}`);
+    c.value = valor;
+    c.numFmt = MOEDA;
+    fonte(c, { bold: true, color: { argb: 'FF0000FF' } });
+  };
+  taxaCel(3, 'R$ por tonelada — talhão até 10 km da trincheira', taxas.ate10km);
+  taxaCel(4, 'R$ por tonelada — talhão a mais de 10 km (ou sem distância)', taxas.acima10km);
+  const PERTO = '$E$3';
+  const LONGE = '$E$4';
+  const taxaFormula = (r: number) => `IF(F${r}="",${LONGE},IF(F${r}>10,${LONGE},${PERTO}))`;
+  const cab = ws.getRow(6);
   cab.values = colunas.map(([t]) => t);
   estiloCab(cab);
 
-  let r = 6;
+  let r = 7;
   const linhasCaminhao: number[] = [];
   for (const c of rel.caminhoes) {
     const pg = info?.get(c.placa) ?? null;
     const rc = r;
     const primeira = rc + 1;
     const ultima = rc + c.linhas.length;
+    const valorC = c.linhas.reduce((s, l) => s + l.t * valorPorTDoTalhao(l.distanciaKm, taxas), 0);
     linhasCaminhao.push(rc);
     const row = ws.getRow(rc);
     row.values = [
-      c.numero ?? '', c.placa, c.motoristas.length > 1 ? `${c.motoristas.length} motoristas (titular ${c.motorista})` : c.motorista, 'Todos', '',
-      { formula: `SUM(F${primeira}:F${ultima})`, result: c.n }, { formula: `SUM(G${primeira}:G${ultima})`, result: c.t },
-      { formula: `IF(F${rc}>0,G${rc}/F${rc},"")`, result: c.n ? c.t / c.n : '' }, { formula: `SUM(I${primeira}:I${ultima})`, result: c.t * valorPorT },
-      pg?.diesel ?? null, { formula: `I${rc}-J${rc}`, result: c.t * valorPorT - (pg?.diesel ?? 0) },
+      c.numero ?? '', c.placa, c.motoristas.length > 1 ? `${c.motoristas.length} motoristas (titular ${c.motorista})` : c.motorista, 'Todos', '', '', '',
+      { formula: `SUM(H${primeira}:H${ultima})`, result: c.n }, { formula: `SUM(I${primeira}:I${ultima})`, result: c.t },
+      { formula: `IF(H${rc}>0,I${rc}/H${rc},"")`, result: c.n ? c.t / c.n : '' }, { formula: `SUM(K${primeira}:K${ultima})`, result: valorC },
+      pg?.diesel ?? null, { formula: `K${rc}-L${rc}`, result: valorC - (pg?.diesel ?? 0) },
       pg?.nomeNota ?? '', pg?.nfse ? (pg.nfse.formula ? { formula: pg.nfse.formula, result: pg.nfse.texto } : pg.nfse.texto) : '',
       pg?.cnpj ?? '', pg?.nomeConta ?? '', pg?.banco ?? '', pg?.agencia ?? '', pg?.conta ?? '',
     ];
     row.eachCell({ includeEmpty: true }, (cel, i) => {
-      fonte(cel, { bold: true, ...(i === 10 && pg?.diesel != null ? { color: { argb: 'FF0000FF' } } : {}), ...(i === 13 && pg?.nfse?.formula ? { underline: true, color: { argb: 'FF0563C1' } } : {}) });
+      fonte(cel, { bold: true, ...(i === 12 && pg?.diesel != null ? { color: { argb: 'FF0000FF' } } : {}), ...(i === 15 && pg?.nfse?.formula ? { underline: true, color: { argb: 'FF0563C1' } } : {}) });
       cel.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: FUNDO_CAMINHAO } };
       const f = colunas[i - 1]?.[2];
       if (f) cel.numFmt = f;
@@ -354,12 +381,15 @@ export async function gerarXlsxPagamento(rel: RelatorioPagamento, valorPorT: num
     r++;
     for (const l of c.linhas) {
       const sub = ws.getRow(r);
+      const taxa = valorPorTDoTalhao(l.distanciaKm, taxas);
       sub.values = [
-        '', '', c.motoristas.length > 1 ? `   ↳ ${l.motorista}` : '', `   ↳ ${l.talhao}`, l.situacao, l.n, Math.round(l.t * 1000) / 1000,
-        { formula: `IF(F${r}>0,G${r}/F${r},"")`, result: l.n ? l.t / l.n : '' }, { formula: `${TAXA}*G${r}`, result: l.t * valorPorT },
+        '', '', c.motoristas.length > 1 ? `   ↳ ${l.motorista}` : '', `   ↳ ${l.talhao}`, l.situacao, l.distanciaKm ?? '',
+        { formula: taxaFormula(r), result: taxa }, l.n, Math.round(l.t * 1000) / 1000,
+        { formula: `IF(H${r}>0,I${r}/H${r},"")`, result: l.n ? l.t / l.n : '' }, { formula: `G${r}*I${r}`, result: l.t * taxa },
       ];
       sub.eachCell({ includeEmpty: true }, (cel, i) => {
-        fonte(cel);
+        fonte(cel, i === 6 && l.distanciaKm != null ? { color: { argb: 'FF0000FF' } } : {});
+        if (i === 6 && l.distanciaKm == null) cel.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: LARANJA } };
         const f = colunas[i - 1]?.[2];
         if (f) cel.numFmt = f;
       });
@@ -368,7 +398,7 @@ export async function gerarXlsxPagamento(rel: RelatorioPagamento, valorPorT: num
   }
   const tot = ws.getRow(r);
   const soma = (col: string) => ({ formula: linhasCaminhao.map((x) => `${col}${x}`).join('+') || '0' });
-  tot.values = ['Todos', '', '', '', '', soma('F'), soma('G'), { formula: `IF(F${r}>0,G${r}/F${r},"")` }, soma('I'), soma('J'), soma('K')];
+  tot.values = ['Todos', '', '', '', '', '', '', soma('H'), soma('I'), { formula: `IF(H${r}>0,I${r}/H${r},"")` }, soma('K'), soma('L'), soma('M')];
   tot.eachCell({ includeEmpty: true }, (cel, i) => {
     fonte(cel, { bold: true });
     cel.border = { top: { style: 'thin' } };
@@ -376,8 +406,10 @@ export async function gerarXlsxPagamento(rel: RelatorioPagamento, valorPorT: num
     if (f) cel.numFmt = f;
   });
   r += 2;
+  const semDistancia = rel.talhoes.filter((t) => t.distanciaKm == null).map((t) => t.talhao);
   const notas = [
-    'Linhas verdes: total do caminhão (soma das linhas ↳ de cada talhão). Valor = valor por tonelada (célula D3) × total; saldo = valor − diesel.',
+    'Linhas verdes: total do caminhão (soma das linhas ↳ de cada talhão). Valor = R$ por t do talhão × toneladas; saldo = valor − diesel.',
+    'R$ por t: até 10 km da trincheira vale a célula E3; mais de 10 km, a E4. A distância vem do cadastro do talhão no app e pode ser corrigida aqui.',
     'Talhão finalizado: data em que a colheita foi finalizada no app. Em colheita: data da última carga pesada do talhão.',
     info ? 'Diesel, nota e dados bancários vêm da planilha de pagamento escolhida (não ficam gravados no app).' : 'Sem planilha de pagamento: diesel, nota e dados bancários em branco.',
   ];
@@ -386,31 +418,40 @@ export async function gerarXlsxPagamento(rel: RelatorioPagamento, valorPorT: num
     fonte(ws.getCell(`A${r}`), { italic: true, color: { argb: 'FF666666' } });
     r++;
   }
-  const semInfo = info ? rel.caminhoes.filter((c) => !info.has(c.placa)).map((c) => c.placa) : [];
-  if (semInfo.length) {
-    ws.getCell(`A${r}`).value = `Sem dados de pagamento na planilha: ${semInfo.join(', ')}.`;
+  const avisos = [
+    ...(semDistancia.length ? [`Sem distância até a trincheira (em laranja, usando a taxa de mais de 10 km): ${semDistancia.join(', ')}.`] : []),
+    ...(info && rel.caminhoes.some((c) => !info.has(c.placa)) ? [`Sem dados de pagamento na planilha: ${rel.caminhoes.filter((c) => !info.has(c.placa)).map((c) => c.placa).join(', ')}.`] : []),
+  ];
+  for (const t of avisos) {
+    ws.getCell(`A${r}`).value = t;
     fonte(ws.getCell(`A${r}`), { bold: true, color: { argb: 'FFC0392B' } });
+    r++;
   }
 
   // 2. Por talhão
   const wt = wb.addWorksheet('Por talhão', { views: [{ state: 'frozen', ySplit: 1 }] });
-  wt.columns = [{ width: 20 }, { width: 14 }, { width: 22 }, { width: 8 }, { width: 11 }, { width: 14 }];
-  estiloCab(wt.addRow(['Talhão', 'Situação', 'Finalizada em / última carga', 'Cargas', 'Total (t)', 'Valor (R$)']));
+  wt.columns = [{ width: 20 }, { width: 14 }, { width: 22 }, { width: 11 }, { width: 10 }, { width: 8 }, { width: 11 }, { width: 14 }];
+  estiloCab(wt.addRow(['Talhão', 'Situação', 'Finalizada em / última carga', 'Distância até a trincheira (km)', 'R$ por t', 'Cargas', 'Total (t)', 'Valor (R$)']));
+  const ref = (cel: string) => `'Pagamento por caminhão'!${cel}`;
   rel.talhoes.forEach((t, i) => {
+    const lr = i + 2;
+    const taxa = valorPorTDoTalhao(t.distanciaKm, taxas);
     const row = wt.addRow([
-      t.talhao, t.finalizada ? 'finalizada' : 'em colheita', t.data ? diaLocal(t.data) : null, t.n, Math.round(t.t * 1000) / 1000,
-      { formula: `'Pagamento por caminhão'!${TAXA}*E${i + 2}`, result: t.t * valorPorT },
+      t.talhao, t.finalizada ? 'finalizada' : 'em colheita', t.data ? diaLocal(t.data) : null, t.distanciaKm ?? '',
+      { formula: `IF(D${lr}="",${ref(LONGE)},IF(D${lr}>10,${ref(LONGE)},${ref(PERTO)}))`, result: taxa }, t.n, Math.round(t.t * 1000) / 1000,
+      { formula: `E${lr}*G${lr}`, result: t.t * taxa },
     ]);
     row.eachCell({ includeEmpty: true }, (cel, c) => {
       fonte(cel);
-      cel.numFmt = ['', '', 'dd/mm/yyyy', '0', T, MOEDA][c - 1] || cel.numFmt;
+      if (c === 4 && t.distanciaKm == null) cel.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: LARANJA } };
+      cel.numFmt = ['', '', 'dd/mm/yyyy', '0.0', MOEDA, '0', T, MOEDA][c - 1] || cel.numFmt;
     });
   });
   const n = rel.talhoes.length;
-  const tt = wt.addRow(['Todos', '', '', { formula: `SUM(D2:D${n + 1})` }, { formula: `SUM(E2:E${n + 1})` }, { formula: `SUM(F2:F${n + 1})` }]);
+  const tt = wt.addRow(['Todos', '', '', '', '', { formula: `SUM(F2:F${n + 1})` }, { formula: `SUM(G2:G${n + 1})` }, { formula: `SUM(H2:H${n + 1})` }]);
   tt.eachCell({ includeEmpty: true }, (cel, c) => {
     fonte(cel, { bold: true });
-    cel.numFmt = ['', '', '', '0', T, MOEDA][c - 1] || cel.numFmt;
+    cel.numFmt = ['', '', '', '', '', '0', T, MOEDA][c - 1] || cel.numFmt;
   });
 
   // 3. Cargas do período
@@ -431,8 +472,8 @@ export async function gerarXlsxPagamento(rel: RelatorioPagamento, valorPorT: num
 }
 
 /** Gera o .xlsx do relatório e dispara o download. */
-export async function baixarRelatorioPagamento(rel: RelatorioPagamento, valorPorT: number, info: Map<string, InfoPagamento> | null) {
-  const buf = await gerarXlsxPagamento(rel, valorPorT, info);
+export async function baixarRelatorioPagamento(rel: RelatorioPagamento, taxas: TaxasFrete, info: Map<string, InfoPagamento> | null) {
+  const buf = await gerarXlsxPagamento(rel, taxas, info);
   const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');

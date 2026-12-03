@@ -27,6 +27,8 @@ export interface Talhao {
    * (a mais recente com produção e MS).
    */
   coletaReferenciaId?: string | null;
+  /** Distância do talhão até a trincheira (km): define o frete por tonelada (até 10 km ou mais). */
+  distanciaTrincheiraKm?: number | null;
 }
 
 /** Área colhida informada pelo setor agrícola até o fim do dia `data`. */
