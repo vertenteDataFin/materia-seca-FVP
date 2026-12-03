@@ -22,6 +22,7 @@ import VeiculosCard from '../VeiculosCard';
 import { textoPeriodo, veiculoDaPlaca } from '../veiculos';
 import { SILOS } from '../silos';
 import ImportarBalanca from './ImportarBalanca';
+import FormRelatorioPagamento from '../FormRelatorioPagamento';
 import { CampoNumero } from '../components';
 import { Icone } from '../Icone';
 import { usePermissoes } from '../permissoes';
@@ -33,7 +34,8 @@ import { fmt, fmtData, hoje, parseNum } from '../util';
  */
 export default function Colheita() {
   const dados = useDados();
-  const { podePesar, podeExcluir, podeImportarBalanca, podeExcluirCargasPesadas } = usePermissoes();
+  const { podePesar, podeExcluir, podeImportarBalanca, podeExcluirCargasPesadas, podeEditarTalhoes } = usePermissoes();
+  const [relatorioPagamento, setRelatorioPagamento] = useState(false);
   const [editando, setEditando] = useState<string | null>(null);
   const [mostrarFinalizados, setMostrarFinalizados] = useState(false);
   const [importando, setImportando] = useState(false);
@@ -245,7 +247,13 @@ export default function Colheita() {
           <div className="cabecalho-cartao">
             <h2>Peso líquido por caminhão</h2>
             <span className="mudo">média por carga</span>
+            {podeEditarTalhoes && !relatorioPagamento && (
+              <button type="button" className="botao-pagamento" onClick={() => setRelatorioPagamento(true)} title="Excel com o peso por caminhão e talhão e os dados de pagamento">
+                Relatório de pagamento
+              </button>
+            )}
           </div>
+          {relatorioPagamento && <FormRelatorioPagamento aoFechar={() => setRelatorioPagamento(false)} />}
           <div className="rolagem">
             <table className="lista-compacta tabela-caminhoes">
               <thead>

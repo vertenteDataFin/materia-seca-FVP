@@ -997,3 +997,11 @@ tr.linha-grafico-ms > td { padding: 0.5rem 0.5rem 1rem; text-align: left; backgr
 .escolha-referencia { display: grid; gap: 0.15rem; padding: 0.5rem; border-top: 1px solid var(--borda); font-size: 0.8rem; font-weight: 600; color: var(--mudo); }
 .escolha-referencia select { width: 100%; box-sizing: border-box; font-weight: 400; }
 .escolha-referencia-talhao select { max-width: 100%; margin-top: 0.2rem; }
+
+/* Colheita: relatório de pagamento dos caminhões */
+.botao-pagamento { margin-left: auto; }
+.form-pagamento { border: 1px solid var(--borda); border-radius: 8px; padding: 0.6rem 0.8rem; margin-bottom: 0.8rem; }
+.form-pagamento h3 { margin: 0 0 0.3rem; }
+.form-pagamento-campos { display: flex; flex-wrap: wrap; gap: 0.5rem 0.8rem; margin: 0.4rem 0; }
+.form-pagamento-campos label { display: grid; gap: 0.15rem; font-size: 0.8rem; font-weight: 600; color: var(--mudo); }
+.form-pagamento-campos input.num { width: 7rem; }
