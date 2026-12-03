@@ -8,7 +8,7 @@ import {
   valorPorTDaPlanilha,
   type InfoPagamento,
 } from './relatorioPagamento';
-import { fmt, hoje, parseNum } from './util';
+import { fmt, hoje } from './util';
 
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 
@@ -19,7 +19,7 @@ function fimDoMes(am: string): string {
 }
 
 /**
- * Relatório de pagamento dos caminhões (Excel): período, valor por tonelada e, opcionalmente, a planilha
+ * Relatório de pagamento dos caminhões (Excel): período e, opcionalmente, a planilha
  * com diesel, nota e dados bancários, lida só neste aparelho (não é gravada no app).
  */
 export default function FormRelatorioPagamento({ aoFechar }: { aoFechar: () => void }) {
@@ -32,7 +32,8 @@ export default function FormRelatorioPagamento({ aoFechar }: { aoFechar: () => v
   const primeiro = useMemo(() => (dados?.cargas ?? []).filter(cargaPesada).map((c) => c.saidaEm.slice(0, 10)).sort()[0] ?? hoje(), [dados]);
   const [de, setDe] = useState(primeiro);
   const [ate, setAte] = useState(hoje());
-  const [valorT, setValorT] = useState('17');
+  // valor por t: o da planilha de pagamento (sem ela, 17); no Excel fica numa célula editável
+  const [valorT, setValorT] = useState(17);
   const [info, setInfo] = useState<Map<string, InfoPagamento> | null>(null);
   const [nomeArquivo, setNomeArquivo] = useState('');
   const [erro, setErro] = useState('');
@@ -56,7 +57,7 @@ export default function FormRelatorioPagamento({ aoFechar }: { aoFechar: () => v
       setInfo(m);
       setNomeArquivo(f.name);
       const v = valorPorTDaPlanilha(m);
-      if (v != null) setValorT(String(v).replace('.', ','));
+      setValorT(v ?? 17);
     } catch (e) {
       setInfo(null);
       setNomeArquivo('');
@@ -68,12 +69,10 @@ export default function FormRelatorioPagamento({ aoFechar }: { aoFechar: () => v
 
   async function gerar(e: FormEvent) {
     e.preventDefault();
-    const v = parseNum(valorT);
-    if (v == null || v < 0) { setErro('Informe o valor por tonelada.'); return; }
     setErro('');
     setGerando(true);
     try {
-      await baixarRelatorioPagamento(rel, v, info);
+      await baixarRelatorioPagamento(rel, valorT, info);
     } catch (err) {
       setErro(`Não foi possível gerar o Excel: ${(err as Error).message}`);
     } finally {
@@ -105,10 +104,6 @@ export default function FormRelatorioPagamento({ aoFechar }: { aoFechar: () => v
         <label>
           Até
           <input type="date" value={ate} min={de} onChange={(e) => setAte(e.target.value)} />
-        </label>
-        <label>
-          Valor por t (R$)
-          <input className="num" inputMode="decimal" value={valorT} onChange={(e) => setValorT(e.target.value)} />
         </label>
       </div>
       <div className="acoes">
