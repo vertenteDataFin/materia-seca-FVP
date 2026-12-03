@@ -2,17 +2,21 @@ import { useMemo, useRef, useState, type FormEvent } from 'react';
 import { atualizarTalhao, useDados } from './dados';
 import { CampoNumero } from './components';
 import { cargaPesada } from './colheita';
+import { baixarRelatorioPagamento, lerArquivoPagamento, montarRelatorioPagamento, TAXAS_PADRAO, valorPorTDoTalhao } from './relatorioPagamento';
 import {
-  baixarRelatorioPagamento,
-  lerArquivoPagamento,
-  montarRelatorioPagamento,
-  TAXAS_PADRAO,
-  valorPorTDoTalhao,
-  type InfoPagamento,
-} from './relatorioPagamento';
-import { fmt, hoje } from './util';
+  CAMPOS_BANCARIOS,
+  dieselNoPeriodo,
+  infoDoRelatorio,
+  mudancaDaPlanilha,
+  PAGAMENTO_VAZIO,
+  salvarPagamento,
+  usePagamentoCaminhoes,
+  type DadosBancarios,
+} from './pagamentoCaminhoes';
+import { fmt, hoje, parseNum } from './util';
 
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+const nomeMes = (am: string) => `${MESES[Number(am.slice(5, 7)) - 1]} de ${am.slice(0, 4)}`;
 
 /** Último dia do mês "AAAA-MM". */
 function fimDoMes(am: string): string {
@@ -20,12 +24,31 @@ function fimDoMes(am: string): string {
   return `${am}-${String(new Date(a, m, 0).getDate()).padStart(2, '0')}`;
 }
 
+/** Campo de texto que grava ao sair (só se mudou). */
+function CampoTexto({ valor, rotulo, aoSalvar, largura }: { valor: string; rotulo: string; aoSalvar: (v: string) => void; largura?: string }) {
+  const [v, setV] = useState(valor);
+  const [antes, setAntes] = useState(valor);
+  if (valor !== antes) { setAntes(valor); setV(valor); }
+  return (
+    <input
+      aria-label={rotulo}
+      value={v}
+      style={largura ? { width: largura } : undefined}
+      onChange={(e) => setV(e.target.value)}
+      onBlur={() => v.trim() !== valor && aoSalvar(v.trim())}
+      autoComplete="off"
+    />
+  );
+}
+
 /**
- * Relatório de pagamento dos caminhões (Excel): período e, opcionalmente, a planilha
- * com diesel, nota e dados bancários, lida só neste aparelho (não é gravada no app).
+ * Relatório de pagamento dos caminhões (Excel): período, frete por talhão (distância até a trincheira) e os
+ * dados de pagamento de cada caminhão (diesel do mês, nota, CNPJ e dados bancários), gravados no app só
+ * para os gestores de pagamento.
  */
 export default function FormRelatorioPagamento({ aoFechar }: { aoFechar: () => void }) {
   const dados = useDados();
+  const pagamento = usePagamentoCaminhoes(true);
   const arquivo = useRef<HTMLInputElement>(null);
   const meses = useMemo(
     () => [...new Set((dados?.cargas ?? []).filter(cargaPesada).map((c) => c.saidaEm.slice(0, 7)))].sort().reverse(),
@@ -34,15 +57,20 @@ export default function FormRelatorioPagamento({ aoFechar }: { aoFechar: () => v
   const primeiro = useMemo(() => (dados?.cargas ?? []).filter(cargaPesada).map((c) => c.saidaEm.slice(0, 10)).sort()[0] ?? hoje(), [dados]);
   const [de, setDe] = useState(primeiro);
   const [ate, setAte] = useState(hoje());
-  const [info, setInfo] = useState<Map<string, InfoPagamento> | null>(null);
-  const [nomeArquivo, setNomeArquivo] = useState('');
   const [erro, setErro] = useState('');
+  const [ok, setOk] = useState('');
   const [gerando, setGerando] = useState(false);
+  const [editarPagamento, setEditarPagamento] = useState(false);
 
   if (!dados) return null;
-  const rel = montarRelatorioPagamento(dados, { de, ate });
+  const periodo = { de, ate };
+  const rel = montarRelatorioPagamento(dados, periodo);
   const t = rel.caminhoes.reduce((s, c) => s + c.t, 0);
-  const semInfo = info ? rel.caminhoes.filter((c) => !info.has(c.placa)).length : 0;
+  const pg = pagamento.dados ?? PAGAMENTO_VAZIO;
+  const mesUnico = de.slice(0, 7) === ate.slice(0, 7) ? de.slice(0, 7) : null;
+  const mesSelecionado = mesUnico && de.endsWith('-01') && ate === fimDoMes(mesUnico) ? mesUnico : '';
+  const info = infoDoRelatorio(pg, rel.caminhoes.map((c) => c.placa), periodo);
+  const semDados = rel.caminhoes.filter((c) => !info.has(c.placa)).length;
 
   const escolherMes = (am: string) => {
     if (!am) { setDe(primeiro); setAte(hoje()); return; }
@@ -50,15 +78,29 @@ export default function FormRelatorioPagamento({ aoFechar }: { aoFechar: () => v
     setAte(fimDoMes(am));
   };
 
-  async function lerPlanilha(f: File) {
+  const gravar = async (mudanca: Parameters<typeof salvarPagamento>[0], msg = '') => {
     setErro('');
     try {
-      const m = await lerArquivoPagamento(f);
-      setInfo(m);
-      setNomeArquivo(f.name);
+      await salvarPagamento(mudanca, pg);
+      if (msg) setOk(msg);
     } catch (e) {
-      setInfo(null);
-      setNomeArquivo('');
+      setErro(`Não foi possível gravar: ${(e as Error).message}`);
+    }
+  };
+
+  async function importarPlanilha(f: File) {
+    setErro('');
+    setOk('');
+    try {
+      const lida = await lerArquivoPagamento(f);
+      const mes = mesUnico ?? de.slice(0, 7);
+      const mud = mudancaDaPlanilha(lida, mes);
+      const nB = Object.keys(mud.porPlaca ?? {}).length;
+      const nD = Object.keys(mud.diesel?.[mes] ?? {}).length;
+      if (!nB && !nD) throw new Error('nenhum caminhão com dados de pagamento na planilha.');
+      if (!confirm(`Gravar no app os dados bancários de ${nB} caminhão(ões)${nD ? ` e o diesel de ${nD} caminhão(ões) em ${nomeMes(mes)}` : ''}? Substitui o que já estiver gravado para esses caminhões.`)) return;
+      await gravar(mud, `${f.name}: dados de ${nB} caminhão(ões) gravados${nD ? `, diesel de ${nomeMes(mes)}` : ''}.`);
+    } catch (e) {
       setErro(`Não foi possível ler a planilha: ${(e as Error).message}`);
     } finally {
       if (arquivo.current) arquivo.current.value = '';
@@ -83,15 +125,15 @@ export default function FormRelatorioPagamento({ aoFechar }: { aoFechar: () => v
       <h3>Relatório de pagamento (Excel)</h3>
       <p className="dica">
         Peso líquido de cada caminhão separado por talhão, com a data de finalização da colheita do talhão (ou a da última carga, se ainda
-        estiver em colheita). Com a planilha de pagamento, entram também diesel, nota e dados bancários.
+        estiver em colheita), o frete pela distância até a trincheira, o diesel e os dados bancários.
       </p>
       <div className="form-pagamento-campos">
         <label>
           Mês
-          <select value={de.slice(0, 7) === ate.slice(0, 7) && de.endsWith('-01') && ate === fimDoMes(ate.slice(0, 7)) ? de.slice(0, 7) : ''} onChange={(e) => escolherMes(e.target.value)}>
+          <select value={mesSelecionado} onChange={(e) => escolherMes(e.target.value)}>
             <option value="">Todo o período / outro</option>
             {meses.map((m) => (
-              <option key={m} value={m}>{MESES[Number(m.slice(5, 7)) - 1]} de {m.slice(0, 4)}</option>
+              <option key={m} value={m}>{nomeMes(m)}</option>
             ))}
           </select>
         </label>
@@ -104,20 +146,7 @@ export default function FormRelatorioPagamento({ aoFechar }: { aoFechar: () => v
           <input type="date" value={ate} min={de} onChange={(e) => setAte(e.target.value)} />
         </label>
       </div>
-      <div className="acoes">
-        <button type="button" onClick={() => arquivo.current?.click()}>
-          {info ? 'Trocar planilha de pagamento' : 'Planilha de pagamento (opcional)'}
-        </button>
-        <input ref={arquivo} type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden onChange={(e) => e.target.files?.[0] && lerPlanilha(e.target.files[0])} />
-        {info && <button type="button" className="link" onClick={() => { setInfo(null); setNomeArquivo(''); }}>tirar</button>}
-      </div>
-      {info && (
-        <p className="dica">
-          <strong>{nomeArquivo}</strong>: {info.size} caminhão(ões) com dados de pagamento
-          {semInfo > 0 && <span className="aviso-conferir"> · {semInfo} caminhão(ões) do período sem dados na planilha</span>}. A planilha é lida só neste
-          aparelho e não fica gravada no app.
-        </p>
-      )}
+
       {rel.talhoes.length > 0 && (
         <div className="distancias-frete">
           <strong>Frete por talhão</strong>{' '}
@@ -155,9 +184,78 @@ export default function FormRelatorioPagamento({ aoFechar }: { aoFechar: () => v
           </table>
         </div>
       )}
+
+      <div className="dados-pagamento">
+        <strong>Dados de pagamento</strong>{' '}
+        <small className="mudo">
+          {pagamento.erro || (pagamento.dados ? `${rel.caminhoes.length - semDados} de ${rel.caminhoes.length} caminhão(ões) do período com dados` : 'carregando…')}
+          {' · '}só você vê estes dados.
+        </small>
+        <div className="acoes">
+          <button type="button" onClick={() => setEditarPagamento((v) => !v)} disabled={!pagamento.dados}>
+            {editarPagamento ? 'Ocultar dados de pagamento' : 'Ver / editar dados de pagamento'}
+          </button>
+          <button type="button" onClick={() => arquivo.current?.click()} disabled={!pagamento.dados} title="Lê a planilha (placa, DIESEL, nota, CNPJ, banco, agência, conta) e grava no app">
+            Importar da planilha
+          </button>
+          <input ref={arquivo} type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden onChange={(e) => e.target.files?.[0] && importarPlanilha(e.target.files[0])} />
+        </div>
+        {editarPagamento && pagamento.dados && (
+          <div className="rolagem">
+            <table className="lista-compacta tabela-dados-pagamento">
+              <thead>
+                <tr>
+                  <th>Caminhão</th>
+                  <th className="n">Diesel {mesUnico ? `(${MESES[Number(mesUnico.slice(5, 7)) - 1]})` : '(período)'}</th>
+                  {CAMPOS_BANCARIOS.map((c) => <th key={c.campo}>{c.rotulo}</th>)}
+                </tr>
+              </thead>
+              <tbody>
+                {rel.caminhoes.map((c) => {
+                  const b = pg.porPlaca[c.placa] ?? {};
+                  const diesel = dieselNoPeriodo(pg, c.placa, periodo);
+                  return (
+                    <tr key={c.placa}>
+                      <td>{c.numero != null ? `${c.numero} · ` : ''}{c.placa}<div className="mudo"><small>{c.motorista}</small></div></td>
+                      <td className="n">
+                        {mesUnico ? (
+                          <CampoTexto
+                            rotulo={`Diesel de ${c.placa}`}
+                            largura="6rem"
+                            valor={diesel != null ? String(diesel).replace('.', ',') : ''}
+                            aoSalvar={(v) => {
+                              const n = parseNum(v);
+                              void gravar({ diesel: { [mesUnico]: { ...(pg.diesel[mesUnico] ?? {}), [c.placa]: n ?? 0 } } });
+                            }}
+                          />
+                        ) : (
+                          fmt(diesel, 2)
+                        )}
+                      </td>
+                      {CAMPOS_BANCARIOS.map(({ campo, rotulo }) => (
+                        <td key={campo}>
+                          <CampoTexto
+                            rotulo={`${rotulo} de ${c.placa}`}
+                            largura={campo === 'cnpj' ? '10rem' : campo === 'agencia' ? '4.5rem' : '7rem'}
+                            valor={(b as Partial<DadosBancarios>)[campo] ?? ''}
+                            aoSalvar={(v) => void gravar({ porPlaca: { [c.placa]: { ...b, [campo]: v } } })}
+                          />
+                        </td>
+                      ))}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+            {!mesUnico && <p className="dica">Para lançar o diesel, escolha um mês.</p>}
+          </div>
+        )}
+      </div>
+
       <p className="resumo-importacao">
         {rel.cargas.length} carga(s) · {rel.caminhoes.length} caminhão(ões) · {rel.talhoes.length} talhão(ões) · {fmt(t, 1)} t
       </p>
+      {ok && <p className="ok">{ok}</p>}
       {erro && <p className="erro">{erro}</p>}
       <div className="acoes">
         <button type="submit" className="primario" disabled={gerando || !rel.cargas.length}>{gerando ? 'Gerando…' : 'Baixar Excel'}</button>

@@ -11,8 +11,8 @@ import { fmtData, hoje } from './util';
  * Relatório de pagamento dos caminhões da colheita: peso líquido por caminhão, separado por talhão
  * (e por motorista, quando o caminhão teve substituto), com a situação da colheita de cada talhão.
  *
- * Os dados de pagamento (valor por t, diesel, nota, CNPJ, banco, agência e conta) vêm de uma planilha
- * escolhida na hora: ela é lida só no aparelho para montar o Excel e nada dela é gravado no app.
+ * Os dados de pagamento (diesel, nota, CNPJ, banco, agência e conta) vêm do cadastro de pagamento do app
+ * (pagamentoCaminhoes.ts, visível só aos gestores de pagamento), que pode ser importado da planilha.
  */
 
 export interface Periodo {
@@ -162,7 +162,7 @@ export function montarRelatorioPagamento(d: Pick<Dados, 'cargas' | 'talhoes' | '
   return { periodo, caminhoes, talhoes, cargas };
 }
 
-// ---- Planilha de pagamento (lida no aparelho, não gravada) ----
+// ---- Planilha de pagamento (importada para o cadastro de pagamento do app) ----
 
 /** Célula de texto, número ou fórmula (com o resultado e, no caso de link, a fórmula original). */
 export interface CelulaPagamento {
@@ -335,7 +335,7 @@ export async function gerarXlsxPagamento(rel: RelatorioPagamento, taxas: TaxasFr
   ws.columns = colunas.map(([, w]) => ({ width: w }));
   fonte(ws.getCell('A1'), { bold: true, size: 13 });
   ws.getCell('A1').value = `Pagamento dos caminhões da colheita — ${periodoTxt}`;
-  ws.getCell('A2').value = `Fonte: Silagem MS (cargas pesadas da balança), gerado em ${fmtData(hoje())}.${info ? ' Dados de pagamento da planilha escolhida.' : ''}`;
+  ws.getCell('A2').value = `Fonte: Silagem MS (cargas pesadas da balança), gerado em ${fmtData(hoje())}.${info ? ' Dados de pagamento do cadastro do app.' : ''}`;
   fonte(ws.getCell('A2'), { italic: true, color: { argb: 'FF666666' } });
   const taxaCel = (linha: number, rotulo: string, valor: number) => {
     ws.getCell(`A${linha}`).value = rotulo;
@@ -411,7 +411,7 @@ export async function gerarXlsxPagamento(rel: RelatorioPagamento, taxas: TaxasFr
     'Linhas verdes: total do caminhão (soma das linhas ↳ de cada talhão). Valor = R$ por t do talhão × toneladas; saldo = valor − diesel.',
     'R$ por t: até 10 km da trincheira vale a célula E3; mais de 10 km, a E4. A distância vem do cadastro do talhão no app e pode ser corrigida aqui.',
     'Talhão finalizado: data em que a colheita foi finalizada no app. Em colheita: data da última carga pesada do talhão.',
-    info ? 'Diesel, nota e dados bancários vêm da planilha de pagamento escolhida (não ficam gravados no app).' : 'Sem planilha de pagamento: diesel, nota e dados bancários em branco.',
+    info ? 'Diesel, nota e dados bancários: cadastro de pagamento do app (visível só para quem gerencia pagamentos).' : 'Sem dados de pagamento: diesel, nota e dados bancários em branco.',
   ];
   for (const t of notas) {
     ws.getCell(`A${r}`).value = t;
@@ -420,7 +420,7 @@ export async function gerarXlsxPagamento(rel: RelatorioPagamento, taxas: TaxasFr
   }
   const avisos = [
     ...(semDistancia.length ? [`Sem distância até a trincheira (em laranja, usando a taxa de mais de 10 km): ${semDistancia.join(', ')}.`] : []),
-    ...(info && rel.caminhoes.some((c) => !info.has(c.placa)) ? [`Sem dados de pagamento na planilha: ${rel.caminhoes.filter((c) => !info.has(c.placa)).map((c) => c.placa).join(', ')}.`] : []),
+    ...(info && rel.caminhoes.some((c) => !info.has(c.placa)) ? [`Sem dados de pagamento cadastrados: ${rel.caminhoes.filter((c) => !info.has(c.placa)).map((c) => c.placa).join(', ')}.`] : []),
   ];
   for (const t of avisos) {
     ws.getCell(`A${r}`).value = t;

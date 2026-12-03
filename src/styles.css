@@ -1008,3 +1008,5 @@ tr.linha-grafico-ms > td { padding: 0.5rem 0.5rem 1rem; text-align: left; backgr
 .form-ultimo-dia .ultimo-dia-campo { display: flex; gap: 0.4rem; align-items: center; }
 .distancias-frete { margin: 0.5rem 0; }
 .distancias-frete table { margin-top: 0.3rem; }
+.dados-pagamento { margin: 0.5rem 0; }
+.tabela-dados-pagamento input { padding: 0.2rem 0.3rem; font-size: 0.85rem; }

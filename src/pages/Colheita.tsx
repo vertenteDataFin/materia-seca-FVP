@@ -34,7 +34,7 @@ import { fmt, fmtData, hoje, parseNum } from '../util';
  */
 export default function Colheita() {
   const dados = useDados();
-  const { podePesar, podeExcluir, podeImportarBalanca, podeExcluirCargasPesadas, podeEditarTalhoes } = usePermissoes();
+  const { podePesar, podeExcluir, podeImportarBalanca, podeExcluirCargasPesadas, podeVerPagamento } = usePermissoes();
   const [relatorioPagamento, setRelatorioPagamento] = useState(false);
   const [editando, setEditando] = useState<string | null>(null);
   const [mostrarFinalizados, setMostrarFinalizados] = useState(false);
@@ -247,7 +247,7 @@ export default function Colheita() {
           <div className="cabecalho-cartao">
             <h2>Peso líquido por caminhão</h2>
             <span className="mudo">média por carga</span>
-            {podeEditarTalhoes && !relatorioPagamento && (
+            {podeVerPagamento && !relatorioPagamento && (
               <button type="button" className="botao-pagamento" onClick={() => setRelatorioPagamento(true)} title="Excel com o peso por caminhão e talhão e os dados de pagamento">
                 Relatório de pagamento
               </button>

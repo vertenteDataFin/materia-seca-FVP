@@ -68,6 +68,16 @@ export function ehFinalizadorColheita(email: string | null | undefined): boolean
   return !!email && FINALIZADORES_COLHEITA.includes(email.trim().toLowerCase());
 }
 
+/**
+ * Quem vê e edita os dados de pagamento dos caminhões (banco, conta, CNPJ, diesel) e baixa o relatório de
+ * pagamento. Mantenha igual à lista gestoresPagamento() em firestore.rules.
+ */
+export const GESTORES_PAGAMENTO: string[] = ['marialauragcardoso@gmail.com'];
+
+export function ehGestorPagamento(email: string | null | undefined): boolean {
+  return !!email && GESTORES_PAGAMENTO.includes(email.trim().toLowerCase());
+}
+
 /** Quem vê as telas em teste (protótipo da coleta de campo). Só esconde as telas: os dados seguem as regras normais. */
 export const TESTADORES_PROTOTIPO: string[] = ['marialauragcardoso@gmail.com'];
 
