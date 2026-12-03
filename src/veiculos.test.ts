@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { definirRepositorio } from './dados';
 import { RepositorioMemoria } from './repositorio';
-import { acertarMotoristas, corrigirPlacasRegistradas, importarVeiculosIniciais, incluirMotorista, motoristaNaData, textoPeriodo, veiculoDaCarga, veiculoDaPlaca, VEICULOS_INICIAIS } from './veiculos';
+import { acertarMotoristas, corrigirPlacasRegistradas, editarSubstituicao, importarVeiculosIniciais, incluirMotorista, motoristaNaData, textoPeriodo, veiculoDaCarga, veiculoDaPlaca, VEICULOS_INICIAIS } from './veiculos';
 import type { Veiculo } from './tipos';
 
 let repo: RepositorioMemoria;
@@ -100,6 +100,15 @@ describe('substituição de motorista', () => {
     expect(incluirMotorista([{ motorista: 'José Cláudio', de: '2026-11-21', ate: '2026-11-27' }], 'Ana', '2026-11-25')).toHaveProperty('erro');
     expect(incluirMotorista([{ motorista: 'Pedro', de: '2026-12-05', ate: null }], 'Ana', '2026-12-01')).toHaveProperty('erro');
     expect(incluirMotorista([{ motorista: 'Pedro', de: '2026-12-05', ate: null }], 'Ana', '2026-12-05')).toHaveProperty('erro');
+  });
+
+  it('editar o período inteiro: nome, primeiro e último dia; sem cruzar com outro', () => {
+    const lista = [{ motorista: 'José Cláudio', de: '2026-11-21', ate: '2026-11-27' }, { motorista: 'Luiz Carlos', de: '2026-11-28', ate: '2026-12-01' }];
+    const r = editarSubstituicao(lista, 1, { motorista: ' Luiz  Carlos ', de: '2026-11-29', ate: '' });
+    expect(r).toEqual({ substituicoes: [lista[0], { motorista: 'Luiz Carlos', de: '2026-11-29', ate: null }] });
+    expect(editarSubstituicao(lista, 0, { motorista: 'José Cláudio', de: '2026-11-20', ate: '2026-11-28' })).toHaveProperty('erro'); // cruza com Luiz Carlos
+    expect(editarSubstituicao(lista, 0, { motorista: 'José Cláudio', de: '2026-11-27', ate: '2026-11-21' })).toHaveProperty('erro');
+    expect(editarSubstituicao(lista, 0, { motorista: '', de: '2026-11-21', ate: null })).toHaveProperty('erro');
   });
 
   it('acerta as cargas e amostras já registradas do caminhão no período, e só elas', () => {

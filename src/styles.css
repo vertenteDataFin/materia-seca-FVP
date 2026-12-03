@@ -1005,3 +1005,4 @@ tr.linha-grafico-ms > td { padding: 0.5rem 0.5rem 1rem; text-align: left; backgr
 .form-pagamento-campos { display: flex; flex-wrap: wrap; gap: 0.5rem 0.8rem; margin: 0.4rem 0; }
 .form-pagamento-campos label { display: grid; gap: 0.15rem; font-size: 0.8rem; font-weight: 600; color: var(--mudo); }
 .form-pagamento-campos input.num { width: 7rem; }
+.form-ultimo-dia .ultimo-dia-campo { display: flex; gap: 0.4rem; align-items: center; }

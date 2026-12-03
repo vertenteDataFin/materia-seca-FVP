@@ -110,6 +110,23 @@ export function incluirMotorista(lista: Substituicao[], motorista: string, de: s
   return { substituicoes, encerrada };
 }
 
+/**
+ * Edita o período inteiro de uma substituição (motorista, primeiro e último dia; último vazio = em
+ * aberto). Não pode cruzar com outro período do mesmo caminhão. Devolve a lista nova ou o erro.
+ */
+export function editarSubstituicao(lista: Substituicao[], i: number, novo: Substituicao): { substituicoes: Substituicao[] } | { erro: string } {
+  const motorista = novo.motorista.trim().replace(/\s+/g, ' ');
+  if (!motorista) return { erro: 'Informe o nome do motorista.' };
+  if (!novo.de) return { erro: 'Informe o primeiro dia.' };
+  const ate = novo.ate || null;
+  if (ate && ate < novo.de) return { erro: 'O último dia não pode ser antes do primeiro.' };
+  const fim = ate || SEM_FIM;
+  const outro = lista.find((s, j) => j !== i && s.de <= fim && novo.de <= fimDaSubstituicao(s));
+  if (outro) return { erro: `O período cruza com o de ${outro.motorista} (${textoPeriodo(outro)}). Ajuste um dos dois.` };
+  const substituicoes = lista.map((s, j) => (j === i ? { motorista, de: novo.de, ate } : s)).sort((a, b) => a.de.localeCompare(b.de));
+  return { substituicoes };
+}
+
 /** Motorista do caminhão nesta data: o substituto do período, ou o titular. */
 export function motoristaNaData(v: Pick<Veiculo, 'motorista' | 'substituicoes'>, data?: string | null): string {
   return substituicaoNaData(v, data)?.motorista ?? v.motorista;
