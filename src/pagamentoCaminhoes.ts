@@ -3,7 +3,8 @@ import { doc, onSnapshot, setDoc } from 'firebase/firestore';
 import { FIREBASE_ATIVO, obterFirebase } from './firebase';
 import { FAZENDA_ID } from './firebaseConfig';
 import { normalizarPlaca } from './colheita';
-import type { InfoPagamento, Periodo } from './relatorioPagamento';
+import type { InfoPagamento } from './relatorioPagamento';
+import { dieselNoPeriodo as dieselDoPeriodo, mesesDoPeriodo, type Periodo } from './periodo';
 
 /**
  * Dados de pagamento dos caminhões (nota, CNPJ, titular da conta, banco, agência, conta) e o diesel de
@@ -89,26 +90,12 @@ export async function salvarPagamento(mudanca: Partial<PagamentoCaminhoes>, atua
   await setDoc(doc(firestore, 'fazendas', FAZENDA_ID, 'pagamento', 'caminhoes'), { ...mudanca, atualizadoEm: new Date().toISOString() }, { merge: true });
 }
 
-/** Meses ("AAAA-MM") que o período toca. */
-export function mesesDoPeriodo(p: Periodo): string[] {
-  const r: string[] = [];
-  let [a, m] = p.de.slice(0, 7).split('-').map(Number);
-  const fim = p.ate.slice(0, 7);
-  for (let i = 0; i < 120; i++) {
-    const am = `${a}-${String(m).padStart(2, '0')}`;
-    if (am > fim) break;
-    r.push(am);
-    m++;
-    if (m > 12) { m = 1; a++; }
-  }
-  return r;
+/** Diesel do caminhão no período (soma dos meses que o período toca); null se nenhum lançado. */
+export function dieselNoPeriodo(pg: PagamentoCaminhoes, placa: string, p: Periodo): number | null {
+  return dieselDoPeriodo(pg.diesel, placa, p);
 }
 
-/** Diesel do caminhão no período: soma dos meses que o período toca (null se nenhum lançado). */
-export function dieselNoPeriodo(pg: PagamentoCaminhoes, placa: string, p: Periodo): number | null {
-  const vals = mesesDoPeriodo(p).map((m) => pg.diesel[m]?.[placa]).filter((v): v is number => typeof v === 'number');
-  return vals.length ? vals.reduce((s, v) => s + v, 0) : null;
-}
+export { mesesDoPeriodo };
 
 /** Converte para o formato do relatório (por placa). */
 export function infoDoRelatorio(pg: PagamentoCaminhoes, placas: string[], p: Periodo): Map<string, InfoPagamento> {

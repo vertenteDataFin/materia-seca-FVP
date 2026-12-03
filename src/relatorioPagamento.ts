@@ -2,9 +2,9 @@ import type ExcelJS from 'exceljs';
 import { carregarModulo } from './carregarModulo';
 import { cargaPesada, liquidoKg, normalizarPlaca, pesoSuspeito } from './colheita';
 import { semAcento } from './kml';
-import { nomeComSigla } from './MapaTalhoes';
+import { nomeComSigla } from './nomes';
 import type { Dados, Talhao, Veiculo } from './tipos';
-import { veiculoDaPlaca } from './veiculos';
+import { veiculoDaPlaca } from './placas';
 import { faixaFrete, textoFaixa, type FaixaFrete } from './frete';
 import { fmtData, hoje } from './util';
 
@@ -16,11 +16,8 @@ import { fmtData, hoje } from './util';
  * (pagamentoCaminhoes.ts, visível só aos gestores de pagamento), que pode ser importado da planilha.
  */
 
-export interface Periodo {
-  /** "AAAA-MM-DD" (inclusive). */
-  de: string;
-  ate: string;
-}
+export type { Periodo } from './periodo';
+import type { Periodo } from './periodo';
 
 export interface LinhaTalhaoCaminhao {
   motorista: string;
