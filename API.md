@@ -10,7 +10,7 @@ Dados bancários (CNPJ, banco, agência, conta, nota) **não** são expostos.
 
 ## Acesso
 
-- **Endereço base:** `https://<serviço>.up.railway.app`. O endereço final é informado ao integrar.
+- **Endereço base:** `https://southamerica-east1-silagem-ms.cloudfunctions.net/api`
 - **Autenticação:** chave de API em todo pedido, em um destes cabeçalhos:
   - `Authorization: Bearer <chave>`
   - `X-API-Key: <chave>`
@@ -35,7 +35,7 @@ Período, de uma destas formas:
 Exemplo:
 
 ```
-curl -H "Authorization: Bearer $CHAVE" "https://<serviço>.up.railway.app/v1/relatorio-pagamento?mes=2026-11"
+curl -H "Authorization: Bearer $CHAVE" "https://southamerica-east1-silagem-ms.cloudfunctions.net/api/v1/relatorio-pagamento?mes=2026-11"
 ```
 
 #### Erros
@@ -182,17 +182,9 @@ Textos para mostrar a quem vai pagar: cargas com peso suspeito e talhões sem co
 - **Fechamento do mês:** o mês só fecha depois que o relatório da balança do último dia é importado no app. Até lá, consultas ao mesmo mês podem mudar.
 - **Mudanças no formato:** campos novos podem ser acrescentados sem aviso; ignore os que não conhecer. Mudança que quebre o formato vira `/v2/...`.
 
-## Implantação (Railway)
+## Implantação (mantida pela Fazenda Vertente)
 
-O serviço está na pasta `api/` deste repositório. Configuração em `railway.json`:
-- build: `npm run api:verificar`;
-- start: `npm run api`;
-- health check: `/saude`.
-
-Variáveis de ambiente do serviço:
-
-| Variável | Valor |
-|---|---|
-| `FIREBASE_SERVICE_ACCOUNT` | JSON da conta de serviço do Firebase (projeto `silagem-ms`), em uma linha. Gere em Console do Firebase → Configurações do projeto → Contas de serviço → Gerar nova chave privada. |
-| `API_KEYS` | Chaves aceitas, separadas por vírgula; cada uma com 24 caracteres ou mais. Use uma por sistema que consome a API. Para trocar uma chave, inclua a nova, avise o sistema e depois tire a antiga. |
-| `FAZENDA_ID` | Opcional. O padrão é `vertente`. |
+A API roda como Cloud Function do Firebase (projeto `silagem-ms`, região São Paulo):
+- código em `functions/src/index.ts`, rotas em `api/app.ts`, cálculo em `src/apiRelatorio.ts`;
+- publicação com `npm run api:publicar`;
+- a chave de API fica no Secret Manager, no segredo `API_KEYS` (várias chaves separadas por vírgula). Para trocar, rode `firebase functions:secrets:set API_KEYS` e publique de novo.

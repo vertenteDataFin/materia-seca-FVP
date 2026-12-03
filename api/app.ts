@@ -10,13 +10,19 @@ export interface DadosApi {
   diesel: Record<string, Record<string, number>>;
 }
 
+export interface OpcoesApi {
+  /** Chaves aceitas (cada sistema que consome tem a sua). */
+  chaves: string[];
+  lerDados: () => Promise<DadosApi>;
+}
+
 /**
- * Servidor HTTP da API (sem dependência do Firestore: recebe a função que lê os dados).
+ * Trata um pedido da API (usado pela Cloud Function e pelos testes; sem dependência do Firestore).
  *   GET /saude                                → { ok: true } (sem chave)
  *   GET /v1/relatorio-pagamento?mes=AAAA-MM   (ou ?de=AAAA-MM-DD&ate=AAAA-MM-DD)
  * Chave: "Authorization: Bearer <chave>" ou "X-API-Key: <chave>".
  */
-export function criarServidor(opcoes: { chaves: string[]; lerDados: () => Promise<DadosApi> }): Server {
+export function criarTratador(opcoes: OpcoesApi) {
   const chaves = opcoes.chaves.map((k) => Buffer.from(k));
 
   const chaveValida = (req: IncomingMessage): boolean => {
@@ -32,7 +38,7 @@ export function criarServidor(opcoes: { chaves: string[]; lerDados: () => Promis
     res.end(JSON.stringify(corpo));
   };
 
-  return createServer(async (req, res) => {
+  return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     const url = new URL(req.url ?? '/', 'http://localhost');
     try {
       if (req.method !== 'GET') return responder(res, 405, { erro: 'Só GET.' });
@@ -48,5 +54,28 @@ export function criarServidor(opcoes: { chaves: string[]; lerDados: () => Promis
       console.error(e);
       return responder(res, 500, { erro: 'Erro interno.' });
     }
-  });
+  };
+}
+
+/** Servidor HTTP com o tratador (testes e execução local). */
+export function criarServidor(opcoes: OpcoesApi): Server {
+  const tratar = criarTratador(opcoes);
+  return createServer((req, res) => void tratar(req, res));
+}
+
+/**
+ * Converte os documentos do Firestore como o app faz (deDocumento em src/repositorioFirestore.ts):
+ * o contorno do talhão fica em geometriaJson, porque o Firestore não guarda listas de listas.
+ */
+export function deDocumentoApi<T>(id: string, dados: Record<string, unknown>): T {
+  const { geometriaJson, ...resto } = dados;
+  const r: Record<string, unknown> = { ...resto, id };
+  if (typeof geometriaJson === 'string') {
+    try {
+      r.geometria = JSON.parse(geometriaJson);
+    } catch {
+      /* contorno ilegível: sem linha reta, o frete fica em "sem contorno" */
+    }
+  }
+  return r as T;
 }

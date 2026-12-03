@@ -3,8 +3,8 @@
   "compilerOptions": {
     "lib": ["ES2022", "DOM"],
     "types": ["node"],
-    "jsx": "react-jsx"
+    "typeRoots": ["../node_modules/@types"]
   },
-  "include": ["./*.ts", "../src/apiRelatorio.ts", "../src/periodo.ts"],
+  "include": ["src/*.ts", "../api/*.ts", "../src/apiRelatorio.ts", "../src/periodo.ts"],
   "exclude": []
 }

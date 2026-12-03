@@ -18,3 +18,5 @@ info/~$*
 *service-account*.json
 .env
 api/chave*.txt
+functions/lib/
+functions/node_modules/

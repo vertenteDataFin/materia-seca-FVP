@@ -11,11 +11,8 @@
     "emuladores": "firebase emulators:start --only auth,firestore --project demo-silagem",
     "regras": "firebase deploy --only firestore:rules",
     "dev:emulador": "vite --mode emulador",
-    "api": "tsx api/servidor.ts",
-    "api:verificar": "tsc -p api/tsconfig.json"
-  },
-  "engines": {
-    "node": ">=20"
+    "api:verificar": "tsc -p functions/tsconfig.json",
+    "api:publicar": "npm --prefix functions run build && firebase deploy --only functions"
   },
   "dependencies": {
     "@material-design-icons/svg": "^0.14.13",
@@ -23,14 +20,12 @@
     "dexie-react-hooks": "^4.4.0",
     "exceljs": "^4.4.0",
     "firebase": "^13.2.0",
-    "firebase-admin": "^14.5.1",
     "jspdf": "^4.2.1",
     "jspdf-autotable": "^5.0.9",
     "leaflet": "^1.9.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-router-dom": "^7.18.5",
-    "tsx": "^4.23.15"
+    "react-router-dom": "^7.18.5"
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^6.0.0",
@@ -39,6 +34,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-basic-ssl": "^2.3.0",
     "@vitejs/plugin-react": "^6.2.1",
+    "esbuild": "^0.28.2",
     "fake-indexeddb": "^6.2.7",
     "firebase-tools": "^15.35.0",
     "jsdom": "^29.1.1",

@@ -1,0 +1,16 @@
+{
+  "name": "silagem-ms-functions",
+  "private": true,
+  "description": "Cloud Function da API do Silagem MS (o código é empacotado por build.mjs a partir de api/ e src/).",
+  "main": "lib/index.js",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "engines": {
+    "node": "22"
+  },
+  "dependencies": {
+    "firebase-admin": "^14.5.1",
+    "firebase-functions": "^7.0.0"
+  }
+}
