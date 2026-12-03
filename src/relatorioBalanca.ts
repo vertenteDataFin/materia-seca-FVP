@@ -58,6 +58,20 @@ function dataHora(data: Celula, hora: Celula): string | null {
   return m ? `${d}T${p2(Number(m[1]))}:${m[2]}` : `${d}T00:00`;
 }
 
+/**
+ * Data e hora da carga: a da entrada (pesagem cheia; na balança o caminhão pesa vazio na saída para o
+ * campo e cheio na entrada, horas depois). Correção feita depois no Agro 1 muda a DATA_ENTRADA para o
+ * momento da edição (ex.: romaneio 12924 de 30/11 corrigido em 03/12 às 11:29; saída 30/11 15:36): quando a
+ * entrada não é do dia do romaneio (DATA) e a saída é, vale a saída. Sem entrada nem saída, o dia do romaneio.
+ */
+export function dataHoraDaCarga(v: { data?: Celula; dataEntrada?: Celula; horaEntrada?: Celula; dataSaida?: Celula; horaSaida?: Celula }): string {
+  const entrada = dataHora(v.dataEntrada, v.horaEntrada);
+  const saida = dataHora(v.dataSaida, v.horaSaida);
+  const dia = dataHora(v.data, null)?.slice(0, 10);
+  if (dia && entrada && !entrada.startsWith(dia) && saida?.startsWith(dia)) return saida;
+  return entrada ?? saida ?? dataHora(v.data, null) ?? '';
+}
+
 /** "TRINCHEIRA 01-CAU TALHÃO 02" → { silo: "Trincheira 1", talhao: "CAU TALHÃO 02" }. */
 export function lerObs(obs: string): { silo: string; textoTalhao: string } {
   const o = obs.trim();
@@ -108,8 +122,13 @@ export function lerLinhasBalanca(tabela: Celula[][]): LinhaBalanca[] {
     const obs = texto(v(l, 'OBS'));
     const { silo, textoTalhao } = lerObs(obs);
     const motorista = nomeMotorista(texto(v(l, 'MOTORISTA'))) || nomeMotorista(texto(v(l, 'NOMETRANSPORTADOR')));
-    const pesadoEm =
-      dataHora(v(l, 'DATA_ENTRADA'), v(l, 'HR_ENTRADA')) ?? dataHora(v(l, 'DATA_SAIDA'), v(l, 'HR_SAIDA')) ?? dataHora(v(l, 'DATA'), null) ?? '';
+    const pesadoEm = dataHoraDaCarga({
+      data: v(l, 'DATA'),
+      dataEntrada: v(l, 'DATA_ENTRADA'),
+      horaEntrada: v(l, 'HR_ENTRADA'),
+      dataSaida: v(l, 'DATA_SAIDA'),
+      horaSaida: v(l, 'HR_SAIDA'),
+    });
     resultado.push({
       romaneio,
       pesadoEm,
@@ -148,6 +167,25 @@ export function chavesImportadas(cargas: { romaneio?: string; saidaEm: string; p
 /** A linha do relatório já virou carga (mesmo romaneio no mesmo dia)? */
 export function romaneioJaImportado(chaves: Set<string>, l: Pick<LinhaBalanca, 'romaneio' | 'pesadoEm'>): boolean {
   return chaves.has(`${l.romaneio}|${l.pesadoEm.slice(0, 10)}`);
+}
+
+/**
+ * Carga já gravada que esta linha corrige: mesmo romaneio e mesma placa, em outro dia a até 5 dias
+ * (correção no Agro 1 que mudou a data, como o 12924 de 30/11 que entrou como 03/12). Um romaneio
+ * reutilizado pela balança fica bem mais longe (13161: 21/11 e 02/12) e com outro caminhão.
+ */
+export function cargaACorrigir<C extends { id: string; romaneio?: string; placa?: string; saidaEm: string }>(
+  cargas: C[],
+  l: Pick<LinhaBalanca, 'romaneio' | 'placa' | 'pesadoEm'>,
+): C | undefined {
+  const dia = Date.parse(`${l.pesadoEm.slice(0, 10)}T12:00:00Z`);
+  if (!l.romaneio || !Number.isFinite(dia)) return undefined;
+  const placa = normalizarPlaca(l.placa);
+  return cargas.find((c) => {
+    if (c.romaneio !== l.romaneio || !placa || normalizarPlaca(c.placa) !== placa) return false;
+    const dias = Math.abs(Date.parse(`${c.saidaEm.slice(0, 10)}T12:00:00Z`) - dia) / 86400000;
+    return dias > 0 && dias <= 5;
+  });
 }
 
 /** Lê o .xlsx da balança escolhido pelo usuário. */

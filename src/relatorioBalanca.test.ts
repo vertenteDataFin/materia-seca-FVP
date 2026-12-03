@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { chavesImportadas, lerLinhasBalanca, lerObs, lerXlsxBalanca, nomeMotorista, romaneioJaImportado, sugerirTalhao } from './relatorioBalanca';
+import { cargaACorrigir, chavesImportadas, dataHoraDaCarga, lerLinhasBalanca, lerObs, lerXlsxBalanca, nomeMotorista, romaneioJaImportado, sugerirTalhao } from './relatorioBalanca';
 import type { Talhao } from './tipos';
 
 const talhoes: Talhao[] = [
@@ -82,5 +82,29 @@ describe('romaneio já importado', () => {
     expect(romaneioJaImportado(chaves, { romaneio: '13161', pesadoEm: '2026-12-02T11:33' })).toBe(false);
     expect(romaneioJaImportado(chaves, { romaneio: '13170', pesadoEm: '2026-11-24T21:30' })).toBe(true);
     expect(romaneioJaImportado(chaves, { romaneio: '13999', pesadoEm: '2026-11-21T08:10' })).toBe(false);
+  });
+});
+
+describe('correção feita depois no Agro 1', () => {
+  const utc = (iso: string) => new Date(`${iso}Z`);
+  it('entrada editada (fora do dia do romaneio, saída no dia): vale a saída; normal: a entrada', () => {
+    // romaneio 12924: corrigido em 03/12 11:29, saída 30/11 15:36
+    expect(dataHoraDaCarga({ data: utc('2026-11-30T00:00'), dataEntrada: utc('2026-12-03T00:00'), horaEntrada: utc('1899-12-30T11:29:30'), dataSaida: utc('2026-11-30T00:00'), horaSaida: utc('1899-12-30T15:36:01') })).toBe('2026-11-30T15:36');
+    // romaneio 3303 (DATA 17/11, pesado em 18/11): segue a entrada, como já estava no app
+    expect(dataHoraDaCarga({ data: utc('2026-11-17T00:00'), dataEntrada: utc('2026-11-18T00:00'), horaEntrada: utc('1899-12-30T14:04:01'), dataSaida: utc('2026-11-18T00:00'), horaSaida: utc('1899-12-30T10:51:10') })).toBe('2026-11-18T14:04');
+    // normal: saída vazio 17:09, entrada cheio 18:19 do mesmo dia
+    expect(dataHoraDaCarga({ data: utc('2026-11-17T00:00'), dataEntrada: utc('2026-11-17T00:00'), horaEntrada: utc('1899-12-30T18:19:33'), dataSaida: utc('2026-11-17T00:00'), horaSaida: utc('1899-12-30T17:09:10') })).toBe('2026-11-17T18:19');
+    expect(dataHoraDaCarga({ data: utc('2026-11-30T00:00') })).toBe('2026-11-30T00:00');
+  });
+
+  it('carga a corrigir: mesmo romaneio e placa em outro dia até 5 dias; romaneio reutilizado não', () => {
+    const cargas = [
+      { id: 'a', romaneio: '12924', placa: 'CXJ7E24', saidaEm: '2026-12-03T11:29' },
+      { id: 'b', romaneio: '13161', placa: 'GMS0C59', saidaEm: '2026-11-21T08:00' },
+    ];
+    expect(cargaACorrigir(cargas, { romaneio: '12924', placa: 'CXJ-7E24', pesadoEm: '2026-11-30T15:36' })?.id).toBe('a');
+    expect(cargaACorrigir(cargas, { romaneio: '12924', placa: 'CXJ7E24', pesadoEm: '2026-12-03T11:29' })).toBeUndefined(); // mesmo dia: já importada
+    expect(cargaACorrigir(cargas, { romaneio: '13161', placa: 'BXF7877', pesadoEm: '2026-12-02T08:00' })).toBeUndefined(); // outro caminhão
+    expect(cargaACorrigir(cargas, { romaneio: '13161', placa: 'GMS0C59', pesadoEm: '2026-12-02T08:00' })).toBeUndefined(); // 11 dias
   });
 });

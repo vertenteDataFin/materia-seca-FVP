@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
-import { importarCargas, useDados } from '../dados';
-import { chavesImportadas, lerArquivoBalanca, romaneioJaImportado, sugerirTalhao, type LinhaBalanca } from '../relatorioBalanca';
+import { atualizarCarga, importarCargas, useDados } from '../dados';
+import { cargaACorrigir, chavesImportadas, lerArquivoBalanca, romaneioJaImportado, sugerirTalhao, type LinhaBalanca } from '../relatorioBalanca';
 import { fmtSaida, LIQUIDO_MAX_KG, normalizarPlaca, pesoSuspeito } from '../colheita';
 import { motoristaNaData, placaCorrigida, veiculoDaCarga, veiculoDaPlaca } from '../veiculos';
 import { nomeComSigla } from '../MapaTalhoes';
@@ -45,7 +45,17 @@ export default function ImportarBalanca({ aoFechar }: { aoFechar: () => void }) 
   const talhoes = dados.talhoes;
   // peso impossível para um caminhão (erro de digitação na balança): não entra; espera o relatório corrigido
   const situacao = (l: LinhaBalanca) =>
-    romaneioJaImportado(importadas, l) ? 'importada' : !l.completa ? 'incompleta' : pesoSuspeito({ pesoBrutoKg: l.totalKg, taraKg: l.taraKg }) ? 'suspeita' : 'nova';
+    romaneioJaImportado(importadas, l)
+      ? 'importada'
+      : !l.completa
+        ? 'incompleta'
+        : pesoSuspeito({ pesoBrutoKg: l.totalKg, taraKg: l.taraKg })
+          ? 'suspeita'
+          : cargaACorrigir(dados.cargas, l)
+            ? 'corrigir'
+            : 'nova';
+  // romaneio já gravado em outro dia próximo (correção no Agro 1): corrige a carga existente
+  const aCorrigir = (linhas ?? []).filter((l) => situacao(l) === 'corrigir');
   const novas = (linhas ?? []).filter((l) => situacao(l) === 'nova');
   const gruposNovos = [...new Set(novas.map(origemDe))];
   const aImportar = novas.filter((l) => origens[origemDe(l)]);
@@ -78,7 +88,19 @@ export default function ImportarBalanca({ aoFechar }: { aoFechar: () => void }) 
   }
 
   function importar() {
-    if (!aImportar.length) return;
+    if (!aImportar.length && !aCorrigir.length) return;
+    for (const l of aCorrigir) {
+      const existente = cargaACorrigir(dados!.cargas, l)!;
+      const v = veiculoDaCarga(dados!.veiculos, l.placa, l.obs);
+      const motorista = (v && motoristaNaData(v, l.pesadoEm)) || l.motoristaRelatorio;
+      atualizarCarga(existente.id, {
+        saidaEm: l.pesadoEm,
+        pesoBrutoKg: l.totalKg,
+        taraKg: l.taraKg,
+        pesadoEm: new Date(l.pesadoEm).toISOString(),
+        ...(motorista ? { motorista } : {}),
+      });
+    }
     const cargas: Novo<Carga>[] = aImportar.map((l) => {
       // pela placa; sem placa ("SEM PLACA"), pelo "MOTORISTA N" da observação
       const v = veiculoDaCarga(dados!.veiculos, l.placa, l.obs);
@@ -97,14 +119,14 @@ export default function ImportarBalanca({ aoFechar }: { aoFechar: () => void }) 
         ...(l.obs ? { observacoes: `Balança: ${l.obs}` } : {}),
       };
     });
-    importarCargas(cargas, `importou ${cargas.length} carga(s) do relatório da balança (${nomeArquivo})`);
+    if (cargas.length) importarCargas(cargas, `importou ${cargas.length} carga(s) do relatório da balança (${nomeArquivo})`);
     try {
       localStorage.setItem(CHAVE_ORIGENS, JSON.stringify({ ...origensLembradas(), ...Object.fromEntries(Object.entries(origens).filter(([, id]) => id)) }));
     } catch {
       /* sem armazenamento: só não lembra */
     }
     const t = cargas.reduce((s, c) => s + ((c.pesoBrutoKg ?? 0) - (c.taraKg ?? 0)), 0) / 1000;
-    setFeito(`${cargas.length} carga(s) importada(s), ${fmt(t, 1)} t de matéria natural.`);
+    setFeito(`${cargas.length} carga(s) importada(s), ${fmt(t, 1)} t de matéria natural.${aCorrigir.length ? ` ${aCorrigir.length} carga(s) corrigida(s) (data/peso do relatório corrigido).` : ''}`);
     setLinhas(null);
   }
 
@@ -135,6 +157,9 @@ export default function ImportarBalanca({ aoFechar }: { aoFechar: () => void }) 
             <strong>{nomeArquivo}</strong>: {linhas.length} romaneio(s) · <strong>{contagem('nova')} novo(s)</strong>
             {contagem('importada') > 0 && <> · {contagem('importada')} já importado(s)</>}
             {contagem('incompleta') > 0 && <> · {contagem('incompleta')} sem peso cheio (caminhão ainda não voltou)</>}
+            {contagem('corrigir') > 0 && (
+              <> · <strong>{contagem('corrigir')} correção(ões)</strong>: romaneio já no app em outro dia (corrigido no Agro 1); a carga existente recebe a data e o peso deste relatório</>
+            )}
             {contagem('suspeita') > 0 && (
               <span className="erro"> · {contagem('suspeita')} com peso fora do normal (acima de {fmt(LIQUIDO_MAX_KG / 1000, 0)} t líquidas): não entram; confira o lançamento na balança e importe o relatório corrigido</span>
             )}
@@ -203,6 +228,8 @@ export default function ImportarBalanca({ aoFechar }: { aoFechar: () => void }) 
                           <span className="selo selo-ideal">já importada</span>
                         ) : s === 'incompleta' ? (
                           <span className="selo">sem peso cheio</span>
+                        ) : s === 'corrigir' ? (
+                          <span className="selo selo-baixo" title="Romaneio já no app em outro dia: a carga existente recebe a data e o peso deste relatório">corrige a carga existente</span>
                         ) : s === 'suspeita' ? (
                           <span className="selo selo-alto" title="Peso impossível para um caminhão: provável erro de digitação na balança">peso fora do normal</span>
                         ) : talhao ? (
@@ -218,8 +245,8 @@ export default function ImportarBalanca({ aoFechar }: { aoFechar: () => void }) 
             </table>
           </div>
           <div className="acoes">
-            <button type="button" className="primario" disabled={!aImportar.length} onClick={importar}>
-              <Icone nome="ok" /> Importar {aImportar.length} carga{aImportar.length === 1 ? '' : 's'}
+            <button type="button" className="primario" disabled={!aImportar.length && !aCorrigir.length} onClick={importar}>
+              <Icone nome="ok" /> Importar {aImportar.length} carga{aImportar.length === 1 ? '' : 's'}{aCorrigir.length > 0 && ` e corrigir ${aCorrigir.length}`}
             </button>
             {novas.length > aImportar.length && <span className="mudo"><small>{novas.length - aImportar.length} sem talhão ficam de fora.</small></span>}
           </div>
