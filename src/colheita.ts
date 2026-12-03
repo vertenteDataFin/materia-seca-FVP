@@ -18,6 +18,20 @@ export function liquidoKg(c: Pick<Carga, 'pesoBrutoKg' | 'taraKg'>): number | nu
   return b - t;
 }
 
+/**
+ * Limites de uma carga de verdade: os caminhões da silagem levam ~7 a 12 t (o maior visto, ~22 t).
+ * Acima disso é erro de lançamento na balança (ex.: 30/11/2026, romaneio 12924, bruto 185.220 kg no
+ * lugar de ~18.500 kg, lançado errado no Agro 1).
+ */
+export const LIQUIDO_MAX_KG = 30000;
+export const BRUTO_MAX_KG = 60000;
+
+/** Peso fora do possível para um caminhão (provável erro de digitação na balança). */
+export function pesoSuspeito(c: Pick<Carga, 'pesoBrutoKg' | 'taraKg'>): boolean {
+  const l = liquidoKg(c);
+  return (l != null && l > LIQUIDO_MAX_KG) || (c.pesoBrutoKg != null && c.pesoBrutoKg > BRUTO_MAX_KG);
+}
+
 /** Carga já passou pela balança (com peso válido): está encerrada. */
 export function cargaPesada(c: Pick<Carga, 'pesoBrutoKg' | 'taraKg'>): boolean {
   return liquidoKg(c) != null;

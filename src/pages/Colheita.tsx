@@ -9,6 +9,8 @@ import {
   colheitaConcluida,
   fmtSaida,
   liquidoKg,
+  LIQUIDO_MAX_KG,
+  pesoSuspeito,
   msColheitaPorTalhao,
   normalizarPlaca,
   referenciaDoTalhao,
@@ -79,6 +81,8 @@ export default function Colheita() {
 
   const diaHoje = hoje();
   const pesadasHoje = calc.pesadas.filter((c) => c.saidaEm.startsWith(diaHoje));
+  // peso impossível para um caminhão: erro de lançamento na balança, a corrigir
+  const suspeitas = calc.pesadas.filter(pesoSuspeito).sort((a, b) => a.saidaEm.localeCompare(b.saidaEm));
   const pesadasAntes = calc.pesadas.filter((c) => !c.saidaEm.startsWith(diaHoje));
   // Caminhões com carga pesada, pelo nº do cadastro (sem nº, no fim, pela placa)
   const caminhoes = [...new Set(calc.pesadas.map((c) => normalizarPlaca(c.placa)).filter(Boolean))]
@@ -144,6 +148,43 @@ export default function Colheita() {
               <CargaPendente key={c.id} c={c} nomeTalhao={nome(c.talhaoId)} podePesar={podePesar} podeExcluir={podeExcluir} taraDoCaminhao={taraDaPlaca(c.placa)} />
             ))}
           </div>
+        </div>
+      )}
+
+      {suspeitas.length > 0 && (
+        <div className="cartao aviso-cargas-suspeitas">
+          <div className="cabecalho-cartao">
+            <h2><Icone nome="alerta" /> Carga com peso fora do normal</h2>
+            <span className="selo selo-alto">{suspeitas.length}</span>
+          </div>
+          <p className="dica">
+            Peso impossível para um caminhão (mais de {fmt(LIQUIDO_MAX_KG / 1000, 0)} t líquidas): provável erro de lançamento na balança. Ela
+            entra no andamento, nos totais e no relatório de pagamento até ser corrigida. Corrija o peso bruto com o valor certo da balança
+            (ou exclua a carga e importe o relatório corrigido).
+          </p>
+          <ul className="lista-suspeitas">
+            {suspeitas.map((c) => {
+              const v = veiculoDaPlaca(dados.veiculos, c.placa);
+              return (
+                <li key={c.id}>
+                  <strong>{fmtSaida(c.saidaEm)}</strong> · romaneio {c.romaneio || '—'} · {v?.numero != null ? `${v.numero} – ` : ''}{c.placa || 'sem placa'}
+                  {c.motorista ? ` (${c.motorista})` : ''} · {nome(c.talhaoId)} · bruto {fmt(c.pesoBrutoKg, 0)} kg, tara {fmt(c.taraKg, 0)} kg ={' '}
+                  <strong className="erro-texto">{fmt((liquidoKg(c) ?? 0) / 1000, 1)} t</strong>{' '}
+                  <button
+                    type="button"
+                    className="link"
+                    onClick={() => {
+                      setCaminhao(normalizarPlaca(c.placa));
+                      setEditando(c.id);
+                      requestAnimationFrame(() => document.getElementById('cargas-pesadas')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+                    }}
+                  >
+                    corrigir
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
         </div>
       )}
 
@@ -700,7 +741,10 @@ function LinhaPesada({
         <td>{nomeTalhao}</td>
         <td className="oculta-cel">{c.placa || '—'}{c.motorista && <div className="mudo"><small>{c.motorista}</small></div>}</td>
         <td className="oculta-cel">{c.silo || '—'}</td>
-        <td className="n">{fmt((liquidoKg(c) ?? 0) / 1000, 2)}</td>
+        <td className="n">
+          {fmt((liquidoKg(c) ?? 0) / 1000, 2)}
+          {pesoSuspeito(c) && <div><span className="selo selo-alto" title="Peso impossível para um caminhão: confira na balança">peso fora do normal</span></div>}
+        </td>
       </tr>
       {aberta && (
         <tr className="linha-edicao-carga">

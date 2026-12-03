@@ -265,6 +265,12 @@ export default function FormRelatorioPagamento({ aoFechar }: { aoFechar: () => v
       <p className="resumo-importacao">
         {rel.cargas.length} carga(s) · {rel.caminhoes.length} caminhão(ões) · {rel.talhoes.length} talhão(ões) · {fmt(t, 1)} t
       </p>
+      {rel.cargas.some((x) => x.suspeita) && (
+        <p className="erro">
+          Atenção: {rel.cargas.filter((x) => x.suspeita).map((x) => `romaneio ${x.romaneio || '—'} (${x.placa}, ${fmt(x.liquidoKg / 1000, 1)} t)`).join(', ')} com peso fora do normal. Corrija a carga
+          antes de pagar (aviso no topo da Colheita).
+        </p>
+      )}
       {ok && <p className="ok">{ok}</p>}
       {erro && <p className="erro">{erro}</p>}
       <div className="acoes">

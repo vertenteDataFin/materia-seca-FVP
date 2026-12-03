@@ -1010,3 +1010,9 @@ tr.linha-grafico-ms > td { padding: 0.5rem 0.5rem 1rem; text-align: left; backgr
 .distancias-frete table { margin-top: 0.3rem; }
 .dados-pagamento { margin: 0.5rem 0; }
 .tabela-dados-pagamento input { padding: 0.2rem 0.3rem; font-size: 0.85rem; }
+
+/* Colheita: cargas com peso fora do normal (erro de lançamento na balança) */
+.aviso-cargas-suspeitas { border-color: #c0392b; }
+.lista-suspeitas { margin: 0.3rem 0 0; padding-left: 1.1rem; }
+.lista-suspeitas li { margin: 0.25rem 0; }
+.erro-texto { color: #c0392b; }

@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { importarCargas, useDados } from '../dados';
 import { chavesImportadas, lerArquivoBalanca, romaneioJaImportado, sugerirTalhao, type LinhaBalanca } from '../relatorioBalanca';
-import { fmtSaida, normalizarPlaca } from '../colheita';
+import { fmtSaida, LIQUIDO_MAX_KG, normalizarPlaca, pesoSuspeito } from '../colheita';
 import { motoristaNaData, placaCorrigida, veiculoDaCarga, veiculoDaPlaca } from '../veiculos';
 import { nomeComSigla } from '../MapaTalhoes';
 import { Icone } from '../Icone';
@@ -43,7 +43,9 @@ export default function ImportarBalanca({ aoFechar }: { aoFechar: () => void }) 
 
   if (!dados) return null;
   const talhoes = dados.talhoes;
-  const situacao = (l: LinhaBalanca) => (romaneioJaImportado(importadas, l) ? 'importada' : !l.completa ? 'incompleta' : 'nova');
+  // peso impossível para um caminhão (erro de digitação na balança): não entra; espera o relatório corrigido
+  const situacao = (l: LinhaBalanca) =>
+    romaneioJaImportado(importadas, l) ? 'importada' : !l.completa ? 'incompleta' : pesoSuspeito({ pesoBrutoKg: l.totalKg, taraKg: l.taraKg }) ? 'suspeita' : 'nova';
   const novas = (linhas ?? []).filter((l) => situacao(l) === 'nova');
   const gruposNovos = [...new Set(novas.map(origemDe))];
   const aImportar = novas.filter((l) => origens[origemDe(l)]);
@@ -133,6 +135,9 @@ export default function ImportarBalanca({ aoFechar }: { aoFechar: () => void }) 
             <strong>{nomeArquivo}</strong>: {linhas.length} romaneio(s) · <strong>{contagem('nova')} novo(s)</strong>
             {contagem('importada') > 0 && <> · {contagem('importada')} já importado(s)</>}
             {contagem('incompleta') > 0 && <> · {contagem('incompleta')} sem peso cheio (caminhão ainda não voltou)</>}
+            {contagem('suspeita') > 0 && (
+              <span className="erro"> · {contagem('suspeita')} com peso fora do normal (acima de {fmt(LIQUIDO_MAX_KG / 1000, 0)} t líquidas): não entram; confira o lançamento na balança e importe o relatório corrigido</span>
+            )}
           </p>
 
           {gruposNovos.length > 0 && (
@@ -198,6 +203,8 @@ export default function ImportarBalanca({ aoFechar }: { aoFechar: () => void }) 
                           <span className="selo selo-ideal">já importada</span>
                         ) : s === 'incompleta' ? (
                           <span className="selo">sem peso cheio</span>
+                        ) : s === 'suspeita' ? (
+                          <span className="selo selo-alto" title="Peso impossível para um caminhão: provável erro de digitação na balança">peso fora do normal</span>
                         ) : talhao ? (
                           <span className="selo selo-baixo">{nomeComSigla(talhao.nome, talhao.fazenda)}</span>
                         ) : (

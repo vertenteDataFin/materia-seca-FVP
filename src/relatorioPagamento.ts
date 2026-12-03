@@ -1,6 +1,6 @@
 import type ExcelJS from 'exceljs';
 import { carregarModulo } from './carregarModulo';
-import { cargaPesada, liquidoKg, normalizarPlaca } from './colheita';
+import { cargaPesada, liquidoKg, normalizarPlaca, pesoSuspeito } from './colheita';
 import { semAcento } from './kml';
 import { nomeComSigla } from './MapaTalhoes';
 import type { Dados, Talhao, Veiculo } from './tipos';
@@ -64,6 +64,8 @@ export interface CargaPagamento {
   numero: number | null;
   motorista: string;
   liquidoKg: number;
+  /** Peso impossível para um caminhão (erro de lançamento na balança): conferir antes de pagar. */
+  suspeita: boolean;
 }
 
 export interface RelatorioPagamento {
@@ -116,6 +118,7 @@ export function montarRelatorioPagamento(d: Pick<Dados, 'cargas' | 'talhoes' | '
       numero: v?.numero ?? null,
       motorista: c.motorista || v?.motorista || '—',
       liquidoKg: liquidoKg(c)!,
+      suspeita: pesoSuspeito(c),
     };
   });
 
@@ -424,6 +427,7 @@ export async function gerarXlsxPagamento(rel: RelatorioPagamento, taxas: TaxasFr
     r++;
   }
   const avisos = [
+    ...rel.cargas.filter((x) => x.suspeita).map((x) => `ATENÇÃO: carga com peso fora do normal (erro de lançamento na balança?) — romaneio ${x.romaneio || '—'}, ${dataTexto(x.saidaEm)}, ${x.placa} (${x.motorista}), ${x.talhao}: ${(x.liquidoKg / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} t. Corrija antes de pagar.`),
     ...(semDistancia.length ? [`Talhão sem contorno no mapa e sem trecho informado (em laranja, usando mais de 10 km): ${semDistancia.join(', ')}.`] : []),
     ...(info && rel.caminhoes.some((c) => !info.has(c.placa)) ? [`Sem dados de pagamento cadastrados: ${rel.caminhoes.filter((c) => !info.has(c.placa)).map((c) => c.placa).join(', ')}.`] : []),
   ];
@@ -468,7 +472,8 @@ export async function gerarXlsxPagamento(rel: RelatorioPagamento, taxas: TaxasFr
   for (const c of rel.cargas) {
     const row = wc.addRow([c.romaneio, dataHoraLocal(c.saidaEm), c.talhao, c.numero ?? '', c.placa, c.motorista, c.liquidoKg]);
     row.eachCell({ includeEmpty: true }, (cel, i) => {
-      fonte(cel);
+      fonte(cel, c.suspeita ? { bold: true, color: { argb: 'FFC0392B' } } : {});
+      if (c.suspeita) cel.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: LARANJA } };
       if (i === 2) cel.numFmt = 'dd/mm/yyyy hh:mm';
       if (i === 7) cel.numFmt = '#,##0';
     });
@@ -501,4 +506,8 @@ function dataHoraLocal(iso: string): Date | null {
   const [h, m] = (iso.split('T')[1] ?? '00:00').split(':').map(Number);
   dia.setHours(h || 0, m || 0);
   return dia;
+}
+
+function dataTexto(iso: string): string {
+  return `${fmtData(iso.slice(0, 10))} ${iso.slice(11, 16)}`.trim();
 }

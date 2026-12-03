@@ -9,6 +9,7 @@ import {
   msDaCarga,
   referenciaDoTalhao,
   amostragensDoTalhao,
+  pesoSuspeito,
   resultadoColheita,
   resumoColheita,
   sugestoes,
@@ -42,6 +43,14 @@ describe('colheita', () => {
     ]);
     expect(taras.get('ABC1D23')).toBe(15200);
     expect(taras.has('XYZ9K88')).toBe(false);
+  });
+
+  it('peso fora do normal: erro de lançamento na balança (30/11, romaneio 12924: bruto 185.220 kg)', () => {
+    expect(pesoSuspeito({ pesoBrutoKg: 185220, taraKg: 10000 })).toBe(true);
+    expect(pesoSuspeito({ pesoBrutoKg: 18522, taraKg: 10000 })).toBe(false);
+    expect(pesoSuspeito({ pesoBrutoKg: 31500, taraKg: 9900 })).toBe(false); // ~21,6 t: o maior visto
+    expect(pesoSuspeito({ pesoBrutoKg: 45000, taraKg: 10000 })).toBe(true); // 35 t líquidas
+    expect(pesoSuspeito({ pesoBrutoKg: null, taraKg: null })).toBe(false);
   });
 
   it('peso líquido só com bruto e tara válidos', () => {
