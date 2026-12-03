@@ -4,7 +4,7 @@ import { lerInfoPagamento, montarRelatorioPagamento, valorPorTDaPlanilha, valorP
 import type { Carga, Talhao, Veiculo } from './tipos';
 
 const talhoes = [
-  { id: 't2', nome: 'Talhão 2A', fazenda: 'Cauaçu', areaHa: 50, colheitaFinalizadaEm: '2026-11-28', distanciaTrincheiraKm: 12 },
+  { id: 't2', nome: 'Talhão 2A', fazenda: 'Cauã', areaHa: 50, colheitaFinalizadaEm: '2026-11-28', distanciaTrincheiraKm: 12 },
   { id: 't18', nome: 'Talhão 18A', fazenda: 'Pedra', areaHa: 50 },
 ] as Talhao[];
 const veiculos: Veiculo[] = [

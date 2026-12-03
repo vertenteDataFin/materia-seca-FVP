@@ -166,7 +166,7 @@ export default function FormRelatorioPagamento({ aoFechar }: { aoFechar: () => v
             <tbody>
               {rel.talhoes.map((tl) => {
                 const auto = tl.frete.origem === 'escolhida' ? null : tl.frete;
-                const motivo = { 'distância informada': 'distância informada', fazenda: 'Cauaçu, pela estrada', 'linha reta': 'linha reta', 'sem contorno': 'sem contorno: confira', escolhida: '' };
+                const motivo = { 'distância informada': 'distância informada', fazenda: 'Cauã, pela estrada', 'linha reta': 'linha reta', 'sem contorno': 'sem contorno: confira', escolhida: '' };
                 return (
                   <tr key={tl.talhaoId}>
                     <td>{tl.talhao}</td>

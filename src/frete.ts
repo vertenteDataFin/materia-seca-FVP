@@ -13,7 +13,7 @@ export const TRINCHEIRAS = { lat: -19.4252, lng: -52.6143 };
 
 /**
  * Fazendas (sigla) com trecho pela estrada acima de 10 km mesmo estando mais perto em linha reta
- * (Cauaçu: ~5,5 km em linha reta, mais de 10 km pela estrada — informado pelo usuário em 03/12/2026).
+ * (Cauã: ~5,5 km em linha reta, mais de 10 km pela estrada — informado pelo usuário em 03/12/2026).
  */
 export const SIGLAS_ACIMA_10KM = ['CAU'];
 
@@ -37,7 +37,7 @@ function siglaDoTalhao(t: Pick<Talhao, 'nome' | 'fazenda'>): string {
 
 /**
  * Faixa do frete do talhão, nesta ordem: a escolhida no app (freteAcima10km); a distância pela estrada
- * informada (distanciaTrincheiraKm); fazenda conhecida por ter trecho longo (Cauaçu); a distância em linha
+ * informada (distanciaTrincheiraKm); fazenda conhecida por ter trecho longo (Cauã); a distância em linha
  * reta até as trincheiras. Sem contorno e sem nada informado, vale a faixa de mais de 10 km (conferir).
  */
 export function faixaFrete(t: Pick<Talhao, 'nome' | 'fazenda' | 'geometria' | 'freteAcima10km' | 'distanciaTrincheiraKm'>): FaixaFrete {

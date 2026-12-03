@@ -18,7 +18,7 @@ describe('frete por talhão (trecho até as trincheiras)', () => {
     expect(distanciaLinhaRetaKm({ geometria: undefined })).toBeNull();
   });
 
-  it('Cauaçu é mais de 10 km pela estrada; Pedra e Confinamento até 10 km pela linha reta', () => {
+  it('Cauã é mais de 10 km pela estrada; Pedra e Confinamento até 10 km pela linha reta', () => {
     expect(faixaFrete({ nome: 'Talhão 2A - CAU', fazenda: 'Faz. Caua', geometria: geo(/TALHAO 2 A\b/) })).toMatchObject({ acima10km: true, origem: 'fazenda' });
     expect(faixaFrete({ nome: 'Talhão 18A - PD', fazenda: 'Pedra', geometria: geo(/TALHAO 18 A\b/) })).toMatchObject({ acima10km: false, origem: 'linha reta' });
     expect(faixaFrete({ nome: 'Talhão 21 - Conf', fazenda: 'Confinamento', geometria: geo(/TALHAO 21\b/) })).toMatchObject({ acima10km: false, origem: 'linha reta' });

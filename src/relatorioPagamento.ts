@@ -414,7 +414,7 @@ export async function gerarXlsxPagamento(rel: RelatorioPagamento, taxas: TaxasFr
   const semDistancia = rel.talhoes.filter((t) => t.frete.origem === 'sem contorno').map((t) => t.talhao);
   const notas = [
     'Linhas verdes: total do caminhão (soma das linhas ↳ de cada talhão). Valor = R$ por t do talhão × toneladas; saldo = valor − diesel.',
-    'R$ por t: trecho até 10 km vale a célula E3; mais de 10 km, a E4. O trecho vem do app (escolhido, distância informada, Cauaçu acima de 10 km pela estrada, ou linha reta até as trincheiras); pode ser trocado aqui escrevendo até 10 km / mais de 10 km.',
+    'R$ por t: trecho até 10 km vale a célula E3; mais de 10 km, a E4. O trecho vem do app (escolhido, distância informada, Cauã acima de 10 km pela estrada, ou linha reta até as trincheiras); pode ser trocado aqui escrevendo até 10 km / mais de 10 km.',
     'Talhão finalizado: data em que a colheita foi finalizada no app. Em colheita: data da última carga pesada do talhão.',
     info ? 'Diesel, nota e dados bancários: cadastro de pagamento do app (visível só para quem gerencia pagamentos).' : 'Sem dados de pagamento: diesel, nota e dados bancários em branco.',
   ];
@@ -438,7 +438,7 @@ export async function gerarXlsxPagamento(rel: RelatorioPagamento, taxas: TaxasFr
   wt.columns = [{ width: 20 }, { width: 14 }, { width: 22 }, { width: 11 }, { width: 14 }, { width: 20 }, { width: 10 }, { width: 8 }, { width: 11 }, { width: 14 }];
   estiloCab(wt.addRow(['Talhão', 'Situação', 'Finalizada em / última carga', 'Linha reta até as trincheiras (km)', 'Trecho até as trincheiras', 'De onde vem o trecho', 'R$ por t', 'Cargas', 'Total (t)', 'Valor (R$)']));
   const ref = (cel: string) => `'Pagamento por caminhão'!${cel}`;
-  const origem = { escolhida: 'escolhido no app', 'distância informada': 'distância informada', fazenda: 'Cauaçu: mais de 10 km pela estrada', 'linha reta': 'linha reta', 'sem contorno': 'sem contorno (conferir)' };
+  const origem = { escolhida: 'escolhido no app', 'distância informada': 'distância informada', fazenda: 'Cauã: mais de 10 km pela estrada', 'linha reta': 'linha reta', 'sem contorno': 'sem contorno (conferir)' };
   rel.talhoes.forEach((t, i) => {
     const lr = i + 2;
     const taxa = valorPorTDoTalhao(t.frete.acima10km, taxas);
