@@ -12,3 +12,9 @@ info/~$*
 # Firebase (emulador/CLI)
 .firebase/
 *-debug.log
+
+# Chaves de conta de serviço do Firebase (nunca no repositório)
+*firebase-adminsdk*.json
+*service-account*.json
+.env
+api/chave*.txt
