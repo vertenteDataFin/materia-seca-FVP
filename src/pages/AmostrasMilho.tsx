@@ -32,13 +32,14 @@ export default function AmostrasMilhoCard({ destaque }: { destaque: string | nul
       <GraficoMSMilho amostras={dados.amostrasMilho} />
       <p className="dica"><LegendaMilho /></p>
       <div className="rolagem">
-        <table className="tabela-cartoes tabela-amostras-colheita">
+        {/* lista como a de campo: no celular, as metas vão numa linha embaixo da amostra; MS à direita */}
+        <table className="tabela-cartoes lista-compacta tabela-amostras-colheita">
           <thead>
             <tr>
               <th>Amostra</th>
               <th className="oculta-cel">Silo</th>
-              <th className="n">MS %</th>
-              <th className="n col-penn">Metas <small className="mudo">(6 · 3,25+2 · 1,25+F)</small></th>
+              <th className="n col-ms-amostra">MS %</th>
+              <th className="n col-penn oculta-cel">Metas <small className="mudo">(6 · 3,25+2 · 1,25+F)</small></th>
             </tr>
           </thead>
           <tbody>
@@ -58,10 +59,15 @@ export default function AmostrasMilhoCard({ destaque }: { destaque: string | nul
                     <td className="nome-talhao largo-cel">
                       <strong>{a.codigo ?? a.silo}</strong> <span className="mudo"><small>{fmtSaida(a.coletadaEm)}</small></span>
                       <div className="mudo so-cel"><small>{a.silo}</small></div>
+                      {g && (
+                        <div className="so-cel linha-penn">
+                          <MetasMilho g={g} />
+                        </div>
+                      )}
                     </td>
                     <td className="oculta-cel">{a.silo}</td>
-                    <td className="n" data-rotulo="MS %"><MSMilho ms={ms} /></td>
-                    <td className="n col-penn" data-rotulo="Metas">{g ? <MetasMilho g={g} /> : <span className="mudo">—</span>}</td>
+                    <td className="n col-ms-amostra" data-rotulo="MS %"><MSMilho ms={ms} /></td>
+                    <td className="n col-penn oculta-cel" data-rotulo="Metas">{g ? <MetasMilho g={g} /> : <span className="mudo">—</span>}</td>
                   </tr>
                   {aberta === a.id && (
                     <tr className="linha-edicao-amostra">

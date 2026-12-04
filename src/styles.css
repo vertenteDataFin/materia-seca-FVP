@@ -573,11 +573,20 @@ tr.linha-edicao-amostra > td { background: var(--verde-claro); }
   /* edição da amostra: o cartão inteiro, não uma célula da grade */
   .tabela-cartoes tr.linha-edicao-amostra { display: block; padding: 0.7rem; background: var(--verde-claro); }
   .tabela-cartoes tr.linha-edicao-amostra > td { display: block; width: auto; padding: 0; background: none; }
-  /* lista de amostras de caminhão: MS e FDNfe lado a lado; o Penn State (4 números) numa linha própria embaixo */
-  .tabela-cartoes.tabela-amostras-colheita tr:not(.linha-edicao-amostra) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .tabela-cartoes.tabela-amostras-colheita td.col-penn { grid-column: 1 / -1; order: 1; }
-  .tabela-cartoes.tabela-amostras-colheita .nome-talhao .so-cel { display: inline; }
+  /* amostras de caminhão e de milho em lista (como a de campo): caminhão, talhão e silo embaixo do código,
+     Penn State / metas numa linha própria; MS e FDNfe nas colunas da direita */
+  .tabela-cartoes.lista-compacta.tabela-amostras-colheita .so-cel-inline { display: inline; }
+  .tabela-cartoes.lista-compacta.tabela-amostras-colheita .nome-talhao { white-space: normal; }
+  .tabela-cartoes.lista-compacta.tabela-amostras-colheita tr.linha-edicao-amostra { display: table-row; padding: 0; }
+  .tabela-cartoes.lista-compacta.tabela-amostras-colheita tr.linha-edicao-amostra > td { display: table-cell; background: var(--verde-claro); padding: 0.6rem 0.5rem; }
+  .tabela-cartoes.lista-compacta.tabela-amostras-colheita .metas-milho > span { white-space: normal; }
+  .tabela-cartoes.lista-compacta.tabela-amostras-colheita .linha-penn { margin-top: 0.2rem; font-size: 0.88rem; font-variant-numeric: tabular-nums; }
+  .tabela-cartoes.lista-compacta .col-ms-amostra { width: 3.2rem; }
+  .tabela-cartoes.lista-compacta .col-fdnfe-amostra { width: 3.6rem; padding-right: 0; }
+  .tabela-cartoes.lista-compacta .col-fdnfe-amostra small { font-size: 0.62rem; font-weight: 400; }
 }
+/* no computador talhão e silo têm coluna própria */
+.so-cel-inline { display: none; }
 /* ---- Amostragem: fila do laboratório no topo ---- */
 .cartao.fila-ms { border-color: #f0d9a0; }
 /* Aguardando pesagem: azul, para não confundir com o Aguardando MS (amarelo) */

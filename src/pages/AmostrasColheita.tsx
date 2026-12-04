@@ -12,6 +12,7 @@ import { faltaPeFdn, peFdnDaAmostra, rotuloPeFdn, textoFonteFdn, textoPeFdn, use
 import { LegendaPenn, PctPeneira, PercentuaisPenn } from '../PennState';
 import { compartilharOuBaixarImagem, gerarImagemAmostra } from '../imagemAmostraColheita';
 import { veiculoDaPlaca } from '../veiculos';
+import { nomeComSigla } from '../nomes';
 import { BotaoFoto, MAX_FOTOS, MiniaturasFotos } from '../FotosAmostraMilho';
 import { DIAS_FOTO, excluirFotosDaAmostra, imagemDaFoto, useFotosMilho } from '../fotosMilho';
 
@@ -30,6 +31,9 @@ export default function AmostrasColheitaCard({ destaque }: { destaque: string | 
   if (!dados || !dados.amostrasColheita.length) return null;
   const nomes = new Map(dados.talhoes.map((t) => [t.id, t.nome]));
   const capins = new Map(dados.talhoes.map((t) => [t.id, t.capim]));
+  // nome curto, como no mapa ("TL 21 - Conf"), para a linha do celular caber
+  const curtos = new Map(dados.talhoes.map((t) => [t.id, nomeComSigla(t.nome, t.fazenda)]));
+  const nomeCurtoTalhao = (id: string) => curtos.get(id) ?? 'talhão removido';
   // Um dia por vez: o escolhido; senão o da amostra em destaque; senão o mais recente.
   const porDia = new Map<string, number>();
   for (const a of dados.amostrasColheita) porDia.set(a.coletadaEm.slice(0, 10), (porDia.get(a.coletadaEm.slice(0, 10)) ?? 0) + 1);
@@ -52,15 +56,16 @@ export default function AmostrasColheitaCard({ destaque }: { destaque: string | 
         <LegendaPenn />
       </p>
       <div className="rolagem">
-        <table className="tabela-cartoes tabela-amostras-colheita">
+        {/* lista como a de campo: no celular, o Penn State vai numa linha embaixo da amostra; MS e FDNfe à direita */}
+        <table className="tabela-cartoes lista-compacta tabela-amostras-colheita">
           <thead>
             <tr>
               <th>Amostra</th>
               <th className="oculta-cel">Talhão</th>
               <th className="oculta-cel">Silo</th>
-              <th className="n">MS %</th>
-              <th className="n col-penn">Penn State % <small className="mudo">(19 · 8 · 4 · F)</small></th>
-              <th className="n th-fdnfe">{rotuloPeFdn(cfgFdn.pef)} <small className="mudo">(% MS)</small></th>
+              <th className="n col-ms-amostra">MS %</th>
+              <th className="n col-penn oculta-cel">Penn State % <small className="mudo">(19 · 8 · 4 · F)</small></th>
+              <th className="n th-fdnfe col-fdnfe-amostra">{rotuloPeFdn(cfgFdn.pef)}<span className="oculta-cel"> <small className="mudo">(% MS)</small></span></th>
             </tr>
           </thead>
           <tbody>
@@ -82,15 +87,21 @@ export default function AmostrasColheitaCard({ destaque }: { destaque: string | 
                   >
                     <td className="nome-talhao largo-cel">
                       <strong>{a.codigo ?? a.placa}</strong> <span className="mudo"><small>{fmtSaida(a.coletadaEm)}</small></span>
-                      <div className="mudo"><small>{a.codigo ? `${a.placa}` : ''}<span className="so-cel">{a.codigo ? ' · ' : ''}{talhao} → {a.silo}</span></small></div>
+                      <div className="mudo linha-detalhe"><small>{a.codigo ? a.placa : ''}<span className="so-cel-inline">{a.codigo ? ' · ' : ''}{nomeCurtoTalhao(a.talhaoId)} → {a.silo}</span></small></div>
+                      {ps && (
+                        <div className="so-cel linha-penn">
+                          <small className="mudo">Penn </small>
+                          <PercentuaisPenn pct={ps.pct} />
+                        </div>
+                      )}
                     </td>
                     <td className="oculta-cel">{talhao}</td>
                     <td className="oculta-cel">{a.silo}</td>
-                    <td className="n" data-rotulo="MS %">{ms == null ? <span className="mudo">aguardando</span> : fmt(ms)}</td>
-                    <td className="n col-penn" data-rotulo="Penn State % (19·8·4·F)">
+                    <td className="n col-ms-amostra" data-rotulo="MS %">{ms == null ? <span className="mudo">—</span> : fmt(ms)}</td>
+                    <td className="n col-penn oculta-cel" data-rotulo="Penn State % (19·8·4·F)">
                       {ps ? <PercentuaisPenn pct={ps.pct} /> : <span className="mudo">—</span>}
                     </td>
-                    <td className="n peFdn-celula" data-rotulo={rotuloPeFdn(cfgFdn.pef)}>
+                    <td className="n peFdn-celula col-fdnfe-amostra" data-rotulo={rotuloPeFdn(cfgFdn.pef)}>
                       {pe.texto ?? <span className="mudo">—</span>}
                       {pe.texto && pe.r.fonte === 'laboratorio' && <small className="mudo">FDN lab</small>}
                     </td>
