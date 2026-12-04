@@ -1,12 +1,18 @@
 import { useState, type ChangeEvent } from 'react';
 import { comprimirFoto, DIAS_FOTO, excluirFotoMilho, salvarFotoMilho, type FotoMilho } from './fotosMilho';
 import { FIREBASE_ATIVO, obterFirebase } from './firebase';
+import { usePermissoes } from './permissoes';
 
 /** Fotos por amostra (entram todas no relatório; com mais, ele fica largo demais). */
 export const MAX_FOTOS = 4;
 
 /** Botão "Adicionar foto": câmera ou galeria; reduz e grava (ficam {@link DIAS_FOTO} dias). */
-export function BotaoFoto({ amostraId, vagas }: { amostraId: string; vagas: number }) {
+export function BotaoFoto(props: { amostraId: string; vagas: number }) {
+  // quem só consulta (membro) não envia fotos
+  return usePermissoes().podeRegistrar ? <BotaoFotoEnviar {...props} /> : null;
+}
+
+function BotaoFotoEnviar({ amostraId, vagas }: { amostraId: string; vagas: number }) {
   const [processando, setProcessando] = useState(false);
   async function escolher(e: ChangeEvent<HTMLInputElement>) {
     const arquivos = [...(e.target.files ?? [])].slice(0, vagas);

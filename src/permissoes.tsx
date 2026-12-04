@@ -4,7 +4,9 @@ import { ehEditorAmostras, ehExcluidorCargasPesadas, ehFinalizadorColheita, ehGe
 
 export interface Permissoes {
   papel: Papel;
-  /** Pode excluir coletas, pontos, cargas e talhões. */
+  /** Pode registrar e editar dados (coletas, pontos, amostras, cargas, fotos). Todos menos o membro, que só consulta e gera relatórios. */
+  podeRegistrar: boolean;
+  /** Pode excluir coletas, pontos, cargas e talhões (administrador). */
   podeExcluir: boolean;
   /** Pode criar/editar talhões (cadastro) e restaurar backup. */
   podeEditarTalhoes: boolean;
@@ -31,9 +33,12 @@ export interface Permissoes {
 }
 
 export function permissoesDoPapel(papel: Papel, email?: string | null): Permissoes {
-  const gestor = papel === 'admin' || papel === 'membro';
+  // desde 04/12/2026 o membro só consulta e gera relatórios; excluir e editar talhões ficou só com o administrador
+  const gestor = papel === 'admin';
+  const podeRegistrar = papel !== 'membro';
   return {
     papel,
+    podeRegistrar,
     podeExcluir: gestor,
     podeEditarTalhoes: gestor,
     podePesar: papel === 'admin' || papel === 'balanceiro',
@@ -45,7 +50,7 @@ export function permissoesDoPapel(papel: Papel, email?: string | null): Permisso
     // além do e-mail, o papel tem de poder excluir (regras do Firestore)
     podeExcluirCargasPesadas: ehExcluidorCargasPesadas(email) && gestor,
     podeVerPagamento: ehGestorPagamento(email),
-    podeEditarAmostras: ehEditorAmostras(email),
+    podeEditarAmostras: ehEditorAmostras(email) && podeRegistrar,
     podeTestarPrototipo: ehTestadorPrototipo(email),
     nomeUsuario: '',
   };
@@ -64,11 +69,11 @@ export const PERMISSOES_LOCAL: Permissoes = {
 };
 
 /**
- * Pode remover este ponto da coleta? Administrador e membro removem qualquer um; operador e balanceiro
- * só os que ainda não têm o peso de MV (um ponto marcado por engano no campo). Igual às regras do Firestore.
+ * Pode remover este ponto da coleta? Administrador remove qualquer um; operador e balanceiro só os que ainda
+ * não têm o peso de MV (um ponto marcado por engano no campo); o membro, nenhum. Igual às regras do Firestore.
  */
-export function podeRemoverPonto(p: Pick<Permissoes, 'podeExcluir'>, a: { pesoVerdeKg?: number | null }): boolean {
-  return p.podeExcluir || a.pesoVerdeKg == null;
+export function podeRemoverPonto(p: Pick<Permissoes, 'podeExcluir' | 'podeRegistrar'>, a: { pesoVerdeKg?: number | null }): boolean {
+  return p.podeExcluir || (p.podeRegistrar && a.pesoVerdeKg == null);
 }
 
 export const PermissoesContext = createContext<Permissoes>(PERMISSOES_LOCAL);

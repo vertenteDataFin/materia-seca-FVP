@@ -61,6 +61,9 @@ export function CampoNumero({
 }) {
   const [texto, setTexto] = useState(numParaTexto(valor));
   useEffect(() => setTexto(numParaTexto(valor)), [valor]);
+  // quem só consulta (membro) vê o valor, sem editar
+  const { podeRegistrar } = usePermissoes();
+  if (!podeRegistrar) return <span className="num valor-consulta" aria-label={ariaLabel}>{numParaTexto(valor) || placeholder || '—'}</span>;
   return (
     <input
       className="num"
@@ -92,7 +95,7 @@ export function MenuTalhao({
   aoFechar?: () => void;
 }) {
   const navigate = useNavigate();
-  const { nomeUsuario } = usePermissoes();
+  const { nomeUsuario, podeRegistrar } = usePermissoes();
   const [criando, setCriando] = useState(false);
   async function novaColeta() {
     setCriando(true);
@@ -116,7 +119,7 @@ export function MenuTalhao({
       </div>
       <div className="acoes">
         <button onClick={aoRegistros}>Registros</button>
-        <button className="primario" onClick={novaColeta} disabled={criando}>{criando ? 'Criando…' : 'Nova coleta'}</button>
+        {podeRegistrar && <button className="primario" onClick={novaColeta} disabled={criando}>{criando ? 'Criando…' : 'Nova coleta'}</button>}
         {aoFechar && <button className="icone-acao" onClick={aoFechar} aria-label="Fechar" title="Fechar"><Icone nome="fechar" /></button>}
       </div>
     </div>
@@ -126,7 +129,8 @@ export function MenuTalhao({
 /** Selo de situação da MS nas cores do semáforo (verde pronto, vermelho fora do ponto, amarelo sem MS). */
 /** Coleta antiga gravada com quadro diferente de 1 m²: avisa e oferece corrigir (o quadro agora é sempre 1 m²). */
 export function AvisoQuadro({ coleta }: { coleta: Pick<Coleta, 'id' | 'areaAmostralM2'> }) {
-  if (coleta.areaAmostralM2 === QUADRO_M2) return null;
+  const { podeRegistrar } = usePermissoes();
+  if (coleta.areaAmostralM2 === QUADRO_M2 || !podeRegistrar) return null;
   return (
     <p className="aviso largo">
       Esta coleta foi registrada com quadro de {fmt(coleta.areaAmostralM2, 2)} m², mas o quadro usado é sempre de {QUADRO_M2} m².{' '}

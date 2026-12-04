@@ -4,7 +4,7 @@ import { obterFirebase } from './firebase';
 import { ADMINS, FAZENDA_ID } from './firebaseConfig';
 
 /**
- * admin: tudo, inclui pessoas · membro: tudo nos dados, não gerencia pessoas ·
+ * admin: tudo, inclui pessoas · membro: só consulta e gera relatórios (desde 04/12/2026) ·
  * operador: consulta e registra (coletas, pontos, pesos), não exclui nem mexe em talhões ·
  * balanceiro: como o operador, e também lança o peso da balança nas cargas da colheita.
  * Só administrador e balanceiro lançam peso de balança.
@@ -13,7 +13,7 @@ export type Papel = 'admin' | 'membro' | 'operador' | 'balanceiro';
 
 export const ROTULO_PAPEL: Record<Papel, string> = {
   admin: 'Administrador (tudo, inclui pessoas)',
-  membro: 'Membro (registra e exclui)',
+  membro: 'Membro (só consulta e relatórios)',
   operador: 'Operador (consulta e registra, não exclui)',
   balanceiro: 'Balanceiro (lança o peso da balança, não exclui)',
 };

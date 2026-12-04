@@ -21,10 +21,10 @@ export default function ColetaDetalhe() {
   const [erroGps, setErroGps] = useState('');
   const [editandoDados, setEditandoDados] = useState(false);
   // Coleta ainda sem pontos: já abre a edição (marcar no mapa ou pelo GPS)
-  const [editandoPontos, setEditandoPontos] = useState(() => !!dados && !dados.amostras.some((a) => a.coletaId === coletaId));
   const celular = useCelular();
   const permissoes = usePermissoes();
-  const { podeExcluir } = permissoes;
+  const { podeExcluir, podeRegistrar } = permissoes;
+  const [editandoPontos, setEditandoPontos] = useState(() => podeRegistrar && !!dados && !dados.amostras.some((a) => a.coletaId === coletaId));
 
   if (!dados) return null;
   const coleta = dados.coletas.find((c) => c.id === coletaId);
@@ -129,9 +129,9 @@ export default function ColetaDetalhe() {
             <div><dt>Situação</dt><dd>{ROTULO_STATUS_COLETA[status]}</dd></div>
             {coleta.observacoes ? <div className="largo"><dt>Observações</dt><dd>{coleta.observacoes}</dd></div> : null}
           </dl>
-          <button type="button" className="icone-acao" aria-expanded={editandoDados} aria-label="Editar talhão, data, responsável e observações" title="Editar dados da coleta" onClick={() => setEditandoDados((v) => !v)}>
+          {podeRegistrar && <button type="button" className="icone-acao" aria-expanded={editandoDados} aria-label="Editar talhão, data, responsável e observações" title="Editar dados da coleta" onClick={() => setEditandoDados((v) => !v)}>
             <Icone nome={editandoDados ? 'fechar' : 'editar'} />
-          </button>
+          </button>}
         </div>
         {editandoDados && <CabecalhoColeta coleta={coleta} talhoes={talhoes} />}
 
@@ -147,9 +147,9 @@ export default function ColetaDetalhe() {
         <section className="coleta-secao">
           <div className="cabecalho-cartao">
             <h2>Resultados dos pontos</h2>
-            <button type="button" className={editandoPontos ? 'primario' : ''} onClick={() => setEditandoPontos((v) => !v)}>
+            {podeRegistrar && <button type="button" className={editandoPontos ? 'primario' : ''} onClick={() => setEditandoPontos((v) => !v)}>
               {editandoPontos ? <><Icone nome="ok" /> Pronto</> : <><Icone nome="editar" /> Editar pontos</>}
-            </button>
+            </button>}
           </div>
           {nFora > 0 && <p className="aviso">{nFora} ponto(s) com GPS fora do contorno do talhão (marcados em vermelho). Confira o talhão da coleta.</p>}
           {!editandoPontos && (

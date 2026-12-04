@@ -48,7 +48,7 @@ describe.skipIf(!ativo)('regras do Firestore', () => {
     await assertFails(setDoc(talhao(estranho), { nome: 'X' }));
   });
 
-  it('admin fixo lê, grava e inclui membros; membro incluído passa a ter acesso', async () => {
+  it('admin fixo lê, grava e inclui membros; membro incluído passa a ler (só consulta)', async () => {
     const admin = env.authenticatedContext('a', google(ADMIN)).firestore();
     await assertSucceeds(setDoc(talhao(admin), { nome: 'Talhão 18 - PD', areaHa: 118, capim: 'Miyagi' }));
     await assertSucceeds(getDoc(talhao(admin)));
@@ -57,7 +57,7 @@ describe.skipIf(!ativo)('regras do Firestore', () => {
     await assertFails(getDoc(talhao(novo)));
     await assertSucceeds(setDoc(membro(admin, 'joao@gmail.com'), { nome: 'João', papel: 'membro' }));
     await assertSucceeds(getDoc(talhao(novo)));
-    await assertSucceeds(setDoc(talhao(novo), { nome: 'editado' }, { merge: true }));
+    await assertFails(setDoc(talhao(novo), { nome: 'editado' }, { merge: true })); // membro só consulta (desde 04/12/2026)
     // membro comum não inclui gente nem remove
     await assertFails(setDoc(membro(novo, 'outro@gmail.com'), { nome: 'Outro', papel: 'membro' }));
   });
@@ -97,14 +97,18 @@ describe.skipIf(!ativo)('regras do Firestore', () => {
     const semCampo = doc(collection(op, 'fazendas', FID, 'amostras'), 'a3');
     await assertSucceeds(setDoc(semCampo, { coletaId: 'c1', ponto: 3 }));
     await assertSucceeds(deleteDoc(semCampo));
-    // amostra de colheita continua só para administrador e membro
+    // excluir amostra de colheita: só administrador
     const ac = doc(collection(op, 'fazendas', FID, 'amostrasColheita'), 'x1');
     await assertSucceeds(setDoc(ac, { talhaoId: 't1', coletadaEm: '2026-11-17T08:00' }));
     await assertFails(deleteDoc(ac));
-    // membro comum exclui
+    // membro só consulta: lê, mas não registra nem exclui; o administrador exclui
     await assertSucceeds(setDoc(membro(admin, 'tec@fazenda.com.br'), { nome: 'Téc', papel: 'membro' }));
     const tec = env.authenticatedContext('t', senha('tec@fazenda.com.br', false)).firestore();
-    await assertSucceeds(deleteDoc(doc(collection(tec, 'fazendas', FID, 'amostras'), 'a1')));
+    await assertSucceeds(getDoc(doc(collection(tec, 'fazendas', FID, 'amostras'), 'a1')));
+    await assertFails(updateDoc(doc(collection(tec, 'fazendas', FID, 'amostras'), 'a1'), { pesoVerdeKg: 3 }));
+    await assertFails(setDoc(doc(collection(tec, 'fazendas', FID, 'coletas'), 'c9'), { talhaoId: 't1', data: '2026-12-04', responsavel: '', areaAmostralM2: 1 }));
+    await assertFails(deleteDoc(doc(collection(tec, 'fazendas', FID, 'amostras'), 'a1')));
+    await assertSucceeds(deleteDoc(doc(collection(admin, 'fazendas', FID, 'amostras'), 'a1')));
   });
 
   it('cargas: todos registram a saída; só balanceiro e admin lançam peso; balanceiro não exclui', async () => {
@@ -137,11 +141,12 @@ describe.skipIf(!ativo)('regras do Firestore', () => {
     await assertFails(updateDoc(talhao(bal), { colheitaFinalizadaEm: '2026-11-20' }));
     await assertFails(updateDoc(talhao(tec), { colheitaFinalizadaEm: '2026-11-20' }));
     await assertFails(updateDoc(talhao(outroAdmin), { colheitaFinalizadaEm: '2026-11-20' }));
-    await assertSucceeds(updateDoc(talhao(tec), { capim: 'Mombaça' })); // membro segue editando o cadastro
+    await assertFails(updateDoc(talhao(tec), { capim: 'Mombaça' })); // membro só consulta
+    await assertSucceeds(updateDoc(talhao(admin), { capim: 'Mombaça' }));
     await assertSucceeds(updateDoc(talhao(admin), { colheitaFinalizadaEm: '2026-11-20' }));
     await assertFails(updateDoc(talhao(tec), { colheitaFinalizadaEm: null }));
     await assertSucceeds(updateDoc(talhao(admin), { colheitaFinalizadaEm: null }));
-    // carga do relatório da balança já entra pesada: administrador e balanceiro criam com peso; membro exclui
+    // carga do relatório da balança já entra pesada: administrador e balanceiro criam com peso
     await assertSucceeds(setDoc(carga(admin, 'k3'), { talhaoId: 't1', saidaEm: '2026-11-14T10:00', pesoBrutoKg: 41000, taraKg: 15000, romaneio: '101' }));
     await assertSucceeds(setDoc(carga(bal, 'k4'), { talhaoId: 't1', saidaEm: '2026-11-14T11:00', pesoBrutoKg: 41000, taraKg: 15000, romaneio: '102' }));
     await assertFails(setDoc(carga(tec, 'k5'), { talhaoId: 't1', saidaEm: '2026-11-14T12:00', pesoBrutoKg: 41000, taraKg: 15000 }));
@@ -149,9 +154,11 @@ describe.skipIf(!ativo)('regras do Firestore', () => {
     await assertFails(deleteDoc(carga(tec)));
     await assertFails(deleteDoc(carga(outroAdmin, 'k3')));
     await assertSucceeds(deleteDoc(carga(admin)));
-    // carga sem peso: membro segue excluindo
+    // carga sem peso: membro não registra nem exclui; administrador exclui
+    await assertFails(setDoc(carga(tec, 'k7'), { talhaoId: 't1', saidaEm: '2026-11-14T13:00', pesoBrutoKg: null, taraKg: null }));
     await assertSucceeds(setDoc(carga(op, 'k6'), { talhaoId: 't1', saidaEm: '2026-11-14T13:00', pesoBrutoKg: null, taraKg: null }));
-    await assertSucceeds(deleteDoc(carga(tec, 'k6')));
+    await assertFails(deleteDoc(carga(tec, 'k6')));
+    await assertSucceeds(deleteDoc(carga(admin, 'k6')));
   });
 
   it('veículos: todos leem; só o gestor de veículos cadastra, edita e remove', async () => {
@@ -172,7 +179,7 @@ describe.skipIf(!ativo)('regras do Firestore', () => {
     await assertSucceeds(deleteDoc(veiculo(gestor)));
   });
 
-  it('amostras de colheita: operador registra e lança MS, mas não exclui; membro exclui', async () => {
+  it('amostras de colheita: operador registra e lança MS, mas não exclui; membro só lê; admin exclui', async () => {
     const admin = env.authenticatedContext('a', google(ADMIN)).firestore();
     await assertSucceeds(setDoc(membro(admin, 'campo3@fazenda.com.br'), { nome: 'Campo', papel: 'operador' }));
     await assertSucceeds(setDoc(membro(admin, 'tec3@fazenda.com.br'), { nome: 'Técnico', papel: 'membro' }));
@@ -183,7 +190,9 @@ describe.skipIf(!ativo)('regras do Firestore', () => {
     await assertSucceeds(setDoc(ac(op), { talhaoId: 't1', coletadaEm: '2026-11-17T08:00', placa: 'CPG0247', silo: 'Silo 1', peneira19G: 20, peneira8G: 100, peneira4G: 60, fundoG: 20, pesoUmidoG: null, pesoSecoG: null }));
     await assertSucceeds(updateDoc(ac(op), { pesoUmidoG: 100, pesoSecoG: 31 }));
     await assertFails(deleteDoc(ac(op)));
-    await assertSucceeds(deleteDoc(ac(tec)));
+    await assertFails(updateDoc(ac(tec), { pesoSecoG: 30 }));
+    await assertFails(deleteDoc(ac(tec)));
+    await assertSucceeds(deleteDoc(ac(admin)));
   });
 
   it('conta nova registra só o próprio pedido de acesso; admin lê e apaga', async () => {

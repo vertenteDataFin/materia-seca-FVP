@@ -731,6 +731,7 @@ function LinhaPesada({
   podeExcluir: boolean;
   msAuto: { ms: number | null; fonte: string };
 }) {
+  const { podeRegistrar } = usePermissoes();
   return (
     <>
       <tr className="clicavel" tabIndex={0} aria-expanded={aberta} onClick={alternar} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); alternar(); } }}>
@@ -769,12 +770,16 @@ function LinhaPesada({
               </label>
               <label>
                 Silo
-                <select value={c.silo ?? ''} aria-label="Silo da carga" onChange={(e) => atualizarCarga(c.id, { silo: e.target.value })}>
-                  <option value="">— sem silo</option>
-                  {[...SILOS, ...(c.silo && !SILOS.includes(c.silo) ? [c.silo] : [])].map((s) => (
-                    <option key={s} value={s}>{s}</option>
-                  ))}
-                </select>
+                {podeRegistrar ? (
+                  <select value={c.silo ?? ''} aria-label="Silo da carga" onChange={(e) => atualizarCarga(c.id, { silo: e.target.value })}>
+                    <option value="">— sem silo</option>
+                    {[...SILOS, ...(c.silo && !SILOS.includes(c.silo) ? [c.silo] : [])].map((s) => (
+                      <option key={s} value={s}>{s}</option>
+                    ))}
+                  </select>
+                ) : (
+                  <strong>{c.silo || '—'}</strong>
+                )}
               </label>
               <p className="mudo largo">
                 <small>

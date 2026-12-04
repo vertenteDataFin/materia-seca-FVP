@@ -12,6 +12,7 @@ import { fmt, fmtData } from '../util';
 import { SeloMS } from '../components';
 import { Icone } from '../Icone';
 import { useParametros } from '../parametros';
+import { usePermissoes } from '../permissoes';
 import ImagemDoDia from '../ImagemDoDia';
 
 const CLASSE_STATUS: Record<StatusColeta, string> = { semPontos: '', campo: 'selo-baixo', laboratorio: 'selo-alto', completa: 'selo-ideal' };
@@ -30,6 +31,7 @@ export default function Coletas() {
   const [ate, setAte] = useState('');
   const [mostrarFiltros, setMostrarFiltros] = useState(false);
   const [escolhendo, setEscolhendo] = useState(false);
+  const { podeRegistrar } = usePermissoes();
   const nFiltros = (filtro ? 1 : 0) + (de || ate ? 1 : 0);
   const limparFiltros = () => { setFiltro(''); setDe(''); setAte(''); };
 
@@ -59,11 +61,13 @@ export default function Coletas() {
     <>
       <div className="titulo-linha">
         <h1>Amostragem</h1>
-        <button type="button" className="primario" aria-expanded={escolhendo} onClick={() => setEscolhendo((v) => !v)}>
-          <Icone nome="adicionar" /> Nova coleta
-        </button>
+        {podeRegistrar && (
+          <button type="button" className="primario" aria-expanded={escolhendo} onClick={() => setEscolhendo((v) => !v)}>
+            <Icone nome="adicionar" /> Nova coleta
+          </button>
+        )}
       </div>
-      {escolhendo && (
+      {escolhendo && podeRegistrar && (
         <div className="cartao escolha-coleta">
           <div className="opcao-coleta">
             <h2><Icone nome="campo" /> Amostragem de campo</h2>

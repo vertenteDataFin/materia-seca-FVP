@@ -38,7 +38,7 @@ export default function DetalheTalhao({ talhao: t, aoFechar, aoEditar, embutido 
   const parametros = useParametros();
   const dados = useDados();
   const navigate = useNavigate();
-  const { podeEditarTalhoes } = usePermissoes();
+  const { podeEditarTalhoes, podeRegistrar } = usePermissoes();
   const [menuAberto, setMenuAberto] = useState(false);
   const [mostrarFontes, setMostrarFontes] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -110,7 +110,7 @@ export default function DetalheTalhao({ talhao: t, aoFechar, aoEditar, embutido 
           </button>
           {menuAberto && (
             <div className="menu-lista" role="menu">
-              <button type="button" role="menuitem" onClick={acao(() => navigate(`/coletas/nova?talhao=${t.id}`))}><Icone nome="adicionar" /> Nova coleta</button>
+              {podeRegistrar && <button type="button" role="menuitem" onClick={acao(() => navigate(`/coletas/nova?talhao=${t.id}`))}><Icone nome="adicionar" /> Nova coleta</button>}
               {podeEditarTalhoes && <button type="button" role="menuitem" onClick={acao(() => aoEditar(t))}><Icone nome="editar" /> Editar talhão</button>}
               <button type="button" role="menuitem" onClick={acao(() => setMostrarFontes((v) => !v))}>
                 <Icone nome={mostrarFontes ? 'recolher' : 'expandir'} /> {mostrarFontes ? 'Ocultar fontes (KML × foto)' : 'Conferir capim e área (KML × foto)'}

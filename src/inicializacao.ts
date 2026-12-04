@@ -29,6 +29,9 @@ export async function inicializarDados(p: Permissoes): Promise<string[]> {
   const msgs: string[] = [];
   await repositorio().aguardarPronto();
 
+  // membro só consulta: não grava nada ao abrir o app (as regras do Firestore recusariam)
+  if (!p.podeRegistrar) return msgs;
+
   try {
     const m = await migrarLegadoUmaVez({ permitirNovosTalhoes: p.podeEditarTalhoes });
     if (m && (m.talhoesNovos || m.coletasNovas)) {
@@ -62,7 +65,7 @@ export async function inicializarDados(p: Permissoes): Promise<string[]> {
     }
   }
 
-  // Cargas/amostras com placa digitada errada (ex.: CHJ7E24 → CXJ7E24): qualquer membro acerta; idempotente.
+  // Cargas/amostras com placa digitada errada (ex.: CHJ7E24 → CXJ7E24): quem registra acerta; idempotente.
   try {
     const n = corrigirPlacasRegistradas();
     if (n) msgs.push(`${n} registro(s) da colheita passaram para a placa correta do caminhão.`);

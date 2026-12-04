@@ -9,7 +9,7 @@ import { inicializarDados } from './inicializacao';
 import { nomeDaConta, papelDe, useMembros } from './membros';
 import { assinarParametrosNuvem } from './parametros';
 import { assinarConfigFdnNuvem } from './fdn';
-import { PERMISSOES_LOCAL, PermissoesContext, permissoesDoPapel, type Permissoes } from './permissoes';
+import { PERMISSOES_LOCAL, PermissoesContext, permissoesDoPapel, usePermissoes, type Permissoes } from './permissoes';
 import { RepositorioLocal, type Repositorio } from './repositorio';
 import { RepositorioFirestore } from './repositorioFirestore';
 import { sair, useUsuario } from './sessao';
@@ -181,7 +181,9 @@ function Casca({ repo, usuario, permissoes }: { repo: Repositorio; usuario?: Use
         const codigo = (e as { code?: string }).code ?? '';
         if (codigo === 'permission-denied') {
           setErro(
-            permissoes.papel === 'operador' || permissoes.papel === 'balanceiro'
+            permissoes.papel === 'membro'
+              ? `Seu acesso (${usuario?.email ?? ''}) é só de consulta e relatórios: não grava alterações. Se precisar registrar, peça ao administrador para mudar seu perfil em Config → Pessoas com acesso.`
+              : permissoes.papel === 'operador' || permissoes.papel === 'balanceiro'
               ? `Sem permissão para esta ação com o perfil de ${permissoes.papel} (${usuario?.email ?? ''}). Se você devia ter acesso, peça ao administrador para incluir seu e-mail em Config → Pessoas com acesso.`
               : `Acesso negado para ${usuario?.email ?? 'este usuário'}: peça ao administrador para incluir seu e-mail em Config → Pessoas com acesso.`,
           );
@@ -225,13 +227,14 @@ function Casca({ repo, usuario, permissoes }: { repo: Repositorio; usuario?: Use
             <Route path="/mapa" element={<Mapa />} />
             <Route path="/talhoes" element={<Talhoes />} />
             <Route path="/coletas" element={<Coletas />} />
-            <Route path="/coletas/nova" element={<NovaColeta />} />
-            <Route path="/coletas/colheita/nova" element={<NovaAmostraColheita />} />
-            <Route path="/coletas/milho/nova" element={<NovaAmostraMilho />} />
-            <Route path="/coletas/rapida" element={<ColetaRapida />} />
-            <Route path="/coletas/:id/campo" element={<ColetaCampo />} />
-            <Route path="/coletas/:id/pontos" element={<ColetaPontos />} />
-            <Route path="/coletas/:id/pesos" element={<ColetaPesos />} />
+            {/* telas que gravam: o membro só consulta e gera relatórios */}
+            <Route path="/coletas/nova" element={<SoQuemRegistra><NovaColeta /></SoQuemRegistra>} />
+            <Route path="/coletas/colheita/nova" element={<SoQuemRegistra><NovaAmostraColheita /></SoQuemRegistra>} />
+            <Route path="/coletas/milho/nova" element={<SoQuemRegistra><NovaAmostraMilho /></SoQuemRegistra>} />
+            <Route path="/coletas/rapida" element={<SoQuemRegistra><ColetaRapida /></SoQuemRegistra>} />
+            <Route path="/coletas/:id/campo" element={<SoQuemRegistra><ColetaCampo /></SoQuemRegistra>} />
+            <Route path="/coletas/:id/pontos" element={<SoQuemRegistra><ColetaPontos /></SoQuemRegistra>} />
+            <Route path="/coletas/:id/pesos" element={<SoQuemRegistra><ColetaPesos /></SoQuemRegistra>} />
             <Route path="/coletas/:id" element={<ColetaDetalhe />} />
             {/* o Laboratório virou o quadro "Aguardando MS" no topo de Amostragem */}
             <Route path="/laboratorio" element={<ParaAmostragem />} />
@@ -241,5 +244,19 @@ function Casca({ repo, usuario, permissoes }: { repo: Repositorio; usuario?: Use
         </main>
       </HashRouter>
     </PermissoesContext.Provider>
+  );
+}
+
+/** Telas que gravam dados: quem só consulta (membro) vê um aviso em vez delas. */
+function SoQuemRegistra({ children }: { children: React.ReactNode }) {
+  const { podeRegistrar } = usePermissoes();
+  if (podeRegistrar) return <>{children}</>;
+  return (
+    <div className="cartao">
+      <p className="vazio">
+        Seu acesso é só de consulta e relatórios: registrar e alterar amostragens fica com quem tem perfil de administrador, operador ou balanceiro.{' '}
+        <NavLink to="/coletas">Voltar à Amostragem</NavLink>
+      </p>
+    </div>
   );
 }
