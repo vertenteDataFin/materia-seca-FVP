@@ -1,3 +1,4 @@
+import { EdicaoDadosColheita } from '../EdicaoDadosAmostra';
 import { Fragment, useState } from 'react';
 import { atualizarAmostraColheita, excluirAmostraColheita, useDados } from '../dados';
 import { msColheita, PENEIRAS, pennState } from '../amostragemColheita';
@@ -119,6 +120,8 @@ function EdicaoAmostra({ a, talhao, podeExcluir, capim }: { a: AmostraColheita; 
   const pe = peFdnDaAmostra(a, capim, cfgFdn);
   const pct = (v: number | null) => (v == null ? '—' : `${fmt(v * 100, 1)}%`);
   const [gerando, setGerando] = useState(false);
+  const { podeEditarAmostras } = usePermissoes();
+  const [editandoDados, setEditandoDados] = useState(false);
   // Fotos gravadas (ficam 7 dias, mesmo armazenamento das do milho): baixadas só quando a amostra é aberta.
   const fotos = useFotosMilho(a.id) ?? [];
   async function exportarImagem() {
@@ -143,7 +146,13 @@ function EdicaoAmostra({ a, talhao, podeExcluir, capim }: { a: AmostraColheita; 
           {a.responsavel ? ` · amostrada por ${a.responsavel}` : ''}
           {a.observacoes ? ` · ${a.observacoes}` : ''}
         </small>
+        {podeEditarAmostras && (
+          <button type="button" className="link editar-dados-amostra" aria-expanded={editandoDados} onClick={() => setEditandoDados((v) => !v)}>
+            {editandoDados ? 'fechar edição' : 'editar dados da amostra'}
+          </button>
+        )}
       </p>
+      {editandoDados && <EdicaoDadosColheita a={a} />}
       <div className="peneiras">
         {PENEIRAS.map((pen, i) => (
           <label key={pen.campo}>

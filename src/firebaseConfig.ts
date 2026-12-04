@@ -78,6 +78,17 @@ export function ehGestorPagamento(email: string | null | undefined): boolean {
   return !!email && GESTORES_PAGAMENTO.includes(email.trim().toLowerCase());
 }
 
+/**
+ * Quem edita os dados de identificação das amostras já gravadas (colheita e milho reidratado: data e hora,
+ * talhão, silo, caminhão, motorista, responsável, código, observações). As regras do Firestore já deixam
+ * todo membro atualizar amostras; esta lista só mostra o formulário.
+ */
+export const EDITORES_AMOSTRAS: string[] = ['marialauragcardoso@gmail.com'];
+
+export function ehEditorAmostras(email: string | null | undefined): boolean {
+  return !!email && EDITORES_AMOSTRAS.includes(email.trim().toLowerCase());
+}
+
 /** Quem vê as telas em teste (protótipo da coleta de campo). Só esconde as telas: os dados seguem as regras normais. */
 export const TESTADORES_PROTOTIPO: string[] = ['marialauragcardoso@gmail.com'];
 

@@ -1,3 +1,4 @@
+import { EdicaoDadosMilho } from '../EdicaoDadosAmostra';
 import { Fragment, useState } from 'react';
 import { atualizarAmostraMilho, excluirAmostraMilho, useDados } from '../dados';
 import { granulometriaMilho, lancarSecoMilho, msMilho, PENEIRAS_MILHO, UMIDO_PADRAO_MILHO_G } from '../milhoReidratado';
@@ -83,6 +84,8 @@ export default function AmostrasMilhoCard({ destaque }: { destaque: string | nul
 function EdicaoAmostraMilho({ a, podeExcluir }: { a: AmostraMilho; podeExcluir: boolean }) {
   const g = granulometriaMilho(a);
   const [gerando, setGerando] = useState(false);
+  const { podeEditarAmostras } = usePermissoes();
+  const [editandoDados, setEditandoDados] = useState(false);
   // Fotos gravadas (ficam 7 dias): baixadas só quando a amostra é aberta.
   const fotos = useFotosMilho(a.id) ?? [];
   async function exportarImagem() {
@@ -106,7 +109,13 @@ function EdicaoAmostraMilho({ a, podeExcluir }: { a: AmostraMilho; podeExcluir: 
           {a.responsavel ? ` · amostrada por ${a.responsavel}` : ''}
           {a.observacoes ? ` · ${a.observacoes}` : ''}
         </small>
+        {podeEditarAmostras && (
+          <button type="button" className="link editar-dados-amostra" aria-expanded={editandoDados} onClick={() => setEditandoDados((v) => !v)}>
+            {editandoDados ? 'fechar edição' : 'editar dados da amostra'}
+          </button>
+        )}
       </p>
+      {editandoDados && <EdicaoDadosMilho a={a} />}
       <div className="peneiras">
         {PENEIRAS_MILHO.map((pen, i) => (
           <label key={pen.campo}>
