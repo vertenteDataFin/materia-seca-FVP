@@ -10,7 +10,7 @@ export interface Permissoes {
   podeExcluir: boolean;
   /** Pode criar/editar talhões (cadastro) e restaurar backup. */
   podeEditarTalhoes: boolean;
-  /** Pode lançar o peso da balança nas cargas da colheita (administrador e balanceiro). */
+  /** Pode lançar o peso da balança nas cargas da colheita (administrador). */
   podePesar: boolean;
   /** Pode incluir/remover pessoas. */
   admin: boolean;
@@ -41,11 +41,11 @@ export function permissoesDoPapel(papel: Papel, email?: string | null): Permisso
     podeRegistrar,
     podeExcluir: gestor,
     podeEditarTalhoes: gestor,
-    podePesar: papel === 'admin' || papel === 'balanceiro',
+    podePesar: papel === 'admin',
     admin: papel === 'admin',
     podeCadastrarVeiculos: ehGestorVeiculos(email),
     // importar grava cargas já pesadas: além do e-mail, o papel precisa poder lançar peso (regras do Firestore)
-    podeImportarBalanca: ehImportadorBalanca(email) && (papel === 'admin' || papel === 'balanceiro'),
+    podeImportarBalanca: ehImportadorBalanca(email) && papel === 'admin',
     podeFinalizarColheita: ehFinalizadorColheita(email),
     // além do e-mail, o papel tem de poder excluir (regras do Firestore)
     podeExcluirCargasPesadas: ehExcluidorCargasPesadas(email) && gestor,
@@ -69,7 +69,7 @@ export const PERMISSOES_LOCAL: Permissoes = {
 };
 
 /**
- * Pode remover este ponto da coleta? Administrador remove qualquer um; operador e balanceiro só os que ainda
+ * Pode remover este ponto da coleta? Administrador remove qualquer um; operador só os que ainda
  * não têm o peso de MV (um ponto marcado por engano no campo); o membro, nenhum. Igual às regras do Firestore.
  */
 export function podeRemoverPonto(p: Pick<Permissoes, 'podeExcluir' | 'podeRegistrar'>, a: { pesoVerdeKg?: number | null }): boolean {

@@ -369,7 +369,7 @@ export default function Colheita() {
 }
 
 /**
- * Carga aguardando pesagem: balanceiro ou administrador lança o bruto ali mesmo.
+ * Carga aguardando pesagem: o administrador lança o bruto ali mesmo.
  * A tara é do caminhão: se a placa já foi pesada, vem pronta (dá para alterar); se é a primeira vez, digita-se.
  */
 function CargaPendente({ c, nomeTalhao, podePesar, podeExcluir, taraDoCaminhao }: { c: Carga; nomeTalhao: string; podePesar: boolean; podeExcluir: boolean; taraDoCaminhao: number | null }) {

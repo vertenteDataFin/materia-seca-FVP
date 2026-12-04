@@ -111,11 +111,13 @@ describe.skipIf(!ativo)('regras do Firestore', () => {
     await assertSucceeds(deleteDoc(doc(collection(admin, 'fazendas', FID, 'amostras'), 'a1')));
   });
 
-  it('cargas: todos registram a saída; só balanceiro e admin lançam peso; balanceiro não exclui', async () => {
+  it('cargas: operador registra a saída; só o administrador lança peso; papel balanceiro não existe mais', async () => {
     const admin = env.authenticatedContext('a', google(ADMIN)).firestore();
     await assertSucceeds(setDoc(talhao(admin), { nome: 'Talhão 18 - PD', areaHa: 118, capim: 'Miyagi' }));
     await assertSucceeds(setDoc(membro(admin, 'campo@fazenda.com.br'), { nome: 'Campo', papel: 'operador' }));
-    await assertSucceeds(setDoc(membro(admin, 'balanca@fazenda.com.br'), { nome: 'Balança', papel: 'balanceiro' }));
+    // o papel balanceiro saiu em 04/12/2026: não dá mais para cadastrar alguém com ele
+    await assertFails(setDoc(membro(admin, 'balanca@fazenda.com.br'), { nome: 'Balança', papel: 'balanceiro' }));
+    await assertSucceeds(setDoc(membro(admin, 'balanca@fazenda.com.br'), { nome: 'Balança', papel: 'operador' }));
     await assertSucceeds(setDoc(membro(admin, 'tec@fazenda.com.br'), { nome: 'Téc', papel: 'membro' }));
     const op = env.authenticatedContext('o', senha('campo@fazenda.com.br', false)).firestore();
     const bal = env.authenticatedContext('b', senha('balanca@fazenda.com.br', false)).firestore();
@@ -128,10 +130,11 @@ describe.skipIf(!ativo)('regras do Firestore', () => {
     await assertFails(updateDoc(carga(op), { pesoBrutoKg: 40000, taraKg: 15000 }));
     await assertFails(updateDoc(carga(op), { romaneio: '1234' }));
     await assertFails(setDoc(carga(op, 'k2'), { talhaoId: 't1', saidaEm: '2026-11-14T08:00', pesoBrutoKg: 40000, taraKg: 15000 }));
-    // membro (não balanceiro) também não pesa
+    // membro também não pesa
     await assertFails(updateDoc(carga(tec), { pesoBrutoKg: 40000, taraKg: 15000 }));
-    // balanceiro pesa, mas não exclui nem edita talhões
-    await assertSucceeds(updateDoc(carga(bal), { pesoBrutoKg: 40000, taraKg: 15000, pesadoEm: '2026-11-14T09:00:00Z' }));
+    // quem era balanceiro (agora operador) não pesa; o administrador pesa
+    await assertFails(updateDoc(carga(bal), { pesoBrutoKg: 40000, taraKg: 15000, pesadoEm: '2026-11-14T09:00:00Z' }));
+    await assertSucceeds(updateDoc(carga(admin), { pesoBrutoKg: 40000, taraKg: 15000, pesadoEm: '2026-11-14T09:00:00Z' }));
     await assertFails(deleteDoc(carga(bal)));
     await assertFails(updateDoc(talhao(bal), { capim: 'Mombaça' }));
     // colheita finalizada: só o e-mail em finalizadoresColheita() marca e desmarca
@@ -146,9 +149,9 @@ describe.skipIf(!ativo)('regras do Firestore', () => {
     await assertSucceeds(updateDoc(talhao(admin), { colheitaFinalizadaEm: '2026-11-20' }));
     await assertFails(updateDoc(talhao(tec), { colheitaFinalizadaEm: null }));
     await assertSucceeds(updateDoc(talhao(admin), { colheitaFinalizadaEm: null }));
-    // carga do relatório da balança já entra pesada: administrador e balanceiro criam com peso
+    // carga do relatório da balança já entra pesada: só o administrador cria com peso
     await assertSucceeds(setDoc(carga(admin, 'k3'), { talhaoId: 't1', saidaEm: '2026-11-14T10:00', pesoBrutoKg: 41000, taraKg: 15000, romaneio: '101' }));
-    await assertSucceeds(setDoc(carga(bal, 'k4'), { talhaoId: 't1', saidaEm: '2026-11-14T11:00', pesoBrutoKg: 41000, taraKg: 15000, romaneio: '102' }));
+    await assertFails(setDoc(carga(bal, 'k4'), { talhaoId: 't1', saidaEm: '2026-11-14T11:00', pesoBrutoKg: 41000, taraKg: 15000, romaneio: '102' }));
     await assertFails(setDoc(carga(tec, 'k5'), { talhaoId: 't1', saidaEm: '2026-11-14T12:00', pesoBrutoKg: 41000, taraKg: 15000 }));
     // carga pesada: só o e-mail em excluidoresCargasPesadas() exclui (nem membro, nem a outra administradora)
     await assertFails(deleteDoc(carga(tec)));

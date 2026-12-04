@@ -328,7 +328,6 @@ function Conta({ usuario }: { usuario: User }) {
         <span className={`selo ${admin ? 'selo-ideal' : ''}`} style={{ marginLeft: '0.5rem' }}>{ROTULO_PAPEL[meuPapel].split(' (')[0].toLowerCase()}</span>
       </p>
       {meuPapel === 'operador' && <p className="dica">Perfil de operador: consulta e registra coletas e cargas, mas não exclui registros, não lança peso de balança nem altera o cadastro de talhões.</p>}
-      {meuPapel === 'balanceiro' && <p className="dica">Perfil de balanceiro: lança o peso da balança nas cargas da colheita e registra coletas, mas não exclui registros nem altera o cadastro de talhões.</p>}
 
       {admin && <PedidosDeAcesso porQuem={usuario.email ?? ''} aoMensagem={setMsg} />}
 
@@ -361,6 +360,8 @@ function Conta({ usuario }: { usuario: User }) {
                             .catch((err) => setMsg(err.message));
                         }}
                       >
+                        {/* papel que não existe mais (balanceiro, até 04/12/2026): aparece marcado para escolher outro */}
+                        {!(m.papel in ROTULO_PAPEL) && <option value={m.papel} disabled>{m.papel} (não existe mais: vale como operador)</option>}
                         {(Object.keys(ROTULO_PAPEL) as Papel[]).map((p) => (
                           <option key={p} value={p}>{ROTULO_PAPEL[p].split(' (')[0]}</option>
                         ))}

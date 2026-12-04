@@ -46,9 +46,10 @@ service cloud.firestore {
       return ehMembro(fid) && papel(fid) != 'membro';
     }
 
-    // Lança o peso da balança nas cargas: administrador e balanceiro.
+    // Lança o peso da balança nas cargas: só administrador (o papel balanceiro saiu em 04/12/2026; quem ainda tiver
+    // esse papel no cadastro registra como operador).
     function podePesar(fid) {
-      return ehMembro(fid) && papel(fid) in ['admin', 'balanceiro'];
+      return ehMembro(fid) && papel(fid) == 'admin';
     }
 
     // Campos da pesagem (só quem pode pesar grava).
@@ -60,7 +61,7 @@ service cloud.firestore {
       allow read: if ehMembro(fid);
       allow create, update: if ehAdmin(fid)
         && m == m.lower()
-        && request.resource.data.papel in ['admin', 'membro', 'operador', 'balanceiro']
+        && request.resource.data.papel in ['admin', 'membro', 'operador']
         && request.resource.data.nome is string
         // Ninguém muda o próprio papel (evita um admin se rebaixar sem querer).
         && (m != email() || resource == null || request.resource.data.papel == resource.data.papel);
@@ -128,7 +129,7 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // Cargas da colheita (vêm do relatório da balança): o peso só administrador e balanceiro lançam,
+    // Cargas da colheita (vêm do relatório da balança): o peso só administrador lança,
     // criam ou alteram; sem peso, quem registra (não o membro); excluir, só administrador.
     match /fazendas/{fid}/cargas/{id} {
       allow read: if ehMembro(fid);
@@ -188,7 +189,7 @@ service cloud.firestore {
     }
 
     // Coletas e amostras (de campo, de colheita e de milho reidratado): todos leem; registram e editam todos menos o membro;
-    // administrador exclui. Operador e balanceiro só excluem ponto de campo ainda sem o peso de MV (marcado por engano na coleta).
+    // administrador exclui. Operador só exclui ponto de campo ainda sem o peso de MV (marcado por engano na coleta).
     match /fazendas/{fid}/{col}/{id} {
       allow read: if ehMembro(fid) && col in ['coletas', 'amostras', 'amostrasColheita', 'amostrasMilho'];
       allow create, update: if podeRegistrar(fid) && col in ['coletas', 'amostras', 'amostrasColheita', 'amostrasMilho'];

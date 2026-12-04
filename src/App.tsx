@@ -183,7 +183,7 @@ function Casca({ repo, usuario, permissoes }: { repo: Repositorio; usuario?: Use
           setErro(
             permissoes.papel === 'membro'
               ? `Seu acesso (${usuario?.email ?? ''}) é só de consulta e relatórios: não grava alterações. Se precisar registrar, peça ao administrador para mudar seu perfil em Config → Pessoas com acesso.`
-              : permissoes.papel === 'operador' || permissoes.papel === 'balanceiro'
+              : permissoes.papel === 'operador'
               ? `Sem permissão para esta ação com o perfil de ${permissoes.papel} (${usuario?.email ?? ''}). Se você devia ter acesso, peça ao administrador para incluir seu e-mail em Config → Pessoas com acesso.`
               : `Acesso negado para ${usuario?.email ?? 'este usuário'}: peça ao administrador para incluir seu e-mail em Config → Pessoas com acesso.`,
           );
@@ -254,7 +254,7 @@ function SoQuemRegistra({ children }: { children: React.ReactNode }) {
   return (
     <div className="cartao">
       <p className="vazio">
-        Seu acesso é só de consulta e relatórios: registrar e alterar amostragens fica com quem tem perfil de administrador, operador ou balanceiro.{' '}
+        Seu acesso é só de consulta e relatórios: registrar e alterar amostragens fica com quem tem perfil de administrador ou operador.{' '}
         <NavLink to="/coletas">Voltar à Amostragem</NavLink>
       </p>
     </div>

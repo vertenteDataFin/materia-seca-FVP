@@ -6,16 +6,15 @@ import { ADMINS, FAZENDA_ID } from './firebaseConfig';
 /**
  * admin: tudo, inclui pessoas · membro: só consulta e gera relatórios (desde 04/12/2026) ·
  * operador: consulta e registra (coletas, pontos, pesos), não exclui nem mexe em talhões ·
- * balanceiro: como o operador, e também lança o peso da balança nas cargas da colheita.
- * Só administrador e balanceiro lançam peso de balança.
+ * Só o administrador lança peso de balança. O papel balanceiro saiu em 04/12/2026: quem estava com ele passa a
+ * valer como operador (papelDe) até o administrador escolher outro papel.
  */
-export type Papel = 'admin' | 'membro' | 'operador' | 'balanceiro';
+export type Papel = 'admin' | 'membro' | 'operador';
 
 export const ROTULO_PAPEL: Record<Papel, string> = {
   admin: 'Administrador (tudo, inclui pessoas)',
   membro: 'Membro (só consulta e relatórios)',
   operador: 'Operador (consulta e registra, não exclui)',
-  balanceiro: 'Balanceiro (lança o peso da balança, não exclui)',
 };
 
 export interface Membro {
@@ -65,7 +64,9 @@ export function papelDe(email: string | null | undefined, membros: Membro[] | nu
   if (!email) return 'operador';
   const e = normalizarEmail(email);
   if (ADMINS.map(normalizarEmail).includes(e)) return 'admin';
-  return membros?.find((m) => m.email === e)?.papel ?? 'operador';
+  const p = membros?.find((m) => m.email === e)?.papel;
+  // papel que não existe mais (ex.: balanceiro, até 04/12/2026) vale como operador
+  return p && p in ROTULO_PAPEL ? p : 'operador';
 }
 
 /** Nome de quem está logado: o do cadastro em Pessoas com acesso; senão o informado ao criar a conta; senão ''. */
