@@ -127,13 +127,16 @@ function Login() {
 function Principal({ usuario }: { usuario: User }) {
   const autorizado = ehGestorPagamento(usuario.email);
   const { dados, erro } = useDadosCustos(autorizado);
-  const [aba, setAba] = useState<'extratos' | 'conta' | 'pagamentos'>('conta');
+  const [aba, setAba] = useState<'extratos' | 'conta' | 'operacoes' | 'pagamentos'>('conta');
+  // caminhão aberto: o mesmo na conta corrente e nas operações
+  const [caminhao, setCaminhao] = useState<string | null>(null);
   return (
     <>
       <header className="topo">
         <strong>Custos da colheita · Fretes</strong>
         <nav>
           <button className={aba === 'conta' ? 'ativa' : ''} onClick={() => setAba('conta')}>Conta corrente</button>
+          <button className={aba === 'operacoes' ? 'ativa' : ''} onClick={() => setAba('operacoes')}>Operações</button>
           <button className={aba === 'extratos' ? 'ativa' : ''} onClick={() => setAba('extratos')}>Extratos (consulta)</button>
           <button className={aba === 'pagamentos' ? 'ativa' : ''} onClick={() => setAba('pagamentos')}>Notas e pagamentos</button>
         </nav>
@@ -150,8 +153,8 @@ function Principal({ usuario }: { usuario: User }) {
           <p className="carregando">Carregando os dados…</p>
         ) : aba === 'extratos' ? (
           <Extratos dados={dados} />
-        ) : aba === 'conta' ? (
-          <ContaCorrente dados={dados} usuario={usuario.email ?? ''} />
+        ) : aba === 'conta' || aba === 'operacoes' ? (
+          <ContaCorrente dados={dados} usuario={usuario.email ?? ''} modo={aba === 'conta' ? 'acompanhamento' : 'operacoes'} aberto={caminhao} setAberto={setCaminhao} />
         ) : (
           <Pagamentos dados={dados} usuario={usuario.email ?? ''} />
         )}
@@ -942,11 +945,18 @@ function TextoSaldo({ v }: { v: number }) {
  * diesel, descontos e pagamentos saem como débito, e o saldo vai correndo. É aqui que se faz o fechamento:
  * o valor da nota é o saldo até a data, menos as notas já emitidas e ainda não pagas.
  */
-export function ContaCorrente({ dados, usuario }: { dados: DadosCustos; usuario: string }) {
+export function ContaCorrente({ dados, usuario, modo, aberto, setAberto }: {
+  dados: DadosCustos;
+  usuario: string;
+  /** acompanhamento: extrato corrido e cargas por fechamento; operações: lançar, fechar, nota e pagamento. */
+  modo: 'acompanhamento' | 'operacoes';
+  aberto: string | null;
+  setAberto: (m: string | null) => void;
+}) {
   // vazio = tudo, inclusive o que está programado para depois de hoje
   const [ateEscolhido, setAte] = useState('');
-  const ate = ateEscolhido || '9999-12-31';
-  const [aberto, setAberto] = useState<string | null>(null);
+  const operacoes = modo === 'operacoes';
+  const ate = (!operacoes && ateEscolhido) || '9999-12-31';
   const contas = useMemo(() => {
     const titulares = motoristasDoPeriodo(dados, { de: INICIO_COLHEITA, ate }, dados.pagamentos);
     for (const l of dados.lancamentosConta) if (!titulares.some((t) => chaveMotorista(t) === chaveMotorista(l.motorista))) titulares.push(l.motorista);
@@ -965,17 +975,23 @@ export function ContaCorrente({ dados, usuario }: { dados: DadosCustos; usuario:
   const total = contas.reduce((s, x) => s + x.saldo, 0);
   return (
     <section className="cartao">
-      <div className="cabecalho"><h2>Conta corrente por caminhão</h2></div>
-      <div className="campos-periodo">
+      <div className="cabecalho"><h2>{operacoes ? 'Operações por caminhão' : 'Conta corrente por caminhão'}</h2></div>
+      {operacoes ? (
+        <p className="dica">
+          Abra o caminhão para lançar <strong>descontos e acréscimos</strong>, acompanhar as <strong>notas em aberto</strong> (nota fiscal e pagamento), fazer o
+          <strong> novo fechamento</strong> e conferir os <strong>dados para o pagamento</strong>. O extrato e as cargas ficam na aba Conta corrente.
+        </p>
+      ) : null}
+      {!operacoes && <div className="campos-periodo">
         <label>Até<input type="date" value={ateEscolhido} min={INICIO_COLHEITA} onChange={(e) => setAte(e.target.value ? maior(e.target.value, INICIO_COLHEITA) : '')} /></label>
         {ateEscolhido && <button className="link" onClick={() => setAte('')}>ver tudo</button>}
         <span className="dica">Desde o início da colheita ({fmtData(INICIO_COLHEITA)}){ateEscolhido ? ` até ${fmtData(ateEscolhido)}` : ', com o que já está programado'}.</span>
-      </div>
-      <p className="dica">
+      </div>}
+      {!operacoes && <p className="dica">
         Como um extrato de banco: o frete das cargas (com a faixa certa de cada talhão) entra como <strong>crédito</strong>; diesel, descontos e pagamentos feitos saem como
-        <strong> débito</strong>. Saldo positivo é o que falta pagar; negativo, o que o motorista recebeu a mais. Abra o caminhão para lançar descontos e fazer o
-        <strong> fechamento</strong> (valor da nota → nota fiscal → pagamento).
-      </p>
+        <strong> débito</strong>. Saldo positivo é o que falta pagar; negativo, o que o motorista recebeu a mais. Abra o caminhão para ver o extrato corrido e quais
+        cargas cada fechamento contempla; os lançamentos e o fechamento ficam na aba <strong>Operações</strong>.
+      </p>}
       {!contas.length ? (
         <p className="vazio">Nenhuma carga até esta data.</p>
       ) : (
@@ -1001,7 +1017,7 @@ export function ContaCorrente({ dados, usuario }: { dados: DadosCustos; usuario:
                 {aberto === x.m && (
                   <tr className="detalhe">
                     <td colSpan={6}>
-                      <ContaDoCaminhao dados={dados} titular={x.m} placas={x.placas} linhas={x.linhas} abertos={x.abertos} usuario={usuario} />
+                      <ContaDoCaminhao dados={dados} titular={x.m} placas={x.placas} linhas={x.linhas} abertos={x.abertos} usuario={usuario} modo={modo} />
                     </td>
                   </tr>
                 )}
@@ -1018,8 +1034,8 @@ export function ContaCorrente({ dados, usuario }: { dados: DadosCustos; usuario:
 }
 
 /** Conta de um caminhão aberta: o extrato corrido, descontos à mão, notas em aberto e o novo fechamento. */
-function ContaDoCaminhao({ dados, titular, placas, linhas, abertos, usuario }: {
-  dados: DadosCustos; titular: string; placas: string[]; linhas: LinhaConta[]; abertos: PagamentoFrete[]; usuario: string;
+function ContaDoCaminhao({ dados, titular, placas, linhas, abertos, usuario, modo }: {
+  dados: DadosCustos; titular: string; placas: string[]; linhas: LinhaConta[]; abertos: PagamentoFrete[]; usuario: string; modo: 'acompanhamento' | 'operacoes';
 }) {
   const [novo, setNovo] = useState<{ tipo: 'desconto' | 'acrescimo'; data: string; obs: string; valor: string } | null>(null);
   const [msg, setMsg] = useState('');
@@ -1045,20 +1061,43 @@ function ContaDoCaminhao({ dados, titular, placas, linhas, abertos, usuario }: {
       setMsg(`Não foi possível excluir: ${(err as Error).message}`);
     }
   }
+  if (modo === 'acompanhamento') {
+    return (
+      <div className="conta-caminhao">
+        <div className="paralelo">
+          <div>
+            <h4>Extrato corrido</h4>
+            <LivroConta linhas={linhas} pagamentos={dados.pagamentos} marcas={marcas} destaque={destaque} aoDestacar={setDestaque} />
+          </div>
+          <CargasPorFechamento dados={dados} titular={titular} marcas={marcas} destaque={destaque} aoDestacar={setDestaque} />
+        </div>
+        {destaque && (
+          <p className="dica">
+            Destacado: {destaque === 'a-fechar' ? 'cargas ainda sem fechamento' : `fechamento F${marcas.get(destaque) ?? '?'}`}.{' '}
+            <button className="link" onClick={() => setDestaque(null)}>tirar destaque</button>
+          </p>
+        )}
+      </div>
+    );
+  }
+  const manuais = linhas.filter((l) => l.manualId);
   return (
     <div className="conta-caminhao">
-      <div className="paralelo">
-        <div>
-          <h4>Extrato corrido</h4>
-          <LivroConta linhas={linhas} aoExcluir={excluir} pagamentos={dados.pagamentos} marcas={marcas} destaque={destaque} aoDestacar={setDestaque} />
-        </div>
-        <CargasPorFechamento dados={dados} titular={titular} marcas={marcas} destaque={destaque} aoDestacar={setDestaque} />
-      </div>
-      {destaque && (
-        <p className="dica">
-          Destacado: {destaque === 'a-fechar' ? 'cargas ainda sem fechamento' : `fechamento F${marcas.get(destaque) ?? '?'}`}.{' '}
-          <button className="link" onClick={() => setDestaque(null)}>tirar destaque</button>
-        </p>
+      <h4 className="titulo-operacao">Descontos e acréscimos</h4>
+      {manuais.length > 0 && (
+        <table className="tabela compacta manuais">
+          <thead><tr><th>Data</th><th>Lançamento</th><th className="n">Valor</th><th></th></tr></thead>
+          <tbody>
+            {manuais.map((l) => (
+              <tr key={l.manualId}>
+                <td className="data">{fmtData(l.data)}</td>
+                <td>{l.descricao}</td>
+                <td className={`n ${l.credito ? 'acrescimo' : 'desconto'}`}>{l.credito ? `+ ${real(l.credito)}` : `− ${real(l.debito)}`}</td>
+                <td className="n"><button className="link perigo" title="Excluir este lançamento" onClick={() => excluir(l.manualId!)}>excluir</button></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       )}
       {novo ? (
         <div className={`novo-lancamento ${novo.tipo}`}>
@@ -1076,12 +1115,14 @@ function ContaDoCaminhao({ dados, titular, placas, linhas, abertos, usuario }: {
           {msg && <span className="mudo">{msg}</span>}
         </div>
       )}
+      {abertos.length > 0 && <h4 className="titulo-operacao">Notas em aberto</h4>}
       {abertos.map((l) => (
         <div key={l.id} className="nota-aberta">
-          <h4><MarcaFechamento p={l} n={marcas.get(l.id)} destaque={destaque} aoDestacar={setDestaque} /> Nota em aberto · cargas de {fmtData(l.periodo.de).slice(0, 5)} a {fmtData(l.periodo.ate)} · {real(l.liquidoPago)}</h4>
+          <h4><MarcaFechamento p={l} n={marcas.get(l.id)} /> Nota em aberto · cargas de {fmtData(l.periodo.de).slice(0, 5)} a {fmtData(l.periodo.ate)} · {real(l.liquidoPago)}</h4>
           <AcoesLancamento l={l} />
         </div>
       ))}
+      <h4 className="titulo-operacao">Fechamento e pagamento</h4>
       <div className="lado-a-lado">
         <NovoFechamento dados={dados} titular={titular} placas={placas} usuario={usuario} />
         <FormBanco key={titular} dados={dados} motorista={titular} />

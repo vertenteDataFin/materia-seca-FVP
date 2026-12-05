@@ -241,5 +241,10 @@ button.marca.ativa { outline: 2px solid #e0a100; outline-offset: 1px; }
 .grupo-cargas table { margin-top: 0.4rem; font-size: 0.85rem; }
 .grupo-cargas tr.inicio-dia td { border-top: 1px solid var(--borda); }
 .grupo-cargas td.data { white-space: nowrap; color: var(--mudo); }
+.conta-caminhao h4.titulo-operacao { margin: 0.4rem 0 -0.3rem; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--mudo); }
+.tabela.manuais { background: #fff; border-radius: 8px; max-width: 720px; }
+.tabela.manuais td.data { white-space: nowrap; color: var(--mudo); }
+.tabela.manuais td.acrescimo { color: var(--verde); }
+@media (max-width: 760px) { .tabela.manuais th:nth-child(2), .tabela.manuais td:nth-child(2) { display: table-cell; } }
 .tabela.livro button.excluir { margin-left: 0.4rem; font-size: 1.1rem; line-height: 1; text-decoration: none; }
 .tabela.contas td .situacao { margin: 0.1rem 0.2rem 0.1rem 0; }
