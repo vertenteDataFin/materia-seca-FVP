@@ -51,6 +51,24 @@ function textoCaminhoes(dados: DadosCustos, placas: string[]): string {
 function comNumeroCaminhao(dados: DadosCustos, e: Extrato): Extrato {
   return { ...e, placas: e.placas.map((p) => textoCaminhoes(dados, [p])) };
 }
+/**
+ * Extrato do caminhão no período; já informado ao motorista: o diesel do lançamento e a diferença do valor
+ * da nota para o calculado (ajusteNota, ex.: erro de cálculo).
+ */
+function extratoComLancamento(dados: DadosCustos, motorista: string, periodo: Periodo, dieselDigitado: number | null): Extrato {
+  const e0 = montarExtrato(dados, motorista, periodo, dados.pagamentos, dieselDigitado ?? 0);
+  const l = lancamentoDe(dados, motorista, periodo, e0);
+  if (!l || l.origem !== 'app' || estaPago(l)) return e0;
+  const e = dieselDigitado == null && l.diesel ? montarExtrato(dados, motorista, periodo, dados.pagamentos, l.diesel) : e0;
+  const ajuste = Math.round((l.liquidoPago - e.aPagar) * 100) / 100;
+  return Math.abs(ajuste) >= 0.01 ? { ...e, ajusteNota: ajuste } : e;
+}
+
+/** Descontos e acréscimos do extrato: diesel, acertos de pagamentos anteriores e a diferença do valor da nota (positivo = acréscimo). */
+const ajustesDo = (e: Extrato) => Math.round((-e.diesel - e.totalAcertos + (e.ajusteNota ?? 0)) * 100) / 100;
+/** Valor da nota: o calculado ou o informado ao motorista. */
+const valorDaNota = (e: Extrato) => Math.round((e.aPagar + (e.ajusteNota ?? 0)) * 100) / 100;
+
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 const nomeMes = (am: string) => `${MESES[Number(am.slice(5, 7)) - 1]} de ${am.slice(0, 4)}`;
 const numero = (s: string) => {
@@ -234,7 +252,7 @@ export function Extratos({ dados, usuario }: { dados: DadosCustos; usuario: stri
   const extratos = useMemo(
     () =>
       motoristasDoPeriodo(dados, periodo, dados.pagamentos)
-        .map((m) => montarExtrato(dados, m, periodo, dados.pagamentos, numero(diesel[m] ?? '') ?? 0))
+        .map((m) => extratoComLancamento(dados, m, periodo, numero(diesel[m] ?? '')))
         .sort((a, b) => numeroCaminhao(dados, a.placas) - numeroCaminhao(dados, b.placas) || a.motorista.localeCompare(b.motorista)),
     [dados, periodo, diesel],
   );
@@ -243,7 +261,7 @@ export function Extratos({ dados, usuario }: { dados: DadosCustos; usuario: stri
     (s, e) => {
       const fs = fechamentosDe(dados, e);
       const pago = fs.length ? fs.reduce((s, x) => s + (x.pagamento.valorPago ?? x.pagamento.liquidoPago), 0) : null;
-      return { t: s.t + e.toneladas, frete: s.frete + e.freteDevido, acertos: s.acertos + e.totalAcertos, pagar: s.pagar + (pago == null ? e.aPagar : 0), pago: s.pago + (pago ?? 0) };
+      return { t: s.t + e.toneladas, frete: s.frete + e.freteDevido, acertos: s.acertos + ajustesDo(e), pagar: s.pagar + (pago == null ? valorDaNota(e) : 0), pago: s.pago + (pago ?? 0) };
     },
     { t: 0, frete: 0, acertos: 0, pagar: 0, pago: 0 },
   );
@@ -335,7 +353,7 @@ export function Extratos({ dados, usuario }: { dados: DadosCustos; usuario: stri
           <tfoot>
             <tr>
               <td>Todos</td><td></td><td className="n">{fmt(totais.t, 1)}</td><td className="n">{real(totais.frete)}</td>
-              <td className="n">{totais.acertos > 0 ? `− ${real(totais.acertos)}` : totais.acertos < 0 ? `+ ${real(-totais.acertos)}` : '—'}</td>
+              <td className="n">{totais.acertos < -0.005 ? `− ${real(-totais.acertos)}` : totais.acertos > 0.005 ? `+ ${real(totais.acertos)}` : '—'}</td>
               <td className="n">{real(totais.pagar)}{totais.pago > 0 && <div className="mudo"><small>já pago {real(totais.pago)}</small></div>}</td><td></td>
             </tr>
           </tfoot>
@@ -411,7 +429,7 @@ function ExtratoLinha({ dados, e, aberto, alternar, diesel, setDiesel, usuario }
         <td>{textoCaminhoes(dados, e.placas) || '—'}</td>
         <td className="n">{fmt(e.toneladas, 1)}</td>
         <td className="n">{real(e.freteDevido)}</td>
-        <td className={`n ${e.totalAcertos > 0 ? 'desconto' : e.totalAcertos < 0 ? 'acrescimo' : ''}`}>{e.totalAcertos ? (e.totalAcertos > 0 ? `− ${real(e.totalAcertos)}` : `+ ${real(-e.totalAcertos)}`) : '—'}</td>
+        <td className={`n ${ajustesDo(e) < 0 ? 'desconto' : ajustesDo(e) > 0 ? 'acrescimo' : ''}`}>{ajustesDo(e) ? (ajustesDo(e) < 0 ? `− ${real(-ajustesDo(e))}` : `+ ${real(ajustesDo(e))}`) : '—'}</td>
         <td className="n">
           {fechs.length ? (
             <>
@@ -422,7 +440,7 @@ function ExtratoLinha({ dados, e, aberto, alternar, diesel, setDiesel, usuario }
             </>
           ) : (
             <>
-              <strong>{real(e.aPagar)}</strong>
+              <strong>{real(valorDaNota(e))}</strong>
               {e.saldoParaProximo > 0 && <div className="mudo"><small>+ {real(e.saldoParaProximo)} a descontar depois</small></div>}
             </>
           )}
@@ -451,7 +469,7 @@ function ExtratoLinha({ dados, e, aberto, alternar, diesel, setDiesel, usuario }
                 <div className="conta">
                   <div><span>Frete das cargas do período</span><strong>{real(e.freteDevido)}</strong></div>
                   <div>
-                    <label>(−) Diesel <small className="mudo">(só no primeiro pagamento)</small> <input inputMode="decimal" value={diesel} onChange={(ev) => setDiesel(ev.target.value)} placeholder="0,00" disabled={lancs.length > 0} /></label>
+                    <label>(−) Diesel <small className="mudo">(só no primeiro pagamento)</small> <input inputMode="decimal" value={diesel || (lancs.length && e.diesel ? e.diesel.toFixed(2).replace('.', ',') : '')} onChange={(ev) => setDiesel(ev.target.value)} placeholder="0,00" disabled={lancs.length > 0} /></label>
                     <strong>{e.diesel ? `− ${real(e.diesel)}` : '—'}</strong>
                   </div>
                   {e.acertos.map((a) => (
@@ -460,7 +478,19 @@ function ExtratoLinha({ dados, e, aberto, alternar, diesel, setDiesel, usuario }
                       <strong>{a.aplicado >= 0 ? `− ${real(a.aplicado)}` : `+ ${real(-a.aplicado)}`}</strong>
                     </div>
                   ))}
-                  <div className="total"><span>Valor a pagar (calculado)</span><strong>{real(e.aPagar)}</strong></div>
+                  {e.ajusteNota ? (
+                    <>
+                      <div className="subtotal"><span>Valor a pagar (calculado)</span><strong>{real(e.aPagar)}</strong></div>
+                      <div className={e.ajusteNota > 0 ? 'acrescimo' : 'desconto'}>
+                        <span>{e.ajusteNota > 0 ? '(+) Acréscimo' : '(−) Desconto'}: diferença no valor da nota (erro de cálculo)</span>
+                        <strong>{e.ajusteNota > 0 ? `+ ${real(e.ajusteNota)}` : `− ${real(-e.ajusteNota)}`}</strong>
+                      </div>
+                      <div className="total"><span>Valor da nota</span><strong>{real(valorDaNota(e))}</strong></div>
+                      <p className="mudo"><small>{e.ajusteNota > 0 ? 'Pago a mais' : 'Pago a menos'}: depois do pagamento, os {real(Math.abs(e.ajusteNota))} entram no próximo extrato.</small></p>
+                    </>
+                  ) : (
+                    <div className="total"><span>Valor a pagar (calculado)</span><strong>{real(e.aPagar)}</strong></div>
+                  )}
                 </div>
                 )}
                 <FormBanco key={e.motorista} dados={dados} motorista={e.motorista} />

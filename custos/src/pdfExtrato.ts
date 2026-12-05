@@ -68,7 +68,14 @@ function escreverExtrato(doc: Doc, autoTable: AutoTable, { e, banco, fechamentos
       a.aplicado >= 0 ? `- ${real(a.aplicado)}` : `+ ${real(-a.aplicado)}`,
     ]);
   }
-  if (!fechamento) linhas.push(['Valor a pagar', real(e.aPagar)]);
+  if (!fechamento && e.ajusteNota) {
+    linhas.push(['Valor a pagar (calculado)', real(e.aPagar)]);
+    linhas.push([
+      e.ajusteNota > 0 ? '(+) Acréscimo: diferença no valor da nota (erro de cálculo)' : '(-) Desconto: diferença no valor da nota (erro de cálculo)',
+      e.ajusteNota > 0 ? `+ ${real(e.ajusteNota)}` : `- ${real(-e.ajusteNota)}`,
+    ]);
+    linhas.push(['Valor da nota', real(Math.round((e.aPagar + e.ajusteNota) * 100) / 100)]);
+  } else if (!fechamento) linhas.push(['Valor a pagar', real(e.aPagar)]);
   if (linhas.length) autoTable(doc, {
     startY: y,
     body: linhas,

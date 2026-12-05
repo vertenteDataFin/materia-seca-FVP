@@ -125,6 +125,11 @@ export interface Extrato {
   saldoParaProximo: number;
   /** Frete devido − diesel − acertos aplicados (nunca negativo por causa de desconto). */
   aPagar: number;
+  /**
+   * Valor da nota (informado ao motorista) − aPagar, quando diferente do calculado (ex.: erro de cálculo):
+   * positivo = acréscimo; depois de pago, vira acerto no próximo extrato. Só na tela, na imagem e no PDF.
+   */
+  ajusteNota?: number;
 }
 
 const r2 = (v: number) => Math.round(v * 100) / 100;
@@ -271,7 +276,7 @@ export function diferencaDoPagamento(d: DadosFrete, p: PagamentoFrete, pagamento
     explicacao.push({ texto: `Frete do extrato ${real(p.fretePago)}; com as cargas de hoje, o devido no período é ${real(devido)}`, valor: base });
   }
   if (Math.abs(difInformado) >= 0.01) {
-    explicacao.push({ texto: `Informado ao motorista (nota fiscal) ${real(p.liquidoPago)}, o extrato dava ${real(esperado)}`, valor: difInformado });
+    explicacao.push({ texto: `Valor da nota ${real(p.liquidoPago)}, o calculado era ${real(esperado)} (erro de cálculo)`, valor: difInformado });
   }
   if (Math.abs(difTransferido) >= 0.01) {
     explicacao.push({ texto: `Transferido ${real(p.valorPago ?? 0)}, o combinado (nota fiscal) era ${real(p.liquidoPago)}`, valor: difTransferido });

@@ -73,8 +73,9 @@ function desenhar(ctx: Ctx, e: Extrato, banco: Partial<DadosBancariosMotorista>)
 
   // valor a pagar em destaque
   retangulo(ctx, M, y, interno, 150, 22, COR.verdeClaro, COR.verde);
-  texto(ctx, e.aPagar > 0 ? 'Valor da nota fiscal (a pagar)' : 'Valor a pagar', M + 32, y + 52, 28, COR.verde, 700);
-  texto(ctx, real(e.aPagar), LARGURA - M - 32, y + 112, 64, COR.texto, 800, 'right', interno);
+  const nota = Math.round((e.aPagar + (e.ajusteNota ?? 0)) * 100) / 100;
+  texto(ctx, nota > 0 ? 'Valor da nota fiscal (a pagar)' : 'Valor a pagar', M + 32, y + 52, 28, COR.verde, 700);
+  texto(ctx, real(nota), LARGURA - M - 32, y + 112, 64, COR.texto, 800, 'right', interno);
   y += 150 + 40;
 
   // por talhão
@@ -119,7 +120,15 @@ function desenhar(ctx: Ctx, e: Extrato, banco: Partial<DadosBancariosMotorista>)
   ctx.fillStyle = COR.texto;
   ctx.fillRect(M, y - 10, interno, 3);
   y += 30;
-  linha('Valor a pagar', real(e.aPagar), COR.texto, 800, 36);
+  if (e.ajusteNota) {
+    linha('Valor a pagar (calculado)', real(e.aPagar));
+    if (e.ajusteNota > 0) linha('(+) Acréscimo: diferença no valor da nota (erro de cálculo)', `+ ${real(e.ajusteNota)}`, COR.azul);
+    else linha('(−) Desconto: diferença no valor da nota (erro de cálculo)', `− ${real(-e.ajusteNota)}`, COR.vermelho);
+    ctx.fillStyle = COR.texto;
+    ctx.fillRect(M, y - 10, interno, 3);
+    y += 30;
+    linha('Valor da nota', real(nota), COR.texto, 800, 36);
+  } else linha('Valor a pagar', real(e.aPagar), COR.texto, 800, 36);
   if (e.saldoParaProximo > 0) linha(`Ainda a descontar nos próximos pagamentos: ${real(e.saldoParaProximo)}`, '', COR.vermelho, 400, 24);
 
   // motivos
