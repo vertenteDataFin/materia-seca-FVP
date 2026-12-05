@@ -449,7 +449,7 @@ export function lancamentoDoExtrato(e: Extrato, informadoEm: string, observacoes
  */
 export interface LinhaConta {
   data: string;
-  tipo: 'frete' | 'diesel' | 'desconto' | 'acrescimo' | 'pagamento' | 'programado';
+  tipo: 'frete' | 'diesel' | 'desconto' | 'acrescimo' | 'pagamento' | 'ajuste' | 'programado';
   descricao: string;
   detalhe?: string;
   credito: number;
@@ -457,6 +457,11 @@ export interface LinhaConta {
   saldo: number;
   /** Só informação (nota informada, pagamento programado): não entra no saldo. */
   informativa?: boolean;
+}
+
+/** Valor da nota acima do que o extrato dava (erro de cálculo), num lançamento. */
+function erroNota(p: PagamentoFrete): number {
+  return r2(p.liquidoPago - (p.fretePago - p.diesel + totalAjustes(p.ajustes) - p.acertos.reduce((s, a) => s + a.valor, 0)));
 }
 
 export function contaCorrente(d: DadosFrete, titular: string, pagamentos: PagamentoFrete[], ate = '9999-12-31', taxas: TaxasFrete = TAXAS_PADRAO): LinhaConta[] {
@@ -501,7 +506,22 @@ export function contaCorrente(d: DadosFrete, titular: string, pagamentos: Pagame
     if (estaPago(p)) {
       const data = p.pagoEm || p.periodo.ate;
       if (data <= ate) {
-        linhas.push({ data, tipo: 'pagamento', descricao: `Pagamento${quem}`, detalhe: [ref, nota].filter(Boolean).join(' · '), credito: 0, debito: r2(p.valorPago ?? p.liquidoPago) });
+        // pago a mais (ex.: valor da nota calculado errado no primeiro fechamento): o pagamento se divide em
+        // o devido e o ajuste, com o motivo; o saldo fica igual, mas a causa aparece no débito
+        const pago = r2(p.valorPago ?? p.liquidoPago);
+        const x = diferencaDoPagamento(d, p, pagamentos, taxas);
+        const aMais = x.diferenca >= LIMIAR_ACERTO ? x.diferenca : 0;
+        linhas.push({ data, tipo: 'pagamento', descricao: `Pagamento${quem}`, detalhe: [ref, nota, aMais ? `pago ${real(pago)}` : ''].filter(Boolean).join(' · '), credito: 0, debito: r2(pago - aMais) });
+        if (aMais) {
+          linhas.push({
+            data,
+            tipo: 'ajuste',
+            descricao: `Ajuste: cálculo errado no valor da nota (pago a mais)${quem}`,
+            detalhe: x.explicacao.filter((i) => i.valor > 0).map((i) => `• ${i.texto} = ${real(i.valor)}`).join('\n') || `no pagamento das ${ref}`,
+            credito: 0,
+            debito: aMais,
+          });
+        }
       }
     } else {
       const valor = p.valorAPagar ?? p.liquidoPago;
@@ -509,7 +529,12 @@ export function contaCorrente(d: DadosFrete, titular: string, pagamentos: Pagame
         data: dataLanc,
         tipo: 'programado',
         descricao: p.aPagarEm ? `A pagar ${real(valor)} em ${fmtData(p.aPagarEm)}${quem}` : `Informado ao motorista: ${real(p.liquidoPago)}${quem}`,
-        detalhe: [ref, nota || 'aguardando nota fiscal', p.aPagarEm && Math.abs(valor - p.liquidoPago) >= 0.01 ? `valor da nota ${real(p.liquidoPago)}` : ''].filter(Boolean).join(' · '),
+        detalhe: [
+          ref,
+          nota || 'aguardando nota fiscal',
+          p.aPagarEm && Math.abs(valor - p.liquidoPago) >= 0.01 ? `valor da nota ${real(p.liquidoPago)}` : '',
+          erroNota(p) >= 0.01 ? `inclui ${real(erroNota(p))} a mais por cálculo errado no valor da nota (vira débito quando o pagamento for comprovado)` : '',
+        ].filter(Boolean).join(' · '),
         credito: 0,
         debito: 0,
         informativa: true,
@@ -517,7 +542,7 @@ export function contaCorrente(d: DadosFrete, titular: string, pagamentos: Pagame
     }
   }
   // em ordem de data; no mesmo dia: fretes, depois descontos, depois pagamentos
-  const ordem: Record<LinhaConta['tipo'], number> = { frete: 0, acrescimo: 1, diesel: 2, desconto: 3, programado: 4, pagamento: 5 };
+  const ordem: Record<LinhaConta['tipo'], number> = { frete: 0, acrescimo: 1, diesel: 2, desconto: 3, programado: 4, pagamento: 5, ajuste: 6 };
   linhas.sort((a, b) => a.data.localeCompare(b.data) || ordem[a.tipo] - ordem[b.tipo]);
   let saldo = 0;
   return linhas.map((l) => {

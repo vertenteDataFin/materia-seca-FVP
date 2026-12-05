@@ -109,7 +109,9 @@ describe('extrato de frete por motorista', () => {
       ['2026-11-29', 'frete', 104, 0, 274],
       ['2026-12-02', 'frete', 130, 0, 404],
       ['2026-12-02', 'diesel', 0, 100, 304],
-      ['2026-12-02', 'pagamento', 0, 376, -72], // pagou 476 de frete por 274 devidos: 202 a mais, menos os 130 de dezembro
+      // pagou 376 (476 de frete − 100 de diesel) por 274 devidos: o pagamento se divide em 174 devidos e 202 de ajuste
+      ['2026-12-02', 'pagamento', 0, 174, 130],
+      ['2026-12-02', 'ajuste', 0, 202, -72],
     ]);
     // programado: aparece, mas não mexe no saldo
     const e = montarExtrato(d, 'Sebastião David', dez, [pagoNov]);

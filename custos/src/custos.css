@@ -198,3 +198,6 @@ tr.clicavel > td:first-child { white-space: nowrap; }
   .tabela.livro td.n small { display: none; }
   .livro-rolagem { max-width: calc(100vw - 2.5rem); }
 }
+
+.tabela.livro td small { white-space: pre-line; }
+.tabela.livro tr.l-ajuste td { background: #fdf1ef; }
