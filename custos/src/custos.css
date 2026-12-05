@@ -232,8 +232,8 @@ button.marca.ativa { outline: 2px solid #e0a100; outline-offset: 1px; }
 .tabela.livro tr.destacada td { background: #fff6d6 !important; }
 .paralelo { display: grid; gap: 0.8rem; grid-template-columns: 1fr; align-items: start; }
 .paralelo h4 { margin: 0 0 0.4rem; }
-@media (min-width: 1300px) { .paralelo { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); } }
-.cargas-fechamento { display: grid; gap: 0.4rem; max-height: 75vh; overflow-y: auto; }
+@media (min-width: 1300px) { .paralelo { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.cargas-fechamento { display: grid; gap: 0.4rem; align-content: start; }
 .grupo-cargas { background: #fff; border: 1px solid var(--borda); border-radius: 8px; padding: 0.35rem 0.6rem; }
 .grupo-cargas.ativa { border-color: #e0a100; background: #fffbea; }
 .grupo-cargas > summary { cursor: pointer; display: flex; flex-wrap: wrap; align-items: center; gap: 0.2rem 0.4rem; font-size: 0.9rem; }
