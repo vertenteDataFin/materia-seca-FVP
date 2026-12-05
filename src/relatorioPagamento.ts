@@ -188,9 +188,9 @@ export interface InfoPagamento {
   conta: string;
 }
 
-type CelulaLida = ExcelJS.CellValue;
+export type CelulaLida = ExcelJS.CellValue;
 
-function textoDe(v: CelulaLida): string {
+export function textoDe(v: CelulaLida): string {
   if (v == null) return '';
   if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') return String(v).trim();
   if (v instanceof Date) return v.toISOString().slice(0, 10);
@@ -202,7 +202,7 @@ function textoDe(v: CelulaLida): string {
   return '';
 }
 
-function numeroDe(v: CelulaLida): number | null {
+export function numeroDe(v: CelulaLida): number | null {
   if (typeof v === 'number') return v;
   if (v && typeof v === 'object' && 'result' in v && typeof v.result === 'number') return v.result;
   const s = textoDe(v).replace(/[R$\s]/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.');
@@ -210,12 +210,12 @@ function numeroDe(v: CelulaLida): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-function formulaDe(v: CelulaLida): string | undefined {
+export function formulaDe(v: CelulaLida): string | undefined {
   if (v && typeof v === 'object' && 'formula' in v && typeof v.formula === 'string') return v.formula;
   return undefined;
 }
 
-const cabecalho = (s: string) => semAcento(s).toUpperCase().replace(/\s+/g, ' ').trim();
+export const cabecalho = (s: string) => semAcento(s).toUpperCase().replace(/\s+/g, ' ').trim();
 
 /**
  * Lê a planilha de pagamento (ex.: "Colheita - peso liquido por caminhao mes 1126.xlsx"): procura a linha

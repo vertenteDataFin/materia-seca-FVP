@@ -172,6 +172,15 @@ service cloud.firestore {
       allow read, write: if ehMembro(fid) && email() in gestoresPagamento();
     }
 
+    // Pagamentos de frete já feitos (app de custos da colheita): só os gestores de pagamento leem, registram e excluem.
+    match /fazendas/{fid}/pagamentosFrete/{id} {
+      allow read, delete: if ehMembro(fid) && email() in gestoresPagamento();
+      allow create, update: if ehMembro(fid) && email() in gestoresPagamento()
+        && request.resource.data.motorista is string
+        && request.resource.data.fretePago is number
+        && request.resource.data.liquidoPago is number;
+    }
+
     // Fotos das amostras de milho reidratado (reduzidas no celular, ficam 7 dias): todo membro lê e envia;
     // excluem administrador e membro, quem enviou e, depois dos 7 dias, qualquer membro (limpeza automática do app).
     match /fazendas/{fid}/fotosMilho/{id} {

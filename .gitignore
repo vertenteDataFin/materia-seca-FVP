@@ -20,3 +20,4 @@ info/~$*
 api/chave*.txt
 functions/lib/
 functions/node_modules/
+custos/dist/

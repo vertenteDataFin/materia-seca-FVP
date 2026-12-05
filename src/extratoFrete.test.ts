@@ -1,0 +1,91 @@
+// @vitest-environment jsdom
+import { describe, expect, it } from 'vitest';
+import { diferencaDoPagamento, montarExtrato, motoristasDoPeriodo, pagamentoDoExtrato, type PagamentoFrete } from './extratoFrete';
+import { lerPagamentosDaPlanilha } from './pagamentosPlanilha';
+import type { Carga, Talhao, Veiculo } from './tipos';
+
+const talhoes = [
+  { id: 'cau', nome: 'Talhão 2A - CAU', fazenda: 'Faz. Caua', areaHa: 60, distanciaTrincheiraKm: 11 },
+  { id: 'pd', nome: 'Talhão 18A - PD', fazenda: 'Pedra', areaHa: 52, distanciaTrincheiraKm: 3 },
+] as Talhao[];
+const veiculos: Veiculo[] = [
+  { id: 'v5', numero: 5, motorista: 'Sebastião David', placa: 'CXJ7E24' },
+  { id: 'v4', numero: 4, motorista: 'Claudinei Marques', placa: 'CRY4H95' },
+];
+const carga = (id: string, dia: string, talhaoId: string, t: number, placa = 'CXJ7E24', motorista = 'Sebastião David'): Carga => ({
+  id, romaneio: id, talhaoId, saidaEm: `${dia}T10:00`, placa, motorista, pesoBrutoKg: 10000 + t * 1000, taraKg: 10000,
+});
+const cargas = [
+  carga('1', '2026-11-20', 'cau', 10),
+  carga('2', '2026-11-29', 'pd', 8),
+  carga('3', '2026-12-02', 'pd', 10),
+  carga('4', '2026-11-22', 'cau', 9, 'CRY4H95', 'José Cláudio'),
+];
+const d = { cargas, talhoes, veiculos };
+const nov = { de: '2026-11-17', ate: '2026-11-30' };
+const dez = { de: '2026-12-01', ate: '2026-12-31' };
+
+// pago em novembro: R$ 17/t em tudo e sobre 18 + 10 t (carga lançada errada: 10 t a mais)
+const pagoNov: PagamentoFrete = {
+  id: 'p1', motorista: 'Sebastião David', placa: 'CXJ7E24', periodo: nov, pagoEm: '2026-12-02', toneladasPagas: 28, valorPorTPago: 17,
+  fretePago: 476, diesel: 100, acertos: [], liquidoPago: 376, origem: 'planilha',
+};
+
+describe('extrato de frete por motorista', () => {
+  it('diferença do pagamento: tarifa errada no talhão perto e toneladas a mais, explicadas', () => {
+    const x = diferencaDoPagamento(d, pagoNov, [pagoNov]);
+    expect(x.devido).toBe(274); // 10 t × 17 + 8 t × 13
+    expect(x.diferenca).toBe(202);
+    expect(x.explicacao.map((e) => e.valor)).toEqual([32, 170]); // 8 t × R$ 4 · 10 t × R$ 17
+    expect(x.explicacao[0].texto).toMatch(/TL 18A - PD: pago a R\$\s?17,00\/t, o certo é R\$\s?13,00\/t/);
+    expect(x.explicacao[1].texto).toMatch(/pago sobre 28,0 t, mas as cargas somam 18,0 t/);
+  });
+
+  it('extrato do mês seguinte desconta o pago a mais, com o motivo; o que não cabe fica para o próximo', () => {
+    const e = montarExtrato(d, 'Sebastião David', dez, [pagoNov]);
+    expect([e.toneladas, e.freteDevido]).toEqual([10, 130]);
+    expect(e.acertos).toHaveLength(1);
+    expect([e.acertos[0].pendente, e.acertos[0].aplicado, e.acertos[0].restante]).toEqual([202, 130, 72]);
+    expect([e.totalAcertos, e.aPagar, e.saldoParaProximo]).toEqual([130, 0, 72]);
+    expect(e.acertos[0].motivo).toMatch(/^Desconto de R\$\s?202,00: no pagamento de 02\/12\/2026/);
+    // registrado o pagamento de dezembro, o próximo extrato desconta só o que faltou
+    const pagoDez = { ...pagamentoDoExtrato(e, '2027-01-05'), id: 'p2' };
+    expect(pagoDez.acertos).toEqual([{ pagamentoId: 'p1', valor: 130, motivo: e.acertos[0].motivo }]);
+    const jan = montarExtrato(d, 'Sebastião David', { de: '2027-01-01', ate: '2027-01-31' }, [pagoNov, pagoDez]);
+    expect(jan.acertos.map((a) => [a.pagamento.id, a.pendente])).toEqual([['p1', 72]]);
+  });
+
+  it('pago a menos vira acréscimo; arredondamento abaixo de R$ 1 não vira acerto', () => {
+    const aMenos = { ...pagoNov, toneladasPagas: 17, fretePago: 230 }; // devido 274 → 44 a menos (com 1 t a menos e tarifa)
+    const e = montarExtrato(d, 'Sebastião David', dez, [aMenos]);
+    expect(e.acertos[0].pendente).toBe(-44);
+    expect(e.aPagar).toBe(174); // 130 + 44
+    expect(e.acertos[0].motivo).toMatch(/^Acréscimo de R\$\s?44,00/);
+    const quase = { ...pagoNov, toneladasPagas: 18, fretePago: 274.4 };
+    expect(montarExtrato(d, 'Sebastião David', dez, [{ ...quase, valorPorTPago: null }]).acertos).toHaveLength(0);
+  });
+
+  it('motoristas do período: os que têm carga e os com acerto pendente', () => {
+    expect(motoristasDoPeriodo(d, nov)).toEqual(['José Cláudio', 'Sebastião David']);
+    expect(motoristasDoPeriodo({ ...d, cargas: [] }, dez, [pagoNov])).toEqual(['Sebastião David']);
+  });
+
+  it('planilha do que foi pago: uma linha por motorista; caminhão com substitutos e diesel no titular', () => {
+    const linhas = [
+      ['Peso líquido por caminhão - colheita de silagem'],
+      ['Nº', 'Placa', 'Motorista', 'Período', 'Cargas', 'Total (t)', 'Média por carga (t)', 'valor', 'DIESEL', 'SALDO'],
+      [4, 'CRY4H95', '2 motoristas', null, { formula: 'SUM(E4:E5)', result: 2 }, { formula: 'SUM(F4:F5)', result: 19 }, null, { formula: '17*F3', result: 323 }, 50, null],
+      [null, null, '   ↳ Claudinei Marques', 'titular', 1, 10, null, null, null, null],
+      [null, null, '   ↳ José Cláudio', '21/11 a 27/11', 1, 9, null, null, null, null],
+      [5, 'CXJ7E24', 'Sebastião David', null, 2, 28, null, { sharedFormula: 'H3', result: 476 }, 100, null],
+      ['Todos'],
+    ];
+    const r = lerPagamentosDaPlanilha(linhas as never, d, nov, '2026-12-02');
+    expect(r.pagamentos.map((p) => [p.motorista, p.toneladasPagas, p.valorPorTPago, p.fretePago, p.diesel])).toEqual([
+      ['Claudinei Marques', 10, 17, 170, 50],
+      ['José Cláudio', 9, 17, 153, 0],
+      ['Sebastião David', 28, 17, 476, 100],
+    ]);
+    expect(r.avisos).toEqual(['CRY4H95: "Claudinei Marques" não tem carga no app neste período (confira o nome).']);
+  });
+});

@@ -12,7 +12,10 @@
     "regras": "firebase deploy --only firestore:rules",
     "dev:emulador": "vite --mode emulador",
     "api:verificar": "tsc -p functions/tsconfig.json",
-    "api:publicar": "npm --prefix functions run build && firebase deploy --only functions"
+    "api:publicar": "npm --prefix functions run build && firebase deploy --only functions",
+    "custos": "vite --config custos/vite.config.ts",
+    "custos:build": "tsc -p custos/tsconfig.json && vite build --config custos/vite.config.ts",
+    "custos:publicar": "npm run custos:build && firebase deploy --only hosting"
   },
   "dependencies": {
     "@material-design-icons/svg": "^0.14.13",
