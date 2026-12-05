@@ -463,6 +463,65 @@ export interface LinhaConta {
   informativa?: boolean;
   /** Lançamento feito à mão na conta (pode ser excluído). */
   manualId?: string;
+  /** Frete do dia: lançamentos (fechamentos) que contemplam as cargas do dia e quantas ainda não estão em nenhum. */
+  cobertura?: { pagamentos: PagamentoFrete[]; aFechar: number };
+  /** Linha de um lançamento (nota informada, a pagar, pagamento). */
+  pagamentoId?: string;
+}
+
+/** Lançamentos do caminhão (os antigos por motorista vão para o titular), os de extrato antes dos de conta. */
+function pagamentosDoCaminhao(d: DadosFrete, titular: string, pagamentos: PagamentoFrete[]): PagamentoFrete[] {
+  const chave = chaveMotorista(titular);
+  return pagamentos
+    .filter((p) => chaveMotorista(responsavelDoPagamento(d, p)) === chave)
+    .sort((a, b) => Number(!!a.contaCorrente) - Number(!!b.contaCorrente) || a.periodo.de.localeCompare(b.periodo.de));
+}
+
+/** Lançamento que contempla a carga: o período cobre o dia e, nos antigos (por motorista), o motorista é o da carga. */
+function pagamentoDaCarga(c: CargaExtrato, doCaminhao: PagamentoFrete[]): PagamentoFrete | undefined {
+  const dia = c.saidaEm.slice(0, 10);
+  return doCaminhao.find((p) => p.periodo.de <= dia && dia <= p.periodo.ate && (p.porCaminhao || chaveMotorista(p.motorista) === chaveMotorista(c.motorista)));
+}
+
+export interface DiaCargas {
+  data: string;
+  cargas: CargaExtrato[];
+  toneladas: number;
+  valor: number;
+}
+
+/** Cargas contempladas por um lançamento (ou ainda sem fechamento, quando pagamento = null). */
+export interface GrupoCargas {
+  pagamento: PagamentoFrete | null;
+  dias: DiaCargas[];
+  cargas: number;
+  toneladas: number;
+  valor: number;
+}
+
+/** Cargas do caminhão agrupadas pelo fechamento que as contempla, dia a dia; as ainda não fechadas no fim. */
+export function cargasPorFechamento(d: DadosFrete, titular: string, pagamentos: PagamentoFrete[], ate = '9999-12-31', taxas: TaxasFrete = TAXAS_PADRAO): GrupoCargas[] {
+  const doCaminhao = pagamentosDoCaminhao(d, titular, pagamentos);
+  const grupos = new Map<string, GrupoCargas>();
+  for (const c of cargasDoMotorista(d, titular, { de: '0000-01-01', ate }, taxas)) {
+    const p = pagamentoDaCarga(c, doCaminhao);
+    const k = p?.id ?? '';
+    let g = grupos.get(k);
+    if (!g) grupos.set(k, (g = { pagamento: p ?? null, dias: [], cargas: 0, toneladas: 0, valor: 0 }));
+    const data = c.saidaEm.slice(0, 10);
+    let dia = g.dias.find((x) => x.data === data);
+    if (!dia) g.dias.push((dia = { data, cargas: [], toneladas: 0, valor: 0 }));
+    dia.cargas.push(c);
+    dia.toneladas = t3(dia.toneladas + c.toneladas);
+    dia.valor = r2(dia.valor + c.valor);
+    g.cargas++;
+    g.toneladas = t3(g.toneladas + c.toneladas);
+    g.valor = r2(g.valor + c.valor);
+  }
+  return [...grupos.values()].sort((a, b) => {
+    if (!a.pagamento || !b.pagamento) return Number(!a.pagamento) - Number(!b.pagamento);
+    return a.dias[0].data.localeCompare(b.dias[0].data);
+  });
 }
 
 /** Desconto ou acréscimo lançado à mão na conta corrente do caminhão (diesel, adiantamento, ajuste...). */
@@ -507,8 +566,10 @@ export function contaCorrente(
     const dia = c.saidaEm.slice(0, 10);
     porDia.set(dia, [...(porDia.get(dia) ?? []), c]);
   }
+  const doCaminhao = pagamentosDoCaminhao(d, titular, pagamentos);
   for (const [dia, cs] of porDia) {
     const t = cs.reduce((s, c) => s + c.toneladas, 0);
+    const cobertos = cs.map((c) => pagamentoDaCarga(c, doCaminhao));
     const outros = [...new Set(cs.map((c) => c.motorista))].filter((m) => chaveMotorista(m) !== chaveMotorista(titular));
     linhas.push({
       data: dia,
@@ -517,6 +578,7 @@ export function contaCorrente(
       detalhe: porTalhao(cs).map((l) => `${l.talhao}: ${ton(l.toneladas)} × ${real(l.valorPorT)}`).join(' · '),
       credito: r2(cs.reduce((s, c) => s + c.valor, 0)),
       debito: 0,
+      cobertura: { pagamentos: [...new Set(cobertos.filter((p): p is PagamentoFrete => !!p))], aFechar: cobertos.filter((p) => !p).length },
     });
   }
   const chave = chaveMotorista(titular);
@@ -532,7 +594,7 @@ export function contaCorrente(
       const fech = `fechamento até ${fmtData(p.periodo.ate)}`;
       if (estaPago(p)) {
         const data = p.pagoEm || p.periodo.ate;
-        if (data <= ate) linhas.push({ data, tipo: 'pagamento', descricao: `Pagamento${quem}`, detalhe: [fech, nota].filter(Boolean).join(' · '), credito: 0, debito: r2(p.valorPago ?? p.liquidoPago) });
+        if (data <= ate) linhas.push({ data, tipo: 'pagamento', descricao: `Pagamento${quem}`, detalhe: [fech, nota].filter(Boolean).join(' · '), credito: 0, debito: r2(p.valorPago ?? p.liquidoPago), pagamentoId: p.id });
       } else {
         linhas.push({
           data: dataLanc,
@@ -542,6 +604,7 @@ export function contaCorrente(
           credito: 0,
           debito: 0,
           informativa: true,
+          pagamentoId: p.id,
         });
       }
       continue;
@@ -565,7 +628,7 @@ export function contaCorrente(
         const pago = r2(p.valorPago ?? p.liquidoPago);
         const x = diferencaDoPagamento(d, p, pagamentos, taxas);
         const aMais = x.diferenca >= LIMIAR_ACERTO ? x.diferenca : 0;
-        linhas.push({ data, tipo: 'pagamento', descricao: `Pagamento${quem}`, detalhe: [ref, nota, aMais ? `pago ${real(pago)}` : ''].filter(Boolean).join(' · '), credito: 0, debito: r2(pago - aMais) });
+        linhas.push({ data, tipo: 'pagamento', descricao: `Pagamento${quem}`, detalhe: [ref, nota, aMais ? `pago ${real(pago)}` : ''].filter(Boolean).join(' · '), credito: 0, debito: r2(pago - aMais), pagamentoId: p.id });
         if (aMais) {
           linhas.push({
             data,
@@ -592,6 +655,7 @@ export function contaCorrente(
         credito: 0,
         debito: 0,
         informativa: true,
+        pagamentoId: p.id,
       });
     }
   }

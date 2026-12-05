@@ -195,6 +195,8 @@ tr.clicavel > td:first-child { white-space: nowrap; }
 }
 @media (max-width: 760px) {
   .tabela.livro th:nth-child(2), .tabela.livro td:nth-child(2) { display: table-cell; min-width: 9rem; }
+  .grupo-cargas .tabela th:nth-child(2), .grupo-cargas .tabela td:nth-child(2) { display: table-cell; }
+  .grupo-cargas .tabela th:nth-child(5), .grupo-cargas .tabela td:nth-child(5) { display: none; }
   .tabela.livro td.n small { display: none; }
   .livro-rolagem { max-width: calc(100vw - 2.5rem); }
 }
@@ -219,5 +221,25 @@ tr.clicavel > td:first-child { white-space: nowrap; }
 .fechamento-conta > .acoes-etapa { display: flex; justify-content: flex-start; flex-wrap: wrap; }
 .fechamento-conta > .campos-etapa label { display: grid; }
 .fechamento-conta > div.mudo { font-size: 0.9rem; }
+/* marcas dos fechamentos (F1 · pago 05/12) e o acompanhamento das cargas em paralelo */
+.sit-agendado { background: #dcecff; color: #0b4a8f; }
+button.marca { display: inline-block; font: inherit; font-size: 0.74rem; font-weight: 600; font-style: normal; border: 1px solid transparent; border-radius: 999px; padding: 0.05rem 0.5rem; margin: 0.1rem 0.25rem 0.1rem 0; cursor: pointer; white-space: nowrap; min-height: 0; }
+button.marca.sit-pendente { border-color: #c9c9c2; border-style: dashed; }
+button.marca.ativa { outline: 2px solid #e0a100; outline-offset: 1px; }
+.tabela.livro .marcas { display: inline-block; margin-left: 0.4rem; }
+.tabela.livro tr.agendado td { background: #eaf3ff; color: #0b4a8f; font-style: normal; font-weight: 600; }
+.tabela.livro tr.agendado td:first-child { box-shadow: inset 4px 0 0 #2f7fd8; }
+.tabela.livro tr.destacada td { background: #fff6d6 !important; }
+.paralelo { display: grid; gap: 0.8rem; grid-template-columns: 1fr; align-items: start; }
+.paralelo h4 { margin: 0 0 0.4rem; }
+@media (min-width: 1300px) { .paralelo { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); } }
+.cargas-fechamento { display: grid; gap: 0.4rem; max-height: 75vh; overflow-y: auto; }
+.grupo-cargas { background: #fff; border: 1px solid var(--borda); border-radius: 8px; padding: 0.35rem 0.6rem; }
+.grupo-cargas.ativa { border-color: #e0a100; background: #fffbea; }
+.grupo-cargas > summary { cursor: pointer; display: flex; flex-wrap: wrap; align-items: center; gap: 0.2rem 0.4rem; font-size: 0.9rem; }
+.grupo-cargas .situacao-grupo { flex-basis: 100%; }
+.grupo-cargas table { margin-top: 0.4rem; font-size: 0.85rem; }
+.grupo-cargas tr.inicio-dia td { border-top: 1px solid var(--borda); }
+.grupo-cargas td.data { white-space: nowrap; color: var(--mudo); }
 .tabela.livro button.excluir { margin-left: 0.4rem; font-size: 1.1rem; line-height: 1; text-decoration: none; }
 .tabela.contas td .situacao { margin: 0.1rem 0.2rem 0.1rem 0; }

@@ -16,6 +16,7 @@ import {
   responsavelDoPagamento,
   responsavelDaCarga,
   contaCorrente,
+  cargasPorFechamento,
   type LinhaConta,
   totalAjustes,
   type AjusteManual,
@@ -1022,6 +1023,8 @@ function ContaDoCaminhao({ dados, titular, placas, linhas, abertos, usuario }: {
 }) {
   const [novo, setNovo] = useState<{ tipo: 'desconto' | 'acrescimo'; data: string; obs: string; valor: string } | null>(null);
   const [msg, setMsg] = useState('');
+  const marcas = useMemo(() => numerosDosFechamentos(dados, titular), [dados, titular]);
+  const [destaque, setDestaque] = useState<string | null>(null);
   async function salvarNovo() {
     if (!novo) return;
     const v = numero(novo.valor);
@@ -1044,7 +1047,19 @@ function ContaDoCaminhao({ dados, titular, placas, linhas, abertos, usuario }: {
   }
   return (
     <div className="conta-caminhao">
-      <LivroConta linhas={linhas} aoExcluir={excluir} />
+      <div className="paralelo">
+        <div>
+          <h4>Extrato corrido</h4>
+          <LivroConta linhas={linhas} aoExcluir={excluir} pagamentos={dados.pagamentos} marcas={marcas} destaque={destaque} aoDestacar={setDestaque} />
+        </div>
+        <CargasPorFechamento dados={dados} titular={titular} marcas={marcas} destaque={destaque} aoDestacar={setDestaque} />
+      </div>
+      {destaque && (
+        <p className="dica">
+          Destacado: {destaque === 'a-fechar' ? 'cargas ainda sem fechamento' : `fechamento F${marcas.get(destaque) ?? '?'}`}.{' '}
+          <button className="link" onClick={() => setDestaque(null)}>tirar destaque</button>
+        </p>
+      )}
       {novo ? (
         <div className={`novo-lancamento ${novo.tipo}`}>
           <strong>{novo.tipo === 'desconto' ? '(−) Desconto' : '(+) Acréscimo'}</strong>
@@ -1063,7 +1078,7 @@ function ContaDoCaminhao({ dados, titular, placas, linhas, abertos, usuario }: {
       )}
       {abertos.map((l) => (
         <div key={l.id} className="nota-aberta">
-          <h4>Nota em aberto · cargas de {fmtData(l.periodo.de).slice(0, 5)} a {fmtData(l.periodo.ate)} · {real(l.liquidoPago)}</h4>
+          <h4><MarcaFechamento p={l} n={marcas.get(l.id)} destaque={destaque} aoDestacar={setDestaque} /> Nota em aberto · cargas de {fmtData(l.periodo.de).slice(0, 5)} a {fmtData(l.periodo.ate)} · {real(l.liquidoPago)}</h4>
           <AcoesLancamento l={l} />
         </div>
       ))}
@@ -1153,17 +1168,126 @@ function NovoFechamento({ dados, titular, placas, usuario }: { dados: DadosCusto
   );
 }
 
-function LivroConta({ linhas, aoExcluir }: { linhas: LinhaConta[]; aoExcluir?: (id: string) => void }) {
+/** Nº de cada fechamento do caminhão (F1, F2…), na ordem das cargas. */
+function numerosDosFechamentos(dados: DadosCustos, titular: string): Map<string, number> {
+  const chave = chaveMotorista(titular);
+  const ps = dados.pagamentos
+    .filter((p) => chaveMotorista(responsavelDoPagamento(dados, p)) === chave)
+    .sort((a, b) => a.periodo.de.localeCompare(b.periodo.de) || a.periodo.ate.localeCompare(b.periodo.ate) || a.motorista.localeCompare(b.motorista));
+  return new Map(ps.map((p, i) => [p.id, i + 1]));
+}
+
+/** Situação curta do fechamento, para a marca. */
+function situacaoCurta(p: PagamentoFrete): { texto: string; classe: string } {
+  if (estaPago(p)) return { texto: `pago${p.pagoEm ? ` ${fmtData(p.pagoEm).slice(0, 5)}` : ''}`, classe: 'sit-pago' };
+  if (p.aPagarEm) return { texto: `agendado ${fmtData(p.aPagarEm).slice(0, 5)}`, classe: 'sit-agendado' };
+  if (p.status === 'nota') return { texto: `nota ${p.notaFiscal?.numero ?? ''}`, classe: 'sit-nota' };
+  return { texto: 'informado', classe: 'sit-informado' };
+}
+
+/** Marca do fechamento (ex.: "F2 · agendado 10/12"); clicar destaca o que ele contempla. */
+function MarcaFechamento({ p, n, destaque, aoDestacar }: { p: PagamentoFrete | null; n?: number; destaque?: string | null; aoDestacar?: (id: string | null) => void }) {
+  const id = p?.id ?? 'a-fechar';
+  const s = p ? situacaoCurta(p) : { texto: 'a fechar', classe: 'sit-pendente' };
+  const titulo = p ? `Fechamento F${n ?? '?'}: cargas de ${fmtData(p.periodo.de)} a ${fmtData(p.periodo.ate)} · ${textoSituacao(p).texto}` : 'Cargas ainda sem fechamento';
+  return (
+    <button
+      type="button"
+      className={`marca ${s.classe}${destaque === id ? ' ativa' : ''}`}
+      title={`${titulo}. Clique para destacar.`}
+      onClick={(ev) => { ev.stopPropagation(); aoDestacar?.(destaque === id ? null : id); }}
+    >
+      {p ? `F${n ?? '?'} · ` : ''}{s.texto}
+    </button>
+  );
+}
+
+/** A linha da conta tem a ver com o fechamento destacado (frete contemplado, nota, pagamento)? */
+function linhaDoDestaque(l: LinhaConta, destaque: string | null | undefined): boolean {
+  if (!destaque) return false;
+  if (destaque === 'a-fechar') return !!l.cobertura?.aFechar;
+  return l.pagamentoId === destaque || !!l.cobertura?.pagamentos.some((p) => p.id === destaque);
+}
+
+/**
+ * Acompanhamento das cargas: de cada fechamento (F1, F2…), quais cargas de quais dias ele contempla e a
+ * situação (informado, nota, agendado, pago); por último, as cargas que ainda não entraram em nenhum.
+ */
+function CargasPorFechamento({ dados, titular, marcas, destaque, aoDestacar }: {
+  dados: DadosCustos; titular: string; marcas: Map<string, number>; destaque: string | null; aoDestacar: (id: string | null) => void;
+}) {
+  const grupos = useMemo(() => cargasPorFechamento(dados, titular, dados.pagamentos), [dados, titular]);
+  if (!grupos.length) return <p className="vazio">Nenhuma carga.</p>;
+  return (
+    <div className="cargas-fechamento">
+      <h4>Cargas contempladas por fechamento</h4>
+      {grupos.map((g) => {
+        const p = g.pagamento;
+        const id = p?.id ?? 'a-fechar';
+        const de = g.dias[0].data;
+        const ate = g.dias[g.dias.length - 1].data;
+        return (
+          <details key={id} className={`grupo-cargas${destaque === id ? ' ativa' : ''}`} open={!p || !estaPago(p)}>
+            <summary>
+              <MarcaFechamento p={p} n={p ? marcas.get(p.id) : undefined} destaque={destaque} aoDestacar={aoDestacar} />
+              <span className="resumo-grupo">
+                <strong>{de === ate ? fmtData(de) : `${fmtData(de).slice(0, 5)} a ${fmtData(ate)}`}</strong>
+                {' · '}{g.cargas} carga{g.cargas > 1 ? 's' : ''} · {fmt(g.toneladas, 1)} t · frete {real(g.valor)}
+              </span>
+              {p && <span className="mudo situacao-grupo"><small>{textoSituacao(p).texto}{p.contaCorrente ? ` · nota de ${real(p.liquidoPago)}` : ''}</small></span>}
+            </summary>
+            <table className="tabela compacta">
+              <thead><tr><th>Dia</th><th>Romaneio</th><th>Talhão</th><th className="n">t</th><th className="n">Frete</th></tr></thead>
+              <tbody>
+                {g.dias.map((d) =>
+                  d.cargas.map((c, i) => (
+                    <tr key={c.id} className={i === 0 ? 'inicio-dia' : ''}>
+                      <td className="data">{i === 0 ? fmtData(d.data).slice(0, 5) : ''}</td>
+                      <td>{c.romaneio || '—'}{chaveMotorista(c.motorista) !== chaveMotorista(titular) ? <small className="mudo"> ({c.motorista})</small> : null}</td>
+                      <td>{c.talhao}</td>
+                      <td className="n">{fmt(c.toneladas, 1)}</td>
+                      <td className="n">{real(c.valor)}</td>
+                    </tr>
+                  )),
+                )}
+              </tbody>
+            </table>
+          </details>
+        );
+      })}
+    </div>
+  );
+}
+
+function LivroConta({ linhas, aoExcluir, pagamentos, marcas, destaque, aoDestacar }: {
+  linhas: LinhaConta[];
+  aoExcluir?: (id: string) => void;
+  pagamentos?: PagamentoFrete[];
+  marcas?: Map<string, number>;
+  destaque?: string | null;
+  aoDestacar?: (id: string | null) => void;
+}) {
   return (
     <div className="livro-rolagem">
       <table className="tabela compacta livro">
         <thead><tr><th>Data</th><th>Lançamento</th><th className="n">Crédito</th><th className="n">Débito</th><th className="n">Saldo</th></tr></thead>
         <tbody>
           {linhas.map((l, i) => (
-            <tr key={i} className={`l-${l.tipo}${l.informativa ? ' informativa' : ''}`}>
+            <tr key={i} className={`l-${l.tipo}${l.informativa ? ' informativa' : ''}${l.tipo === 'programado' && l.descricao.startsWith('A pagar') ? ' agendado' : ''}${linhaDoDestaque(l, destaque) ? ' destacada' : ''}`}>
               <td className="data">{fmtData(l.data).slice(0, 5)}</td>
               <td>
                 {l.descricao}
+                {marcas && l.cobertura && (
+                  <span className="marcas">
+                    {l.cobertura.pagamentos.map((p) => <MarcaFechamento key={p.id} p={p} n={marcas.get(p.id)} destaque={destaque} aoDestacar={aoDestacar} />)}
+                    {l.cobertura.aFechar > 0 && <MarcaFechamento p={null} destaque={destaque} aoDestacar={aoDestacar} />}
+                  </span>
+                )}
+                {marcas && l.pagamentoId && pagamentos?.some((p) => p.id === l.pagamentoId) && (
+                  <span className="marcas">
+                    <MarcaFechamento p={pagamentos.find((p) => p.id === l.pagamentoId)!} n={marcas.get(l.pagamentoId)} destaque={destaque} aoDestacar={aoDestacar} />
+                  </span>
+                )}
                 {l.manualId && aoExcluir && (
                   <button className="link perigo excluir" title="Excluir este lançamento" onClick={() => aoExcluir(l.manualId!)}>×</button>
                 )}

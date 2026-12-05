@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { contaCorrente, corrigirValorInformado, fechamentoDaConta, lancamentoDaConta, diferencaDoPagamento, lancamentoDoExtrato, montarExtrato, motoristasDoPeriodo, type PagamentoFrete } from './extratoFrete';
+import { cargasPorFechamento, contaCorrente, corrigirValorInformado, fechamentoDaConta, lancamentoDaConta, diferencaDoPagamento, lancamentoDoExtrato, montarExtrato, motoristasDoPeriodo, type PagamentoFrete } from './extratoFrete';
 import { lerPagamentosDaPlanilha } from './pagamentosPlanilha';
 import type { Carga, Talhao, Veiculo } from './tipos';
 
@@ -137,6 +137,29 @@ describe('extrato de frete por motorista', () => {
     const f2 = fechamentoDaConta(d, 'Sebastião David', [pago], [diesel], '2026-12-31');
     expect([f2.saldo, f2.valorNota, f2.abertos.length]).toEqual([100, 100, 0]);
     expect(diferencaDoPagamento(d, pago, [pago]).diferenca).toBe(0);
+  });
+
+  it('cargas por fechamento: cada carga no lançamento que a contempla; as sem fechamento no fim', () => {
+    const e = montarExtrato(d, 'Sebastião David', dez, [pagoNov]);
+    const prog: PagamentoFrete = { ...lancamentoDoExtrato(e, '2026-12-05'), id: 'p9', aPagarEm: '2026-12-10' };
+    const extra = carga('5', '2027-01-03', 'pd', 5);
+    const d2 = { ...d, cargas: [...cargas, extra] };
+    const g = cargasPorFechamento(d2, 'Sebastião David', [prog, pagoNov]);
+    expect(g.map((x) => [x.pagamento?.id ?? null, x.dias.map((y) => y.data), x.cargas, x.valor])).toEqual([
+      ['p1', ['2026-11-20', '2026-11-29'], 2, 274],
+      ['p9', ['2026-12-02'], 1, 130],
+      [null, ['2027-01-03'], 1, 65],
+    ]);
+    // no extrato corrido, o frete de cada dia diz qual fechamento o contempla
+    const c = contaCorrente(d2, 'Sebastião David', [pagoNov, prog]).filter((l) => l.tipo === 'frete');
+    expect(c.map((l) => [l.data, l.cobertura!.pagamentos.map((p) => p.id), l.cobertura!.aFechar])).toEqual([
+      ['2026-11-20', ['p1'], 0],
+      ['2026-11-29', ['p1'], 0],
+      ['2026-12-02', ['p9'], 0],
+      ['2027-01-03', [], 1],
+    ]);
+    // a carga do substituto (José Cláudio) entra no caminhão 4, do Claudinei
+    expect(cargasPorFechamento(d, 'Claudinei Marques', []).map((x) => [x.pagamento, x.cargas])).toEqual([[null, 1]]);
   });
 
   it('valor informado corrigido: o desconto não aplicado volta a ficar pendente; o resto vira acerto', () => {
