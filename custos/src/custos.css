@@ -74,3 +74,33 @@ details summary { cursor: pointer; color: var(--verde); font-weight: 600; margin
   .tabela th:nth-child(2), .tabela td:nth-child(2) { display: none; }
 }
 .motivos p { white-space: pre-line; }
+
+/* situação do extrato: a informar → informado → nota → pago */
+.situacao { display: inline-block; font-size: 0.78rem; font-weight: 600; border-radius: 999px; padding: 0.1rem 0.55rem; white-space: nowrap; }
+.sit-pendente { background: #f1f1ee; color: var(--mudo); }
+.sit-informado { background: #fff3d6; color: #8a5a00; }
+.sit-nota { background: #e3eefb; color: var(--azul); }
+.sit-pago { background: var(--verde); color: #fff; }
+.fluxo { background: #f7f9f5; border-radius: 8px; padding: 0.4rem 0.7rem; }
+
+.lado-a-lado { display: flex; gap: 1rem; flex-wrap: wrap; align-items: flex-start; }
+.lado-a-lado > * { flex: 1 1 360px; }
+.banco { background: #fff; border: 1px solid var(--borda); border-radius: 10px; padding: 0.6rem 0.9rem; }
+.banco dl { display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem 1rem; margin: 0.3rem 0 0; }
+.banco dt { font-size: 0.75rem; color: var(--mudo); font-weight: 600; }
+.banco dd { margin: 0; font-weight: 600; word-break: break-word; }
+.grade-banco { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem 0.8rem; margin: 0.4rem 0 0.6rem; }
+.grade-banco input { width: 100%; }
+
+.passos { display: grid; gap: 0.5rem; background: #fff; border: 1px solid var(--borda); border-radius: 10px; padding: 0.7rem 0.9rem; }
+.passo { display: grid; grid-template-columns: 13rem 1fr; gap: 0.6rem; align-items: center; padding-left: 0.6rem; border-left: 4px solid var(--borda); }
+.passo.feito { border-left-color: var(--verde); }
+.passo.feito > strong::after { content: ' ✓'; color: var(--verde); }
+.linha-form { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
+.linha-form input { width: auto; }
+label.inline { display: flex; flex-direction: row; align-items: center; gap: 0.35rem; font-weight: 400; color: inherit; font-size: 0.9rem; }
+label.inline input[inputmode] { width: 8rem; text-align: right; }
+@media (max-width: 760px) {
+  .passo { grid-template-columns: 1fr; }
+  .grade-banco, .banco dl { grid-template-columns: 1fr; }
+}

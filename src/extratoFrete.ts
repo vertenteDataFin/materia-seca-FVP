@@ -14,14 +14,25 @@ import { fmtData } from './util';
  * pago a menos é acrescentado, sempre com o motivo escrito.
  */
 
-/** Pagamento de frete já feito a um motorista (registrado no app de custos ou importado da planilha). */
+/**
+ * Lançamento de frete de um motorista num período (app de custos). Fluxo: o extrato é informado ao motorista
+ * (status "informado", com o valor a pagar), ele emite a nota fiscal nesse valor ("nota"), a nota entra no
+ * contas a pagar e, quando paga, registra-se quanto e quando ("pago"). Importado da planilha = já pago.
+ */
 export interface PagamentoFrete {
   id: string;
   motorista: string;
   placa: string;
   periodo: Periodo;
-  /** Data do pagamento ("AAAA-MM-DD"). */
+  /** Situação; ausente = pago (registros antigos e os importados da planilha). */
+  status?: 'informado' | 'nota' | 'pago';
+  /** Dia em que o extrato foi passado ao motorista. */
+  informadoEm?: string;
+  notaFiscal?: { numero: string; data?: string } | null;
+  /** Data do pagamento ("AAAA-MM-DD"); vazio enquanto não pago. */
   pagoEm: string;
+  /** Valor efetivamente transferido; ausente = o combinado (liquidoPago). */
+  valorPago?: number | null;
   /** Toneladas sobre as quais o frete foi pago. */
   toneladasPagas: number;
   /** R$/t usado no pagamento, quando foi um valor único (ex.: R$ 17 em tudo); null se variou por talhão. */
@@ -32,7 +43,7 @@ export interface PagamentoFrete {
   diesel: number;
   /** Acertos de pagamentos anteriores aplicados neste (positivo = desconto; negativo = acréscimo). */
   acertos: { pagamentoId: string; valor: number; motivo: string }[];
-  /** Valor líquido transferido. */
+  /** Valor líquido combinado (o da nota fiscal): frete − diesel − acertos. */
   liquidoPago: number;
   origem: 'planilha' | 'app';
   observacoes?: string;
@@ -175,7 +186,10 @@ export function diferencaDoPagamento(d: DadosFrete, p: PagamentoFrete, pagamento
   const linhas = porTalhao(cargas);
   const devido = r2(cargas.reduce((s, c) => s + c.valor, 0));
   const toneladasReais = t3(cargas.reduce((s, c) => s + c.toneladas, 0));
-  const diferenca = r2(p.fretePago - devido);
+  // transferido diferente do combinado (nota fiscal): também entra no acerto
+  const difTransferido = r2((p.valorPago ?? p.liquidoPago) - p.liquidoPago);
+  const base = r2(p.fretePago - devido);
+  const diferenca = r2(base + difTransferido);
   const explicacao: ItemAcerto[] = [];
   if (p.valorPorTPago != null) {
     for (const l of linhas) {
@@ -198,10 +212,13 @@ export function diferencaDoPagamento(d: DadosFrete, p: PagamentoFrete, pagamento
       });
     }
     // centavos de arredondamento das toneladas da planilha
-    const resto = r2(diferenca - explicacao.reduce((s, e) => s + e.valor, 0));
+    const resto = r2(base - explicacao.reduce((s, e) => s + e.valor, 0));
     if (Math.abs(resto) >= 0.01) explicacao.push({ texto: 'Arredondamento das toneladas na planilha do pagamento (1 casa decimal)', valor: resto });
-  } else if (Math.abs(diferenca) >= 0.01) {
-    explicacao.push({ texto: `Frete pago ${real(p.fretePago)}; devido no período ${real(devido)}`, valor: diferenca });
+  } else if (Math.abs(base) >= 0.01) {
+    explicacao.push({ texto: `Frete do extrato ${real(p.fretePago)}; com as cargas de hoje, o devido no período é ${real(devido)}`, valor: base });
+  }
+  if (Math.abs(difTransferido) >= 0.01) {
+    explicacao.push({ texto: `Transferido ${real(p.valorPago ?? 0)}, o combinado (nota fiscal) era ${real(p.liquidoPago)}`, valor: difTransferido });
   }
   const jaAcertado = r2(pagamentos.flatMap((x) => x.acertos).filter((a) => a.pagamentoId === p.id).reduce((s, a) => s + a.valor, 0));
   return { pagamento: p, devido, toneladasReais, diferenca, explicacao, jaAcertado, pendente: r2(diferenca - jaAcertado) };
@@ -235,9 +252,12 @@ export function montarExtrato(
 ): Extrato {
   const cargas = cargasDoMotorista(d, motorista, periodo, taxas);
   const chave = chaveMotorista(motorista);
-  const anteriores = pagamentos.filter((p) => chaveMotorista(p.motorista) === chave && p.periodo.ate < periodo.de);
+  // só os já pagos geram acerto (o que ainda está aguardando nota ou pagamento não tem diferença a acertar)
+  const anteriores = pagamentos.filter((p) => chaveMotorista(p.motorista) === chave && p.periodo.ate < periodo.de && estaPago(p));
+  // o lançamento deste mesmo período (já informado) não conta como acerto feito: senão o extrato perde o desconto que ele mesmo leva
+  const outros = pagamentos.filter((p) => !(chaveMotorista(p.motorista) === chave && p.periodo.de === periodo.de && p.periodo.ate === periodo.ate));
   const pendentes = anteriores
-    .map((p) => diferencaDoPagamento(d, p, pagamentos, taxas))
+    .map((p) => diferencaDoPagamento(d, p, outros, taxas))
     // abaixo de R$ 1,00 é só arredondamento das toneladas da planilha: não vira acerto
     .filter((x) => Math.abs(x.pendente) >= LIMIAR_ACERTO)
     .sort((a, b) => a.pendente - b.pendente); // acréscimos (negativos) primeiro: aumentam o que dá para descontar
@@ -279,13 +299,21 @@ export function motoristasDoPeriodo(d: DadosFrete, periodo: Periodo, pagamentos:
   return [...nomes.values()].sort((a, b) => a.localeCompare(b, 'pt-BR'));
 }
 
-/** Registro do pagamento de um extrato (o que vai para o Firestore). */
-export function pagamentoDoExtrato(e: Extrato, pagoEm: string, observacoes = ''): Omit<PagamentoFrete, 'id'> {
+/** Lançamento já pago (registros antigos e importados não têm status: valem como pagos). */
+export function estaPago(p: Pick<PagamentoFrete, 'status'>): boolean {
+  return (p.status ?? 'pago') === 'pago';
+}
+
+/** Lançamento do extrato informado ao motorista (o que vai para o Firestore): aguarda a nota fiscal e o pagamento. */
+export function lancamentoDoExtrato(e: Extrato, informadoEm: string, observacoes = ''): Omit<PagamentoFrete, 'id'> {
   return {
     motorista: e.motorista,
     placa: e.placas.join(', '),
     periodo: e.periodo,
-    pagoEm,
+    status: 'informado',
+    informadoEm,
+    pagoEm: '',
+    valorPago: null,
     toneladasPagas: e.toneladas,
     valorPorTPago: null,
     fretePago: e.freteDevido,

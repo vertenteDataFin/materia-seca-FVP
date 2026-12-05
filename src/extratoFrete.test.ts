@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { diferencaDoPagamento, montarExtrato, motoristasDoPeriodo, pagamentoDoExtrato, type PagamentoFrete } from './extratoFrete';
+import { diferencaDoPagamento, lancamentoDoExtrato, montarExtrato, motoristasDoPeriodo, type PagamentoFrete } from './extratoFrete';
 import { lerPagamentosDaPlanilha } from './pagamentosPlanilha';
 import type { Carga, Talhao, Veiculo } from './tipos';
 
@@ -49,7 +49,7 @@ describe('extrato de frete por motorista', () => {
     expect([e.totalAcertos, e.aPagar, e.saldoParaProximo]).toEqual([130, 0, 72]);
     expect(e.acertos[0].motivo).toMatch(/^Desconto de R\$\s?202,00: no pagamento de 02\/12\/2026/);
     // registrado o pagamento de dezembro, o próximo extrato desconta só o que faltou
-    const pagoDez = { ...pagamentoDoExtrato(e, '2027-01-05'), id: 'p2' };
+    const pagoDez: PagamentoFrete = { ...lancamentoDoExtrato(e, '2027-01-02'), status: 'pago', pagoEm: '2027-01-05', id: 'p2' };
     expect(pagoDez.acertos).toEqual([{ pagamentoId: 'p1', valor: 130, motivo: e.acertos[0].motivo }]);
     const jan = montarExtrato(d, 'Sebastião David', { de: '2027-01-01', ate: '2027-01-31' }, [pagoNov, pagoDez]);
     expect(jan.acertos.map((a) => [a.pagamento.id, a.pendente])).toEqual([['p1', 72]]);
@@ -63,6 +63,24 @@ describe('extrato de frete por motorista', () => {
     expect(e.acertos[0].motivo).toMatch(/^Acréscimo de R\$\s?44,00/);
     const quase = { ...pagoNov, toneladasPagas: 18, fretePago: 274.4 };
     expect(montarExtrato(d, 'Sebastião David', dez, [{ ...quase, valorPorTPago: null }]).acertos).toHaveLength(0);
+  });
+
+  it('lançamento ainda sem pagamento não gera acerto; transferido diferente do combinado gera', () => {
+    const e = montarExtrato(d, 'Sebastião David', dez, []);
+    const informado: PagamentoFrete = { ...lancamentoDoExtrato(e, '2027-01-02'), id: 'p3' };
+    expect(informado).toMatchObject({ status: 'informado', pagoEm: '', liquidoPago: 130 });
+    const jan = { de: '2027-01-01', ate: '2027-01-31' };
+    expect(montarExtrato(d, 'Sebastião David', jan, [informado]).acertos).toHaveLength(0);
+    // o extrato do mesmo período, já informado com o desconto, continua mostrando o desconto
+    const comDesconto = montarExtrato(d, 'Sebastião David', dez, [pagoNov]);
+    const informadoDez: PagamentoFrete = { ...lancamentoDoExtrato(comDesconto, '2027-01-02'), id: 'p4' };
+    expect(montarExtrato(d, 'Sebastião David', dez, [pagoNov, informadoDez]).totalAcertos).toBe(130);
+    // pago só R$ 100 dos R$ 130 combinados: faltam R$ 30, acrescentados no próximo
+    const pagoMenos: PagamentoFrete = { ...informado, status: 'pago', pagoEm: '2027-01-10', valorPago: 100 };
+    const x = diferencaDoPagamento(d, pagoMenos, [pagoMenos]);
+    expect([x.diferenca, x.explicacao.map((i) => i.valor)]).toEqual([-30, [-30]]);
+    expect(x.explicacao[0].texto).toMatch(/Transferido R\$\s?100,00, o combinado \(nota fiscal\) era R\$\s?130,00/);
+    expect(montarExtrato(d, 'Sebastião David', jan, [pagoMenos]).acertos[0].pendente).toBe(-30);
   });
 
   it('motoristas do período: os que têm carga e os com acerto pendente', () => {
