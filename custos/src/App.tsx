@@ -15,6 +15,7 @@ import {
   type PagamentoFrete,
 } from '../../src/extratoFrete';
 import { lerXlsxPagamentos } from '../../src/pagamentosPlanilha';
+import { lerArquivoPagamento } from '../../src/relatorioPagamento';
 import { fimDoMes, type Periodo } from '../../src/periodo';
 import { TAXAS_PADRAO } from '../../src/relatorioPagamento';
 import { fmt, fmtData, hoje } from '../../src/util';
@@ -29,6 +30,7 @@ import {
   type DadosCustos,
 } from './dados';
 import { compartilharOuBaixar, gerarImagemExtrato } from './imagemExtrato';
+import { baixarExtratosPdf } from './pdfExtrato';
 
 const real = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
@@ -140,9 +142,18 @@ function bancoDe(dados: DadosCustos, motorista: string) {
   return { banco: (cad ?? {}) as Partial<DadosBancariosMotorista>, cadastrado, sugestao };
 }
 
-/** Lançamento do motorista neste mesmo período, se houver. */
-const lancamentoDe = (dados: DadosCustos, motorista: string, p: Periodo) =>
-  dados.pagamentos.find((x) => chaveMotorista(x.motorista) === chaveMotorista(motorista) && x.periodo.de === p.de && x.periodo.ate === p.ate);
+/**
+ * Lançamento do motorista para este período: o de período igual; ou um de dentro do período que cubra todas as cargas
+ * dele (ex.: mês de novembro e o fechamento de 17/11 a 30/11).
+ */
+function lancamentoDe(dados: DadosCustos, motorista: string, p: Periodo, e?: Extrato): PagamentoFrete | undefined {
+  const dele = dados.pagamentos.filter((x) => chaveMotorista(x.motorista) === chaveMotorista(motorista));
+  const igual = dele.find((x) => x.periodo.de === p.de && x.periodo.ate === p.ate);
+  if (igual || !e?.cargas.length) return igual;
+  return dele.find(
+    (x) => x.periodo.de >= p.de && x.periodo.ate <= p.ate && e.cargas.every((c) => c.saidaEm.slice(0, 10) >= x.periodo.de && c.saidaEm.slice(0, 10) <= x.periodo.ate),
+  );
+}
 
 function textoSituacao(l: PagamentoFrete | undefined): { texto: string; classe: string } {
   if (!l) return { texto: 'a informar', classe: 'sit-pendente' };
@@ -162,17 +173,58 @@ export function Extratos({ dados, usuario }: { dados: DadosCustos; usuario: stri
   const [aberto, setAberto] = useState<string | null>(null);
   const [diesel, setDiesel] = useState<Record<string, string>>({});
   const [gerando, setGerando] = useState(false);
+  const [msgImport, setMsgImport] = useState('');
+  const arquivo = useRef<HTMLInputElement>(null);
+  const [pagoEmImport, setPagoEmImport] = useState(() => hoje());
   const extratos = useMemo(
     () => motoristasDoPeriodo(dados, periodo, dados.pagamentos).map((m) => montarExtrato(dados, m, periodo, dados.pagamentos, numero(diesel[m] ?? '') ?? 0)),
     [dados, periodo, diesel],
   );
-  const totais = extratos.reduce((s, e) => ({ t: s.t + e.toneladas, frete: s.frete + e.freteDevido, acertos: s.acertos + e.totalAcertos, pagar: s.pagar + e.aPagar }), { t: 0, frete: 0, acertos: 0, pagar: 0 });
-  async function imagensDeTodos() {
+  // total a pagar: só o que ainda não foi pago; o já pago aparece à parte
+  const totais = extratos.reduce(
+    (s, e) => {
+      const l = lancamentoDe(dados, e.motorista, e.periodo, e);
+      const pago = l && estaPago(l) ? (l.valorPago ?? l.liquidoPago) : null;
+      return { t: s.t + e.toneladas, frete: s.frete + e.freteDevido, acertos: s.acertos + e.totalAcertos, pagar: s.pagar + (pago == null ? e.aPagar : 0), pago: s.pago + (pago ?? 0) };
+    },
+    { t: 0, frete: 0, acertos: 0, pagar: 0, pago: 0 },
+  );
+  async function pdfDeTodos() {
     setGerando(true);
     try {
-      await compartilharOuBaixar(await imagensDe(dados, extratos), 'Extratos de frete');
+      await baixarExtratosPdf(
+        extratos.map((e) => {
+          const l = lancamentoDe(dados, e.motorista, e.periodo, e);
+          return { e, banco: bancoDe(dados, e.motorista).banco, fechamento: l && estaPago(l) ? diferencaDoPagamento(dados, l, dados.pagamentos) : null };
+        }),
+        `Extratos de frete ${periodo.de} a ${periodo.ate}.pdf`,
+      );
     } finally {
       setGerando(false);
+    }
+  }
+  // período sem nenhum lançamento: oferece registrar o fechamento feito fora do app (planilha)
+  const semLancamentos = extratos.length > 0 && !extratos.some((e) => lancamentoDe(dados, e.motorista, e.periodo, e));
+  async function importarFechamento(f: File) {
+    setMsgImport('');
+    try {
+      const r = await lerXlsxPagamentos(await f.arrayBuffer(), dados, periodo, pagoEmImport);
+      if (!r.pagamentos.length) throw new Error('nenhum pagamento na planilha.');
+      const avisos = r.avisos.length ? `\n\nAvisos:\n${r.avisos.join('\n')}` : '';
+      if (!confirm(`Registrar ${r.pagamentos.length} pagamento(s) de ${fmtData(periodo.de)} a ${fmtData(periodo.ate)}, pagos em ${fmtData(pagoEmImport)}, e os dados bancários da planilha?${avisos}`)) return;
+      for (const p of r.pagamentos) await gravarPagamento(p, usuario);
+      let nBanco = 0;
+      for (const p of r.pagamentos) {
+        const b = r.bancoPorPlaca.get(p.placa);
+        if (!b || bancoDe(dados, p.motorista).cadastrado) continue;
+        await salvarBancarios(p.motorista, { nomeNota: b.nomeNota, cnpj: b.cnpj, nomeConta: b.nomeConta, banco: b.banco, agencia: b.agencia, conta: b.conta, pix: '' });
+        nBanco++;
+      }
+      setMsgImport(`${r.pagamentos.length} pagamento(s) registrados${nBanco ? ` e dados bancários de ${nBanco} motorista(s)` : ''}.`);
+    } catch (e) {
+      setMsgImport(`Não foi possível importar: ${(e as Error).message}`);
+    } finally {
+      if (arquivo.current) arquivo.current.value = '';
     }
   }
 
@@ -180,7 +232,7 @@ export function Extratos({ dados, usuario }: { dados: DadosCustos; usuario: stri
     <section className="cartao">
       <div className="cabecalho">
         <h2>Extratos por motorista</h2>
-        {extratos.length > 0 && <button onClick={imagensDeTodos} disabled={gerando}>{gerando ? 'Gerando…' : 'Imagens de todos'}</button>}
+        {extratos.length > 0 && <button onClick={pdfDeTodos} disabled={gerando}>{gerando ? 'Gerando…' : 'PDF de todos'}</button>}
       </div>
       {campos}
       <p className="dica">
@@ -191,6 +243,19 @@ export function Extratos({ dados, usuario }: { dados: DadosCustos; usuario: stri
         <strong>Fluxo:</strong> imagem do extrato ao motorista → marcar como informado → ele emite a nota fiscal no valor a pagar → registrar a nota → registrar o pagamento
         (quanto e quando).
       </p>
+      {semLancamentos && (
+        <div className="importar-fechamento">
+          <strong>Este período já foi pago fora do app?</strong> (como o primeiro fechamento, de 17/11 a 30/11) Escolha a planilha do pagamento (ex.: <em>Colheita - pagamento
+          por caminhao 2026-11-17 a 2026-11-30.xlsx</em>, pago em 02/12) para registrar o que cada motorista recebeu (toneladas, R$/t, diesel). A diferença para o cálculo certo
+          aparece aqui e é descontada no próximo extrato. Os dados bancários entram pela aba Notas e pagamentos.
+          <div className="campos-periodo">
+            <label>Pago em<input type="date" value={pagoEmImport} onChange={(ev) => setPagoEmImport(ev.target.value)} /></label>
+            <button onClick={() => arquivo.current?.click()}>Escolher planilha do pagamento</button>
+            <input ref={arquivo} type="file" accept=".xlsx" hidden onChange={(ev) => ev.target.files?.[0] && importarFechamento(ev.target.files[0])} />
+          </div>
+        </div>
+      )}
+      {msgImport && <p className="mudo">{msgImport}</p>}
       {!extratos.length ? (
         <p className="vazio">Nenhuma carga nem acerto pendente neste período.</p>
       ) : (
@@ -216,7 +281,7 @@ export function Extratos({ dados, usuario }: { dados: DadosCustos; usuario: stri
             <tr>
               <td>Todos</td><td></td><td className="n">{fmt(totais.t, 1)}</td><td className="n">{real(totais.frete)}</td>
               <td className="n">{totais.acertos > 0 ? `− ${real(totais.acertos)}` : totais.acertos < 0 ? `+ ${real(-totais.acertos)}` : '—'}</td>
-              <td className="n">{real(totais.pagar)}</td><td></td>
+              <td className="n">{real(totais.pagar)}{totais.pago > 0 && <div className="mudo"><small>já pago {real(totais.pago)}</small></div>}</td><td></td>
             </tr>
           </tfoot>
         </table>
@@ -228,8 +293,10 @@ export function Extratos({ dados, usuario }: { dados: DadosCustos; usuario: stri
 function ExtratoLinha({ dados, e, aberto, alternar, diesel, setDiesel, usuario }: {
   dados: DadosCustos; e: Extrato; aberto: boolean; alternar: () => void; diesel: string; setDiesel: (v: string) => void; usuario: string;
 }) {
-  const lanc = lancamentoDe(dados, e.motorista, e.periodo);
+  const lanc = lancamentoDe(dados, e.motorista, e.periodo, e);
   const sit = textoSituacao(lanc);
+  // período já pago (ex.: primeiro fechamento, pela planilha): mostra o fechamento e a diferença para o cálculo certo
+  const fech = lanc && estaPago(lanc) ? diferencaDoPagamento(dados, lanc, dados.pagamentos) : null;
   const [msg, setMsg] = useState('');
   const [gerando, setGerando] = useState(false);
   async function imagem() {
@@ -257,7 +324,21 @@ function ExtratoLinha({ dados, e, aberto, alternar, diesel, setDiesel, usuario }
         <td className="n">{fmt(e.toneladas, 1)}</td>
         <td className="n">{real(e.freteDevido)}</td>
         <td className={`n ${e.totalAcertos > 0 ? 'desconto' : e.totalAcertos < 0 ? 'acrescimo' : ''}`}>{e.totalAcertos ? (e.totalAcertos > 0 ? `− ${real(e.totalAcertos)}` : `+ ${real(-e.totalAcertos)}`) : '—'}</td>
-        <td className="n"><strong>{real(e.aPagar)}</strong>{e.saldoParaProximo > 0 && <div className="mudo"><small>+ {real(e.saldoParaProximo)} a descontar depois</small></div>}</td>
+        <td className="n">
+          {fech ? (
+            <>
+              <span className="mudo">pago</span> <strong>{real(fech.pagamento.valorPago ?? fech.pagamento.liquidoPago)}</strong>
+              {Math.abs(fech.diferenca) >= LIMIAR_ACERTO && (
+                <div className={fech.diferenca > 0 ? 'desconto' : 'acrescimo'}><small>recebeu {real(Math.abs(fech.diferenca))} a {fech.diferenca > 0 ? 'mais' : 'menos'}</small></div>
+              )}
+            </>
+          ) : (
+            <>
+              <strong>{real(e.aPagar)}</strong>
+              {e.saldoParaProximo > 0 && <div className="mudo"><small>+ {real(e.saldoParaProximo)} a descontar depois</small></div>}
+            </>
+          )}
+        </td>
         <td><span className={`situacao ${sit.classe}`}>{sit.texto}</span></td>
       </tr>
       {aberto && (
@@ -273,6 +354,7 @@ function ExtratoLinha({ dados, e, aberto, alternar, diesel, setDiesel, usuario }
                 </tbody>
               </table>
               <div className="lado-a-lado">
+                {fech ? <Fechamento x={fech} /> : (
                 <div className="conta">
                   <div><span>Frete das cargas do período</span><strong>{real(e.freteDevido)}</strong></div>
                   <div>
@@ -287,6 +369,7 @@ function ExtratoLinha({ dados, e, aberto, alternar, diesel, setDiesel, usuario }
                   ))}
                   <div className="total"><span>Valor a pagar (nota fiscal)</span><strong>{real(e.aPagar)}</strong></div>
                 </div>
+                )}
                 <FormBanco key={e.motorista} dados={dados} motorista={e.motorista} />
               </div>
               {e.acertos.length > 0 && (
@@ -312,7 +395,7 @@ function ExtratoLinha({ dados, e, aberto, alternar, diesel, setDiesel, usuario }
                 </table>
               </details>
               <div className="acoes">
-                <button onClick={imagem} disabled={gerando}>{gerando ? 'Gerando…' : 'Imagem do extrato'}</button>
+                {!fech && <button onClick={imagem} disabled={gerando}>{gerando ? 'Gerando…' : 'Imagem do extrato'}</button>}
                 {!lanc && <button className="primario" onClick={informar}>Marcar como informado ao motorista</button>}
               </div>
               {lanc && (
@@ -329,6 +412,35 @@ function ExtratoLinha({ dados, e, aberto, alternar, diesel, setDiesel, usuario }
         </tr>
       )}
     </>
+  );
+}
+
+/** Fechamento de um período já pago: o que foi pago e a diferença para o cálculo certo (vai para o próximo extrato). */
+function Fechamento({ x }: { x: ReturnType<typeof diferencaDoPagamento> }) {
+  const p = x.pagamento;
+  return (
+    <div className="conta fechamento">
+      <h4>Fechamento registrado{p.origem === 'planilha' ? ' (planilha do pagamento)' : ''}</h4>
+      <div><span>{p.valorPorTPago != null ? `Frete pago: ${fmt(p.toneladasPagas, 1)} t a ${real(p.valorPorTPago)}/t` : 'Frete pago'}</span><strong>{real(p.fretePago)}</strong></div>
+      {p.diesel > 0 && <div><span>(−) Diesel</span><strong>− {real(p.diesel)}</strong></div>}
+      {p.acertos.map((a) => (
+        <div key={a.pagamentoId} className={a.valor >= 0 ? 'desconto' : 'acrescimo'}><span>{a.valor >= 0 ? '(−) Desconto de pagamento anterior' : '(+) Acréscimo de pagamento anterior'}</span><strong>{a.valor >= 0 ? `− ${real(a.valor)}` : `+ ${real(-a.valor)}`}</strong></div>
+      ))}
+      <div className="total"><span>Líquido pago{p.pagoEm ? ` em ${fmtData(p.pagoEm)}` : ''}</span><strong>{real(p.valorPago ?? p.liquidoPago)}</strong></div>
+      <div><span>Frete correto do período (faixa de cada talhão)</span><strong>{real(x.devido)}</strong></div>
+      {Math.abs(x.diferenca) >= LIMIAR_ACERTO ? (
+        <>
+          <div className={x.diferenca > 0 ? 'desconto' : 'acrescimo'}>
+            <span>Recebeu a {x.diferenca > 0 ? 'mais (descontado no próximo pagamento)' : 'menos (acrescentado no próximo pagamento)'}</span>
+            <strong>{real(Math.abs(x.diferenca))}</strong>
+          </div>
+          <p className="explicacao">{x.explicacao.map((i) => `• ${i.texto} = ${real(Math.abs(i.valor))}${i.valor < 0 ? ' a menos' : ' a mais'}`).join('\n')}</p>
+          {x.jaAcertado !== 0 && <p className="mudo">Já acertado em pagamentos seguintes: {real(x.jaAcertado)}.</p>}
+        </>
+      ) : (
+        <div><span>Diferença</span><strong>ok</strong></div>
+      )}
+    </div>
   );
 }
 
@@ -443,6 +555,58 @@ function AcoesLancamento({ l }: { l: PagamentoFrete }) {
   );
 }
 
+/**
+ * Dados bancários a partir de uma planilha com Placa, Nome da nota, CNPJ, Nome da conta, Banco, Agencia e Conta (ex.: "Colheita -
+ * peso liquido por caminhao mes 1126.xlsx"): cada motorista que dirigiu o caminhão recebe os dados da conta do caminhão,
+ * se ainda não tiver os seus.
+ */
+function ImportarBancos({ dados }: { dados: DadosCustos }) {
+  const arquivo = useRef<HTMLInputElement>(null);
+  const [msg, setMsg] = useState('');
+  async function ler(f: File) {
+    setMsg('');
+    try {
+      const porPlaca = await lerArquivoPagamento(f);
+      const pares: { motorista: string; placa: string }[] = [];
+      for (const c of dados.cargas) {
+        const placa = normalizarPlaca(c.placa);
+        const motorista = c.motorista || dados.veiculos.find((v) => normalizarPlaca(v.placa) === placa)?.motorista || '';
+        if (motorista && porPlaca.has(placa) && !pares.some((x) => chaveMotorista(x.motorista) === chaveMotorista(motorista))) pares.push({ motorista, placa });
+      }
+      const novos = pares.filter(({ motorista, placa }) => {
+        const b = porPlaca.get(placa)!;
+        return !bancoDe(dados, motorista).cadastrado && [b.nomeNota, b.cnpj, b.nomeConta, b.banco, b.agencia, b.conta].some(Boolean);
+      });
+      if (!novos.length) {
+        setMsg('Nenhum motorista sem dados bancários com dados na planilha.');
+        return;
+      }
+      if (!confirm(`Gravar os dados bancários da planilha para ${novos.length} motorista(s) (${novos.map((n) => n.motorista).join(', ')})? Quem já tem dados cadastrados não muda.`)) return;
+      for (const { motorista, placa } of novos) {
+        const b = porPlaca.get(placa)!;
+        await salvarBancarios(motorista, { nomeNota: b.nomeNota, cnpj: b.cnpj, nomeConta: b.nomeConta, banco: b.banco, agencia: b.agencia, conta: b.conta, pix: '' });
+      }
+      setMsg(`Dados bancários de ${novos.length} motorista(s) gravados. Confira cada um no extrato (caminhão com substituto: a conta é a do caminhão).`);
+    } catch (e) {
+      setMsg(`Não foi possível ler: ${(e as Error).message}`);
+    } finally {
+      if (arquivo.current) arquivo.current.value = '';
+    }
+  }
+  return (
+    <div className="importar">
+      <h3>Importar dados bancários (planilha)</h3>
+      <p className="dica">
+        Planilha com as colunas Placa, Nome da nota, CNPJ, Nome da conta, Banco, Agencia e Conta (ex.: <em>Colheita - peso liquido por caminhao mes 1126.xlsx</em>). Cada
+        motorista que dirigiu o caminhão recebe os dados da conta do caminhão, se ainda não tiver os seus; depois dá para editar no extrato.
+      </p>
+      <button onClick={() => arquivo.current?.click()}>Escolher planilha</button>
+      <input ref={arquivo} type="file" accept=".xlsx" hidden onChange={(e) => e.target.files?.[0] && ler(e.target.files[0])} />
+      {msg && <p className="mudo">{msg}</p>}
+    </div>
+  );
+}
+
 export function Pagamentos({ dados, usuario }: { dados: DadosCustos; usuario: string }) {
   const arquivo = useRef<HTMLInputElement>(null);
   const [periodo, setPeriodo] = useState<Periodo>({ de: '2026-11-17', ate: '2026-11-30' });
@@ -519,6 +683,8 @@ export function Pagamentos({ dados, usuario }: { dados: DadosCustos; usuario: st
           </tbody>
         </table>
       )}
+
+      <ImportarBancos dados={dados} />
 
       <div className="importar">
         <h3>Importar pagamentos já feitos (planilha)</h3>

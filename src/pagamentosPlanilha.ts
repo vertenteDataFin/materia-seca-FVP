@@ -4,7 +4,7 @@ import { normalizarPlaca } from './colheita';
 import { chaveMotorista, motoristaDaCarga, type PagamentoFrete } from './extratoFrete';
 import type { Periodo } from './periodo';
 import { veiculoDaPlaca } from './placas';
-import { cabecalho, formulaDe, numeroDe, textoDe, type CelulaLida } from './relatorioPagamento';
+import { cabecalho, formulaDe, lerInfoPagamento, numeroDe, textoDe, type CelulaLida, type InfoPagamento } from './relatorioPagamento';
 import type { Dados } from './tipos';
 
 /**
@@ -16,6 +16,8 @@ import type { Dados } from './tipos';
 export interface LeituraPagamentos {
   pagamentos: Omit<PagamentoFrete, 'id'>[];
   avisos: string[];
+  /** Dados bancários por placa (parte de cima da planilha: Nome da nota, CNPJ, Banco, Agência, Conta), se houver. */
+  bancoPorPlaca: Map<string, InfoPagamento>;
 }
 
 interface LinhaPlanilha {
@@ -105,7 +107,14 @@ export function lerPagamentosDaPlanilha(
       });
     });
   }
-  return { pagamentos: pagamentos.map((p) => (p.observacoes ? p : (({ observacoes: _o, ...r }) => r)(p))), avisos };
+  // dados bancários: a primeira tabela da planilha (cabeçalho com Placa) traz nota, CNPJ e conta por caminhão
+  let bancoPorPlaca = new Map<string, InfoPagamento>();
+  try {
+    bancoPorPlaca = lerInfoPagamento(linhas);
+  } catch {
+    /* planilha sem dados bancários */
+  }
+  return { pagamentos: pagamentos.map((p) => (p.observacoes ? p : (({ observacoes: _o, ...r }) => r)(p))), avisos, bancoPorPlaca };
 }
 
 /** Lê a planilha (primeira aba). */

@@ -241,6 +241,8 @@ export function lerInfoPagamento(linhas: CelulaLida[][]): Map<string, InfoPagame
 
   const r = new Map<string, InfoPagamento>();
   for (const l of linhas.slice(iCab + 1)) {
+    // fim da tabela (a planilha do fechamento tem outra tabela embaixo, sem dados bancários)
+    if (/^todos$/i.test(textoDe(l[0]))) break;
     const placa = normalizarPlaca(textoDe(em(l, iPlaca)));
     if (!placa) continue;
     const vValor = em(l, iValor);
