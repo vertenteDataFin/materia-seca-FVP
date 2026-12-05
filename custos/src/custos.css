@@ -125,11 +125,23 @@ tr.clicavel > td:first-child { white-space: nowrap; }
 .fechamento .explicacao { white-space: pre-line; font-size: 0.86rem; color: #333; margin: 0.3rem 0 0; }
 .importar-fechamento { background: #fff8e6; border: 1px solid #f0d9a0; border-radius: 10px; padding: 0.6rem 0.9rem; margin: 0.5rem 0; font-size: 0.9rem; }
 
-/* celular: a lista de extratos sem frete e descontos (aparecem no extrato aberto) */
-@media (max-width: 760px) {
+/* tela estreita (janela pequena, tablet, celular): a lista de extratos sem frete e descontos (aparecem no extrato aberto) */
+@media (max-width: 1050px) {
   .tabela.extratos > thead th:nth-child(4), .tabela.extratos > thead th:nth-child(5),
   .tabela.extratos > tbody > tr.clicavel > td:nth-child(4), .tabela.extratos > tbody > tr.clicavel > td:nth-child(5),
   .tabela.extratos > tfoot td:nth-child(4), .tabela.extratos > tfoot td:nth-child(5) { display: none; }
   .tabela.extratos .situacao { white-space: normal; }
   tr.clicavel > td:first-child { white-space: normal; }
+}
+
+/* nada passa da largura do cartão: a tabela das cargas rola dentro dele */
+.extrato { min-width: 0; }
+.extrato details { overflow-x: auto; }
+.tabela.extratos { table-layout: auto; }
+@media (max-width: 1050px) {
+  .extrato > .tabela.compacta th:nth-child(2), .extrato > .tabela.compacta td:nth-child(2) { display: none; }
+  .lado-a-lado > * { flex-basis: 300px; }
+  .passo { grid-template-columns: 1fr; }
+  .passo > strong { grid-row: auto; padding-top: 0; }
+  .passo > :not(strong) { grid-column: 1; }
 }
