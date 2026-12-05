@@ -67,6 +67,8 @@ export interface PagamentoFrete {
   origem: 'planilha' | 'app';
   /** Lançado por caminhão (motorista = titular; inclui as cargas dos substitutos). Ausente nos antigos, um por motorista. */
   porCaminhao?: boolean;
+  /** Fechamento feito pela conta corrente: o valor da nota é o saldo da conta (sem acerto automático). */
+  contaCorrente?: boolean;
   observacoes?: string;
   criadoEm?: string;
 }
@@ -253,6 +255,8 @@ export function porTalhao(cargas: CargaExtrato[]): LinhaTalhaoExtrato[] {
  *  - toneladas: pago sobre mais (ou menos) toneladas do que as transportadas (ex.: carga lançada errada na balança).
  */
 export function diferencaDoPagamento(d: DadosFrete, p: PagamentoFrete, pagamentos: PagamentoFrete[], taxas: TaxasFrete = TAXAS_PADRAO): DiferencaPagamento {
+  // fechamento pela conta corrente: o saldo da conta já leva qualquer diferença
+  if (p.contaCorrente) return { pagamento: p, devido: p.liquidoPago, toneladasReais: 0, diferenca: 0, explicacao: [], jaAcertado: 0, pendente: 0 };
   const cargas = cargasDoPagamento(d, p, taxas);
   const linhas = porTalhao(cargas);
   const devido = r2(cargas.reduce((s, c) => s + c.valor, 0));
@@ -457,6 +461,19 @@ export interface LinhaConta {
   saldo: number;
   /** Só informação (nota informada, pagamento programado): não entra no saldo. */
   informativa?: boolean;
+  /** Lançamento feito à mão na conta (pode ser excluído). */
+  manualId?: string;
+}
+
+/** Desconto ou acréscimo lançado à mão na conta corrente do caminhão (diesel, adiantamento, ajuste...). */
+export interface LancamentoConta {
+  id: string;
+  /** Titular do caminhão. */
+  motorista: string;
+  data: string;
+  tipo: 'desconto' | 'acrescimo';
+  valor: number;
+  obs: string;
 }
 
 /** Valor da nota acima do que o extrato dava (erro de cálculo), num lançamento. */
@@ -464,8 +481,26 @@ function erroNota(p: PagamentoFrete): number {
   return r2(p.liquidoPago - (p.fretePago - p.diesel + totalAjustes(p.ajustes) - p.acertos.reduce((s, a) => s + a.valor, 0)));
 }
 
-export function contaCorrente(d: DadosFrete, titular: string, pagamentos: PagamentoFrete[], ate = '9999-12-31', taxas: TaxasFrete = TAXAS_PADRAO): LinhaConta[] {
+export function contaCorrente(
+  d: DadosFrete,
+  titular: string,
+  pagamentos: PagamentoFrete[],
+  ate = '9999-12-31',
+  taxas: TaxasFrete = TAXAS_PADRAO,
+  manuais: LancamentoConta[] = [],
+): LinhaConta[] {
   const linhas: Omit<LinhaConta, 'saldo'>[] = [];
+  for (const m of manuais) {
+    if (chaveMotorista(m.motorista) !== chaveMotorista(titular) || m.data > ate || !(m.valor > 0)) continue;
+    linhas.push({
+      data: m.data,
+      tipo: m.tipo,
+      descricao: `${m.tipo === 'desconto' ? 'Desconto' : 'Acréscimo'}${m.obs ? `: ${m.obs}` : ''}`,
+      credito: m.tipo === 'acrescimo' ? r2(m.valor) : 0,
+      debito: m.tipo === 'desconto' ? r2(m.valor) : 0,
+      manualId: m.id,
+    });
+  }
   // frete: uma linha por dia, com os talhões
   const porDia = new Map<string, CargaExtrato[]>();
   for (const c of cargasDoMotorista(d, titular, { de: '0000-01-01', ate }, taxas)) {
@@ -492,6 +527,25 @@ export function contaCorrente(d: DadosFrete, titular: string, pagamentos: Pagame
     const nota = p.notaFiscal?.numero ? `nota ${p.notaFiscal.numero}` : '';
     const dataLanc = p.informadoEm || p.pagoEm || p.periodo.ate;
     if (dataLanc > ate && (!estaPago(p) || (p.pagoEm || p.periodo.ate) > ate)) continue;
+    if (p.contaCorrente) {
+      // fechamento da conta: só o pagamento mexe no saldo
+      const fech = `fechamento até ${fmtData(p.periodo.ate)}`;
+      if (estaPago(p)) {
+        const data = p.pagoEm || p.periodo.ate;
+        if (data <= ate) linhas.push({ data, tipo: 'pagamento', descricao: `Pagamento${quem}`, detalhe: [fech, nota].filter(Boolean).join(' · '), credito: 0, debito: r2(p.valorPago ?? p.liquidoPago) });
+      } else {
+        linhas.push({
+          data: dataLanc,
+          tipo: 'programado',
+          descricao: p.aPagarEm ? `A pagar ${real(p.valorAPagar ?? p.liquidoPago)} em ${fmtData(p.aPagarEm)}` : `Nota a emitir: ${real(p.liquidoPago)}`,
+          detalhe: [fech, nota ? `nota ${p.notaFiscal!.numero} de ${real(p.liquidoPago)}` : 'aguardando nota fiscal'].join(' · '),
+          credito: 0,
+          debito: 0,
+          informativa: true,
+        });
+      }
+      continue;
+    }
     if (p.diesel > 0) linhas.push({ data: dataLanc, tipo: 'diesel', descricao: `Diesel${quem}`, detalhe: `descontado no pagamento das ${ref}`, credito: 0, debito: r2(p.diesel) });
     for (const a of p.ajustes ?? []) {
       linhas.push({
@@ -549,4 +603,77 @@ export function contaCorrente(d: DadosFrete, titular: string, pagamentos: Pagame
     saldo = r2(saldo + l.credito - l.debito);
     return { ...l, saldo };
   });
+}
+/** Situação da conta para um novo fechamento até a data: o que o motorista deve faturar agora. */
+export interface FechamentoConta {
+  titular: string;
+  /** Primeiro dia ainda não fechado (dia seguinte ao último fechamento ou lançamento). */
+  desde: string;
+  ate: string;
+  saldoAnterior: number;
+  /** Lançamentos da conta de "desde" até "ate" (sem os informativos). */
+  movimentos: LinhaConta[];
+  /** Saldo da conta na data (fretes − descontos − pagamentos feitos). */
+  saldo: number;
+  /** Notas já informadas e ainda não pagas: saem do valor desta nota. */
+  abertos: PagamentoFrete[];
+  /** Valor da nota deste fechamento = saldo − notas em aberto. */
+  valorNota: number;
+}
+
+export function fechamentoDaConta(
+  d: DadosFrete,
+  titular: string,
+  pagamentos: PagamentoFrete[],
+  manuais: LancamentoConta[],
+  ate: string,
+  taxas: TaxasFrete = TAXAS_PADRAO,
+): FechamentoConta {
+  const chave = chaveMotorista(titular);
+  const doCaminhao = pagamentos.filter((p) => chaveMotorista(responsavelDoPagamento(d, p)) === chave);
+  const ultimo = doCaminhao.map((p) => p.periodo.ate).filter((x) => x < ate).sort().pop();
+  const desde = ultimo ? proximoDia(ultimo) : '0000-01-01';
+  const linhas = contaCorrente(d, titular, pagamentos, ate, taxas, manuais).filter((l) => !l.informativa);
+  const antes = linhas.filter((l) => l.data < desde);
+  const saldoAnterior = antes.length ? antes[antes.length - 1].saldo : 0;
+  const saldo = linhas.length ? linhas[linhas.length - 1].saldo : 0;
+  const abertos = doCaminhao.filter((p) => !estaPago(p) && (p.informadoEm || p.periodo.ate) <= ate);
+  return {
+    titular,
+    desde,
+    ate,
+    saldoAnterior,
+    movimentos: linhas.filter((l) => l.data >= desde),
+    saldo,
+    abertos,
+    valorNota: r2(saldo - abertos.reduce((s, p) => s + p.liquidoPago, 0)),
+  };
+}
+
+function proximoDia(data: string): string {
+  const dt = new Date(`${data}T12:00:00`);
+  dt.setDate(dt.getDate() + 1);
+  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+}
+
+/** Lançamento do fechamento da conta (o que vai para o Firestore): informado ao motorista, aguarda nota e pagamento. */
+export function lancamentoDaConta(f: FechamentoConta, placa: string, informadoEm: string, valorNota = f.valorNota): Omit<PagamentoFrete, 'id'> {
+  return {
+    motorista: f.titular,
+    placa,
+    periodo: { de: f.desde === '0000-01-01' ? (f.movimentos[0]?.data ?? f.ate) : f.desde, ate: f.ate },
+    status: 'informado',
+    informadoEm,
+    pagoEm: '',
+    valorPago: null,
+    toneladasPagas: 0,
+    valorPorTPago: null,
+    fretePago: r2(valorNota),
+    diesel: 0,
+    acertos: [],
+    liquidoPago: r2(valorNota),
+    origem: 'app',
+    porCaminhao: true,
+    contaCorrente: true,
+  };
 }

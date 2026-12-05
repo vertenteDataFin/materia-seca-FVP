@@ -199,5 +199,25 @@ tr.clicavel > td:first-child { white-space: nowrap; }
   .livro-rolagem { max-width: calc(100vw - 2.5rem); }
 }
 
-.tabela.livro td small { white-space: pre-line; }
+.tabela.livro td:nth-child(2) small { white-space: pre-line; }
 .tabela.livro tr.l-ajuste td { background: #fdf1ef; }
+
+/* conta do caminhão aberta: extrato corrido, lançamento à mão, notas em aberto e novo fechamento */
+.conta-caminhao { display: grid; gap: 0.8rem; padding: 0.3rem 0; }
+.novo-lancamento { display: flex; flex-wrap: wrap; gap: 0.5rem 0.7rem; align-items: flex-end; background: #fff; border: 1px solid var(--borda); border-left: 4px solid var(--vermelho); border-radius: 10px; padding: 0.6rem 0.8rem; }
+.novo-lancamento.acrescimo { border-left-color: var(--verde); }
+.novo-lancamento > strong { align-self: center; }
+.novo-lancamento label.obs { flex: 1 1 14rem; }
+.novo-lancamento label.obs input { width: 100%; }
+.novo-lancamento input.numero { width: 7rem; text-align: right; }
+.nota-aberta { display: grid; gap: 0.4rem; }
+.nota-aberta h4 { margin: 0; font-size: 0.95rem; }
+.fechamento-conta h4 { margin: 0 0 0.3rem; }
+.fechamento-conta > .linha-ate label { display: flex; align-items: center; gap: 0.5rem; font-weight: 600; color: var(--mudo); flex: 0 0 auto; }
+.fechamento-conta .campos-etapa, .fechamento-conta .acoes-etapa { margin-top: 0.5rem; }
+.fechamento-conta > .campos-etapa { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); justify-content: stretch; }
+.fechamento-conta > .acoes-etapa { display: flex; justify-content: flex-start; flex-wrap: wrap; }
+.fechamento-conta > .campos-etapa label { display: grid; }
+.fechamento-conta > div.mudo { font-size: 0.9rem; }
+.tabela.livro button.excluir { margin-left: 0.4rem; font-size: 1.1rem; line-height: 1; text-decoration: none; }
+.tabela.contas td .situacao { margin: 0.1rem 0.2rem 0.1rem 0; }

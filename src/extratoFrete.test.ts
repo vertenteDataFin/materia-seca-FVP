@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { contaCorrente, corrigirValorInformado, diferencaDoPagamento, lancamentoDoExtrato, montarExtrato, motoristasDoPeriodo, type PagamentoFrete } from './extratoFrete';
+import { contaCorrente, corrigirValorInformado, fechamentoDaConta, lancamentoDaConta, diferencaDoPagamento, lancamentoDoExtrato, montarExtrato, motoristasDoPeriodo, type PagamentoFrete } from './extratoFrete';
 import { lerPagamentosDaPlanilha } from './pagamentosPlanilha';
 import type { Carga, Talhao, Veiculo } from './tipos';
 
@@ -118,6 +118,25 @@ describe('extrato de frete por motorista', () => {
     const prog: PagamentoFrete = { ...lancamentoDoExtrato(e, '2026-12-05'), id: 'p9', aPagarEm: '2026-12-10', valorAPagar: 0 };
     const c2 = contaCorrente(d, 'Sebastião David', [pagoNov, prog]);
     expect(c2[c2.length - 1]).toMatchObject({ tipo: 'programado', informativa: true, saldo: -72 });
+  });
+
+  it('fechamento pela conta corrente: valor da nota = saldo − notas em aberto; descontos à mão entram no saldo', () => {
+    // sem pagamento: tudo a pagar desde o começo
+    const f0 = fechamentoDaConta(d, 'Sebastião David', [], [], '2026-11-30');
+    expect([f0.desde, f0.saldoAnterior, f0.saldo, f0.valorNota]).toEqual(['0000-01-01', 0, 274, 274]);
+    const l0 = lancamentoDaConta(f0, 'CXJ7E24', '2026-11-30');
+    expect([l0.periodo.de, l0.periodo.ate, l0.liquidoPago, l0.contaCorrente]).toEqual(['2026-11-20', '2026-11-30', 274, true]);
+    // informado e ainda não pago: o próximo fechamento desconta a nota em aberto
+    const aberto: PagamentoFrete = { ...l0, id: 'f0' };
+    const diesel = { id: 'm1', motorista: 'Sebastião David', data: '2026-12-02', tipo: 'desconto' as const, valor: 30, obs: 'diesel' };
+    const f1 = fechamentoDaConta(d, 'Sebastião David', [aberto], [diesel], '2026-12-31');
+    expect([f1.desde, f1.saldoAnterior, f1.saldo, f1.valorNota]).toEqual(['2026-12-01', 274, 274 + 130 - 30, 130 - 30]);
+    expect(f1.movimentos.map((l) => [l.tipo, l.credito, l.debito])).toEqual([['frete', 130, 0], ['desconto', 0, 30]]);
+    // pago: entra como débito e sai das notas em aberto
+    const pago: PagamentoFrete = { ...aberto, status: 'pago', pagoEm: '2026-12-10', valorPago: 274 };
+    const f2 = fechamentoDaConta(d, 'Sebastião David', [pago], [diesel], '2026-12-31');
+    expect([f2.saldo, f2.valorNota, f2.abertos.length]).toEqual([100, 100, 0]);
+    expect(diferencaDoPagamento(d, pago, [pago]).diferenca).toBe(0);
   });
 
   it('valor informado corrigido: o desconto não aplicado volta a ficar pendente; o resto vira acerto', () => {

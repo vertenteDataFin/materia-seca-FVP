@@ -1,4 +1,4 @@
-import type { Extrato } from '../../src/extratoFrete';
+import type { Extrato, FechamentoConta } from '../../src/extratoFrete';
 import { fmtData, hoje } from '../../src/util';
 import type { DadosBancariosMotorista } from './dados';
 
@@ -150,7 +150,22 @@ function desenhar(ctx: Ctx, e: Extrato, banco: Partial<DadosBancariosMotorista>)
     }
   }
 
-  // dados bancários
+  y = desenharBanco(ctx, banco, y);
+  y += texto(
+    ctx,
+    e.aPagar > 0 ? `Emitir a nota fiscal no valor de ${real(e.aPagar)}.` : 'Sem valor a pagar neste período (o frete foi todo descontado): não é preciso emitir nota fiscal.',
+    M,
+    y,
+    26,
+    e.aPagar > 0 ? COR.verde : COR.vermelho,
+    700,
+  );
+  return y + 30;
+}
+
+/** Quadro dos dados bancários; devolve o y depois dele. */
+function desenharBanco(ctx: Ctx, banco: Partial<DadosBancariosMotorista>, y: number): number {
+  const interno = LARGURA - 2 * M;
   y += 16;
   const campos: [string, string | undefined][] = [
     ['Nome na nota fiscal', banco.nomeNota],
@@ -175,18 +190,9 @@ function desenhar(ctx: Ctx, e: Extrato, banco: Partial<DadosBancariosMotorista>)
       texto(ctx, valor ?? '', x, yy + 32, 27, COR.texto, 600, 'left', interno / 2 - 40);
     });
   }
-  y += altBanco + 34;
-  y += texto(
-    ctx,
-    e.aPagar > 0 ? `Emitir a nota fiscal no valor de ${real(e.aPagar)}.` : 'Sem valor a pagar neste período (o frete foi todo descontado): não é preciso emitir nota fiscal.',
-    M,
-    y,
-    26,
-    e.aPagar > 0 ? COR.verde : COR.vermelho,
-    700,
-  );
-  return y + 30;
+  return y + altBanco + 34;
 }
+
 
 /** Gera o PNG do extrato (desenha uma vez para medir a altura e de novo no tamanho certo). */
 export async function gerarImagemExtrato(e: Extrato, banco: Partial<DadosBancariosMotorista>): Promise<Blob> {
@@ -222,4 +228,102 @@ export async function compartilharOuBaixar(arquivos: { blob: Blob; nome: string 
     setTimeout(() => URL.revokeObjectURL(url), 10000);
     await new Promise((r) => setTimeout(r, 300));
   }
+}
+
+/**
+ * Imagem do extrato da conta corrente (o que vai ao motorista no fechamento): saldo anterior, a movimentação
+ * desde o último fechamento, as notas já emitidas e ainda não pagas, e o valor desta nota.
+ */
+function desenharConta(ctx: Ctx, f: FechamentoConta, caminhao: string, valorNota: number, banco: Partial<DadosBancariosMotorista>): number {
+  const interno = LARGURA - 2 * M;
+  ctx.fillStyle = COR.fundo;
+  ctx.fillRect(0, 0, LARGURA, ctx.canvas.height);
+  ctx.fillStyle = COR.verde;
+  ctx.fillRect(0, 0, LARGURA, 150);
+  texto(ctx, 'Extrato da conta · frete da colheita de silagem', M, 58, 30, '#cfe6cc', 600);
+  texto(ctx, f.titular, M, 112, 50, '#ffffff', 800);
+  let y = 200;
+  const desde = f.desde === '0000-01-01' ? f.movimentos[0]?.data ?? f.ate : f.desde;
+  y += texto(ctx, `Caminhão ${caminhao || '—'} · movimentação de ${fmtData(desde)} a ${fmtData(f.ate)} · emitido em ${fmtData(hoje())}`, M, y, 26, COR.mudo);
+  y += 24;
+
+  retangulo(ctx, M, y, interno, 150, 22, COR.verdeClaro, COR.verde);
+  texto(ctx, valorNota > 0 ? 'Valor da nota fiscal (a pagar)' : 'Valor a pagar', M + 32, y + 52, 28, COR.verde, 700);
+  texto(ctx, real(valorNota), LARGURA - M - 32, y + 112, 64, COR.texto, 800, 'right', interno);
+  y += 150 + 44;
+
+  const cValor = LARGURA - M;
+  const linha = (rotulo: string, valor: string, cor = COR.texto, peso = 400, tam = 28, detalhe?: string) => {
+    const h = texto(ctx, rotulo, M, y, tam, cor, peso, 'left', interno - 250);
+    texto(ctx, valor, cValor, y, tam, cor, peso === 400 ? 600 : peso, 'right');
+    let alt = Math.max(h, tam * 1.35);
+    if (detalhe) alt += texto(ctx, detalhe, M + 96, y + alt - 4, 20, COR.mudo, 400, 'left', interno - 350);
+    y += alt + 14;
+  };
+  if (f.desde !== '0000-01-01') {
+    linha(`Saldo anterior (até ${fmtData(anterior(f.desde))})`, sinal(f.saldoAnterior), COR.texto, 600);
+  }
+  texto(ctx, 'Movimentação', M, y + 10, 30, COR.texto, 700);
+  y += 56;
+  ctx.fillStyle = COR.borda;
+  ctx.fillRect(M, y - 34, interno, 2);
+  if (!f.movimentos.length) linha('Sem movimentação no período.', '', COR.mudo);
+  for (const l of f.movimentos) {
+    const valor = l.credito ? `+ ${real(l.credito)}` : `− ${real(l.debito)}`;
+    const cor = l.credito ? COR.texto : l.tipo === 'pagamento' ? COR.texto : COR.vermelho;
+    texto(ctx, fmtData(l.data).slice(0, 5), M, y, 24, COR.mudo, 600);
+    const h = texto(ctx, l.descricao, M + 96, y, 26, cor, l.tipo === 'pagamento' ? 700 : 400, 'left', interno - 350);
+    texto(ctx, valor, cValor, y, 26, l.credito ? COR.verde : COR.vermelho, 600, 'right');
+    y += h;
+    if (l.detalhe) y += texto(ctx, l.detalhe, M + 96, y - 2, 20, COR.mudo, 400, 'left', interno - 350);
+    y += 14;
+  }
+  ctx.fillStyle = COR.borda;
+  ctx.fillRect(M, y - 8, interno, 2);
+  y += 30;
+  linha(`Saldo em ${fmtData(f.ate)}`, sinal(f.saldo), COR.texto, 700);
+  for (const p of f.abertos) {
+    linha(
+      `(−) Nota já emitida, ainda não paga: cargas de ${fmtData(p.periodo.de).slice(0, 5)} a ${fmtData(p.periodo.ate).slice(0, 5)}${p.notaFiscal?.numero ? ` · nota ${p.notaFiscal.numero}` : ''}`,
+      `− ${real(p.liquidoPago)}`,
+      COR.mudo,
+    );
+  }
+  const ajuste = Math.round((valorNota - f.valorNota) * 100) / 100;
+  if (Math.abs(ajuste) >= 0.01) linha(ajuste > 0 ? '(+) Ajuste no valor da nota' : '(−) Ajuste no valor da nota', ajuste > 0 ? `+ ${real(ajuste)}` : `− ${real(-ajuste)}`, ajuste > 0 ? COR.azul : COR.vermelho);
+  ctx.fillStyle = COR.texto;
+  ctx.fillRect(M, y - 10, interno, 3);
+  y += 30;
+  linha('Valor da nota', real(valorNota), COR.texto, 800, 36);
+
+  y = desenharBanco(ctx, banco, y);
+  y += texto(
+    ctx,
+    valorNota > 0 ? `Emitir a nota fiscal no valor de ${real(valorNota)}.` : 'Sem valor a pagar agora: não é preciso emitir nota fiscal (o saldo passa para o próximo fechamento).',
+    M,
+    y,
+    26,
+    valorNota > 0 ? COR.verde : COR.vermelho,
+    700,
+  );
+  return y + 30;
+}
+
+const sinal = (v: number) => (v < 0 ? `− ${real(-v)}` : real(v));
+function anterior(data: string): string {
+  const dt = new Date(`${data}T12:00:00`);
+  dt.setDate(dt.getDate() - 1);
+  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+}
+
+export async function gerarImagemConta(f: FechamentoConta, caminhao: string, valorNota: number, banco: Partial<DadosBancariosMotorista>): Promise<Blob> {
+  const rascunho = document.createElement('canvas');
+  rascunho.width = LARGURA;
+  rascunho.height = 9000;
+  const altura = Math.ceil(desenharConta(rascunho.getContext('2d')!, f, caminhao, valorNota, banco));
+  const canvas = document.createElement('canvas');
+  canvas.width = LARGURA;
+  canvas.height = altura;
+  desenharConta(canvas.getContext('2d')!, f, caminhao, valorNota, banco);
+  return new Promise((ok, falha) => canvas.toBlob((b) => (b ? ok(b) : falha(new Error('Não foi possível gerar a imagem.'))), 'image/png'));
 }

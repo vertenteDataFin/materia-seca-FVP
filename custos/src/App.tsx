@@ -9,7 +9,8 @@ import {
   estaPago,
   LIMIAR_ACERTO,
   corrigirValorInformado,
-  lancamentoDoExtrato,
+  fechamentoDaConta,
+  lancamentoDaConta,
   montarExtrato,
   motoristasDoPeriodo,
   responsavelDoPagamento,
@@ -34,12 +35,14 @@ import {
   gravarPagamento,
   lerNota,
   removerNota,
+  salvarLancamentoConta,
+  excluirLancamentoConta,
   salvarBancarios,
   useDadosCustos,
   type DadosBancariosMotorista,
   type DadosCustos,
 } from './dados';
-import { compartilharOuBaixar, gerarImagemExtrato } from './imagemExtrato';
+import { compartilharOuBaixar, gerarImagemConta, gerarImagemExtrato } from './imagemExtrato';
 import { baixarExtratosPdf } from './pdfExtrato';
 
 const real = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -73,14 +76,6 @@ function extratoComLancamento(dados: DadosCustos, motorista: string, periodo: Pe
 /** Descontos e acréscimos do extrato: diesel, acertos de pagamentos anteriores e a diferença do valor da nota (positivo = acréscimo). */
 const ajustesDo = (e: Extrato) => Math.round((-e.diesel + totalAjustes(e.ajustes) - e.totalAcertos + (e.ajusteNota ?? 0)) * 100) / 100;
 
-/** Linha de desconto ou acréscimo sendo digitada no extrato. */
-interface LinhaAjuste {
-  tipo: 'desconto' | 'acrescimo';
-  valor: string;
-  obs: string;
-}
-const paraAjustes = (ls: LinhaAjuste[] = []): AjusteManual[] =>
-  ls.map((l) => ({ tipo: l.tipo, valor: numero(l.valor) ?? 0, obs: l.obs.trim() })).filter((a) => a.valor > 0);
 /** Valor da nota: o calculado ou o informado ao motorista. */
 const valorDaNota = (e: Extrato) => Math.round((e.aPagar + (e.ajusteNota ?? 0)) * 100) / 100;
 
@@ -131,14 +126,14 @@ function Login() {
 function Principal({ usuario }: { usuario: User }) {
   const autorizado = ehGestorPagamento(usuario.email);
   const { dados, erro } = useDadosCustos(autorizado);
-  const [aba, setAba] = useState<'extratos' | 'conta' | 'pagamentos'>('extratos');
+  const [aba, setAba] = useState<'extratos' | 'conta' | 'pagamentos'>('conta');
   return (
     <>
       <header className="topo">
         <strong>Custos da colheita · Fretes</strong>
         <nav>
-          <button className={aba === 'extratos' ? 'ativa' : ''} onClick={() => setAba('extratos')}>Extratos</button>
           <button className={aba === 'conta' ? 'ativa' : ''} onClick={() => setAba('conta')}>Conta corrente</button>
+          <button className={aba === 'extratos' ? 'ativa' : ''} onClick={() => setAba('extratos')}>Extratos (consulta)</button>
           <button className={aba === 'pagamentos' ? 'ativa' : ''} onClick={() => setAba('pagamentos')}>Notas e pagamentos</button>
         </nav>
         <span className="mudo usuario">
@@ -153,9 +148,9 @@ function Principal({ usuario }: { usuario: User }) {
         ) : !dados ? (
           <p className="carregando">Carregando os dados…</p>
         ) : aba === 'extratos' ? (
-          <Extratos dados={dados} usuario={usuario.email ?? ''} />
+          <Extratos dados={dados} />
         ) : aba === 'conta' ? (
-          <ContaCorrente dados={dados} />
+          <ContaCorrente dados={dados} usuario={usuario.email ?? ''} />
         ) : (
           <Pagamentos dados={dados} usuario={usuario.email ?? ''} />
         )}
@@ -259,22 +254,23 @@ async function imagensDe(dados: DadosCustos, extratos: Extrato[]) {
   );
 }
 
-export function Extratos({ dados, usuario }: { dados: DadosCustos; usuario: string }) {
+/**
+ * Extratos por caminhão num período: só consulta (frete por talhão, o que foi lançado e pago). O fechamento,
+ * a nota e o pagamento são feitos na conta corrente.
+ */
+export function Extratos({ dados: todos }: { dados: DadosCustos }) {
+  // os fechamentos da conta corrente não entram aqui (o saldo da conta já leva qualquer diferença)
+  const dados = useMemo(() => ({ ...todos, pagamentos: todos.pagamentos.filter((p) => !p.contaCorrente) }), [todos]);
   const { periodo, campos } = usePeriodo(dados);
   const [aberto, setAberto] = useState<string | null>(null);
-  const [ajustes, setAjustes] = useState<Record<string, LinhaAjuste[]>>({});
   const [gerando, setGerando] = useState(false);
-  const [msgImport, setMsgImport] = useState('');
-  const arquivo = useRef<HTMLInputElement>(null);
-  const [pagoEmImport, setPagoEmImport] = useState(() => hoje());
   const extratos = useMemo(
     () =>
       motoristasDoPeriodo(dados, periodo, dados.pagamentos)
-        .map((m) => extratoComLancamento(dados, m, periodo, paraAjustes(ajustes[m])))
+        .map((m) => extratoComLancamento(dados, m, periodo, []))
         .sort((a, b) => numeroCaminhao(dados, a.placas) - numeroCaminhao(dados, b.placas) || a.motorista.localeCompare(b.motorista)),
-    [dados, periodo, ajustes],
+    [dados, periodo],
   );
-  // total a pagar: só o que ainda não foi pago; o já pago aparece à parte
   const totais = extratos.reduce(
     (s, e) => {
       const fs = fechamentosDe(dados, e);
@@ -294,61 +290,20 @@ export function Extratos({ dados, usuario }: { dados: DadosCustos; usuario: stri
       setGerando(false);
     }
   }
-  // período sem nenhum lançamento: oferece registrar o fechamento feito fora do app (planilha)
-  const semLancamentos = extratos.length > 0 && !extratos.some((e) => lancamentosDe(dados, e.motorista, e.periodo, e).length);
-  async function importarFechamento(f: File) {
-    setMsgImport('');
-    try {
-      const r = await lerXlsxPagamentos(await f.arrayBuffer(), dados, periodo, pagoEmImport);
-      if (!r.pagamentos.length) throw new Error('nenhum pagamento na planilha.');
-      const avisos = r.avisos.length ? `\n\nAvisos:\n${r.avisos.join('\n')}` : '';
-      if (!confirm(`Registrar ${r.pagamentos.length} pagamento(s) de ${fmtData(periodo.de)} a ${fmtData(periodo.ate)}, pagos em ${fmtData(pagoEmImport)}, e os dados bancários da planilha?${avisos}`)) return;
-      for (const p of r.pagamentos) await gravarPagamento(p, usuario);
-      let nBanco = 0;
-      for (const p of r.pagamentos) {
-        const b = r.bancoPorPlaca.get(p.placa);
-        if (!b || bancoDe(dados, p.motorista).cadastrado) continue;
-        await salvarBancarios(p.motorista, { nomeNota: b.nomeNota, cnpj: b.cnpj, nomeConta: b.nomeConta, banco: b.banco, agencia: b.agencia, conta: b.conta, pix: '' });
-        nBanco++;
-      }
-      setMsgImport(`${r.pagamentos.length} pagamento(s) registrados${nBanco ? ` e dados bancários de ${nBanco} motorista(s)` : ''}.`);
-    } catch (e) {
-      setMsgImport(`Não foi possível importar: ${(e as Error).message}`);
-    } finally {
-      if (arquivo.current) arquivo.current.value = '';
-    }
-  }
 
   return (
     <section className="cartao">
       <div className="cabecalho">
-        <h2>Extratos por caminhão</h2>
+        <h2>Extratos por caminhão <small className="mudo">(consulta)</small></h2>
         {extratos.length > 0 && <button onClick={pdfDeTodos} disabled={gerando}>{gerando ? 'Gerando…' : 'PDF de todos'}</button>}
       </div>
       {campos}
       <p className="dica">
-        Frete por tonelada pelo trecho do talhão até as trincheiras: até 10 km {real(TAXAS_PADRAO.ate10km)}; mais de 10 km {real(TAXAS_PADRAO.acima10km)}. O que foi pago a
-        mais antes é descontado aqui (até zerar o pagamento; o resto passa para o próximo), com o motivo; o pago a menos é acrescentado.
+        Frete por tonelada pelo trecho do talhão até as trincheiras: até 10 km {real(TAXAS_PADRAO.ate10km)}; mais de 10 km {real(TAXAS_PADRAO.acima10km)}. Só consulta do
+        período: o fechamento, a nota fiscal e o pagamento são feitos na aba <strong>Conta corrente</strong>.
       </p>
-      <p className="dica fluxo">
-        <strong>Fluxo:</strong> imagem do extrato ao motorista → marcar como informado → ele emite a nota fiscal no valor a pagar → registrar a nota → registrar o pagamento
-        (quanto e quando).
-      </p>
-      {semLancamentos && (
-        <div className="importar-fechamento">
-          <strong>Este período já foi pago fora do app?</strong> (como o primeiro fechamento, de 17/11 a 30/11) Escolha a planilha do pagamento (ex.: <em>Colheita - pagamento
-          por caminhao 2026-11-17 a 2026-11-30.xlsx</em>, pago em 02/12) para registrar o que cada motorista recebeu (toneladas, R$/t, diesel). A diferença para o cálculo certo
-          aparece aqui e é descontada no próximo extrato. Os dados bancários entram pela aba Notas e pagamentos.
-          <div className="campos-periodo">
-            <label>Pago em<input type="date" value={pagoEmImport} onChange={(ev) => setPagoEmImport(ev.target.value)} /></label>
-            <button onClick={() => arquivo.current?.click()}>Escolher planilha do pagamento</button>
-            <input ref={arquivo} type="file" accept=".xlsx" hidden onChange={(ev) => ev.target.files?.[0] && importarFechamento(ev.target.files[0])} />
-          </div>
-        </div>
-      )}
-      {msgImport && <p className="mudo">{msgImport}</p>}
       {!extratos.length ? (
-        <p className="vazio">Nenhuma carga nem acerto pendente neste período.</p>
+        <p className="vazio">Nenhuma carga neste período.</p>
       ) : (
         <table className="tabela extratos">
           <thead>
@@ -356,16 +311,7 @@ export function Extratos({ dados, usuario }: { dados: DadosCustos; usuario: stri
           </thead>
           <tbody>
             {extratos.map((e) => (
-              <ExtratoLinha
-                key={e.motorista}
-                dados={dados}
-                e={e}
-                aberto={aberto === e.motorista}
-                alternar={() => setAberto(aberto === e.motorista ? null : e.motorista)}
-                linhas={ajustes[e.motorista] ?? []}
-                setLinhas={(v) => setAjustes({ ...ajustes, [e.motorista]: v })}
-                usuario={usuario}
-              />
+              <ExtratoLinha key={e.motorista} dados={dados} e={e} aberto={aberto === e.motorista} alternar={() => setAberto(aberto === e.motorista ? null : e.motorista)} />
             ))}
           </tbody>
           <tfoot>
@@ -381,9 +327,7 @@ export function Extratos({ dados, usuario }: { dados: DadosCustos; usuario: stri
   );
 }
 
-function ExtratoLinha({ dados, e, aberto, alternar, linhas, setLinhas, usuario }: {
-  dados: DadosCustos; e: Extrato; aberto: boolean; alternar: () => void; linhas: LinhaAjuste[]; setLinhas: (v: LinhaAjuste[]) => void; usuario: string;
-}) {
+function ExtratoLinha({ dados, e, aberto, alternar }: { dados: DadosCustos; e: Extrato; aberto: boolean; alternar: () => void }) {
   const lancs = lancamentosDe(dados, e.motorista, e.periodo, e);
   const lanc = lancamentoDe(dados, e.motorista, e.periodo, e);
   // período já pago (ex.: primeiro fechamento, pela planilha, um pagamento por motorista do caminhão): o que foi pago e a diferença para o cálculo certo
@@ -392,7 +336,6 @@ function ExtratoLinha({ dados, e, aberto, alternar, linhas, setLinhas, usuario }
   const difTotal = fechs.reduce((s, x) => s + x.diferenca, 0);
   const ultimoPago = fechs.map((x) => x.pagamento.pagoEm).sort().pop();
   const sit = lanc || !lancs.length ? textoSituacao(lanc) : { texto: `pago ${real(pagoTotal)}${ultimoPago ? ` em ${fmtData(ultimoPago).slice(0, 5)}` : ''}`, classe: 'sit-pago' };
-  const [msg, setMsg] = useState('');
   const [gerando, setGerando] = useState(false);
   async function imagem() {
     setGerando(true);
@@ -400,44 +343,6 @@ function ExtratoLinha({ dados, e, aberto, alternar, linhas, setLinhas, usuario }
       await compartilharOuBaixar(await imagensDe(dados, [e]), `Extrato de frete ${e.motorista}`);
     } finally {
       setGerando(false);
-    }
-  }
-  // pagamento programado direto no extrato: fica "a pagar" na data; o pago de fato é comprovado depois
-  // enquanto não editados, seguem o calculado (muda com o diesel); o valor a pagar segue o da nota
-  const calculado = e.aPagar.toFixed(2).replace('.', ',');
-  const [valorNotaEditado, setValorNota] = useState<string | null>(null);
-  const valorNota = valorNotaEditado ?? calculado;
-  const [valorPagoEditado, setValorPago] = useState<string | null>(null);
-  const valorPago = valorPagoEditado ?? valorNota;
-  const [pagoEm, setPagoEm] = useState(hoje());
-  // valor da nota fiscal (o informado ao motorista); diferente do extrato, os descontos que não entraram voltam para o próximo
-  const lancamentoNovo = () => {
-    const base = lancamentoDoExtrato(e, hoje());
-    const nota = numero(valorNota);
-    return nota == null || Math.abs(nota - base.liquidoPago) < 0.01 ? base : { ...base, ...corrigirValorInformado(base, nota) };
-  };
-  const avisoNota = () => {
-    const nota = numero(valorNota);
-    return nota != null && Math.abs(nota - e.aPagar) >= 0.01 ? ` Valor da nota ${real(nota)} (o extrato dá ${real(e.aPagar)}).` : '';
-  };
-  async function registrarPago() {
-    const v = numero(valorPago);
-    if (v == null) return;
-    if (!confirm(`Marcar ${real(v)} a pagar a ${e.motorista} em ${fmtData(pagoEm)}? Na data, comprove quanto foi pago.${avisoNota()}`)) return;
-    try {
-      await gravarPagamento({ ...lancamentoNovo(), aPagarEm: pagoEm, valorAPagar: v }, usuario);
-      setMsg(`A pagar em ${fmtData(pagoEm)}.`);
-    } catch (err) {
-      setMsg(`Não foi possível registrar: ${(err as Error).message}`);
-    }
-  }
-  async function informar() {
-    if (!confirm(`Marcar o extrato de ${e.motorista} como informado? Fica registrado o valor de ${real(numero(valorNota) ?? e.aPagar)} para a nota fiscal.${avisoNota()}`)) return;
-    try {
-      await gravarPagamento(lancamentoNovo(), usuario);
-      setMsg('Registrado como informado ao motorista.');
-    } catch (err) {
-      setMsg(`Não foi possível registrar: ${(err as Error).message}`);
     }
   }
   return (
@@ -457,10 +362,7 @@ function ExtratoLinha({ dados, e, aberto, alternar, linhas, setLinhas, usuario }
               )}
             </>
           ) : (
-            <>
-              <strong>{real(valorDaNota(e))}</strong>
-              {e.saldoParaProximo > 0 && <div className="mudo"><small>+ {real(e.saldoParaProximo)} a descontar depois</small></div>}
-            </>
+            <strong>{real(valorDaNota(e))}</strong>
           )}
         </td>
         <td><span className={`situacao ${sit.classe}`}>{sit.texto}</span></td>
@@ -487,32 +389,12 @@ function ExtratoLinha({ dados, e, aberto, alternar, linhas, setLinhas, usuario }
                 <div className="conta">
                   <div><span>Frete das cargas do período</span><strong>{real(e.freteDevido)}</strong></div>
                   {e.diesel > 0 && <div className="desconto"><span>(−) Diesel</span><strong>− {real(e.diesel)}</strong></div>}
-                  {lancs.length ? (
-                    e.ajustes.map((a, i) => (
-                      <div key={i} className={a.tipo === 'desconto' ? 'desconto' : 'acrescimo'}>
-                        <span>{a.tipo === 'desconto' ? '(−) Desconto' : '(+) Acréscimo'}{a.obs ? `: ${a.obs}` : ''}</span>
-                        <strong>{a.tipo === 'desconto' ? `− ${real(a.valor)}` : `+ ${real(a.valor)}`}</strong>
-                      </div>
-                    ))
-                  ) : (
-                    <>
-                      {linhas.map((l, i) => {
-                        const mudar = (campo: Partial<LinhaAjuste>) => setLinhas(linhas.map((x, j) => (j === i ? { ...x, ...campo } : x)));
-                        return (
-                          <div key={i} className={`linha-ajuste ${l.tipo === 'desconto' ? 'desconto' : 'acrescimo'}`}>
-                            <span className="sinal">{l.tipo === 'desconto' ? '(−)' : '(+)'}</span>
-                            <input className="obs" placeholder={l.tipo === 'desconto' ? 'desconto: observação (ex.: diesel)' : 'acréscimo: observação'} value={l.obs} onChange={(ev) => mudar({ obs: ev.target.value })} />
-                            <input className="valor" inputMode="decimal" placeholder="0,00" value={l.valor} onChange={(ev) => mudar({ valor: ev.target.value })} />
-                            <button type="button" className="link perigo" title="Tirar esta linha" onClick={() => setLinhas(linhas.filter((_, j) => j !== i))}>×</button>
-                          </div>
-                        );
-                      })}
-                      <div className="mais-ajustes">
-                        <button type="button" className="link" onClick={() => setLinhas([...linhas, { tipo: 'desconto', valor: '', obs: '' }])}>+ desconto</button>
-                        <button type="button" className="link" onClick={() => setLinhas([...linhas, { tipo: 'acrescimo', valor: '', obs: '' }])}>+ acréscimo</button>
-                      </div>
-                    </>
-                  )}
+                  {e.ajustes.map((a, i) => (
+                    <div key={i} className={a.tipo === 'desconto' ? 'desconto' : 'acrescimo'}>
+                      <span>{a.tipo === 'desconto' ? '(−) Desconto' : '(+) Acréscimo'}{a.obs ? `: ${a.obs}` : ''}</span>
+                      <strong>{a.tipo === 'desconto' ? `− ${real(a.valor)}` : `+ ${real(a.valor)}`}</strong>
+                    </div>
+                  ))}
                   {e.acertos.map((a) => (
                     <div key={a.pagamento.id} className={a.aplicado >= 0 ? 'desconto' : 'acrescimo'}>
                       <span>{a.aplicado >= 0 ? '(−) Desconto' : '(+) Acréscimo'}: pagamento de {fmtData(a.pagamento.pagoEm)}{a.pagamento.porCaminhao || chaveMotorista(a.pagamento.motorista) === chaveMotorista(e.motorista) ? '' : ` (${a.pagamento.motorista})`}</span>
@@ -527,14 +409,12 @@ function ExtratoLinha({ dados, e, aberto, alternar, linhas, setLinhas, usuario }
                         <strong>{e.ajusteNota > 0 ? `+ ${real(e.ajusteNota)}` : `− ${real(-e.ajusteNota)}`}</strong>
                       </div>
                       <div className="total"><span>Valor da nota</span><strong>{real(valorDaNota(e))}</strong></div>
-                      <p className="mudo"><small>{e.ajusteNota > 0 ? 'Pago a mais' : 'Pago a menos'}: depois do pagamento, os {real(Math.abs(e.ajusteNota))} entram no próximo extrato.</small></p>
                     </>
                   ) : (
                     <div className="total"><span>Valor a pagar (calculado)</span><strong>{real(e.aPagar)}</strong></div>
                   )}
                 </div>
                 )}
-                <FormBanco key={e.motorista} dados={dados} motorista={e.motorista} />
               </div>
               {e.acertos.length > 0 && (
                 <div className="motivos">
@@ -559,31 +439,9 @@ function ExtratoLinha({ dados, e, aberto, alternar, linhas, setLinhas, usuario }
                 </table>
               </details>
               <div className="acoes">
-                {!fechs.length && <button onClick={imagem} disabled={gerando}>{gerando ? 'Gerando…' : 'Imagem do extrato'}</button>}
-                {!lancs.length && <button className="primario" onClick={informar}>Marcar como informado ao motorista</button>}
+                <button onClick={imagem} disabled={gerando}>{gerando ? 'Gerando…' : 'Imagem do extrato'}</button>
+                <span className="mudo">Fechamento, nota e pagamento: aba Conta corrente.</span>
               </div>
-              {!lancs.length && (
-                <div className="passos">
-                  <div className="passo">
-                    <strong>Nota e pagamento</strong>
-                    <span className="linha-form">
-                      <label className="inline">Valor da nota <input inputMode="decimal" value={valorNota} onChange={(ev) => setValorNota(ev.target.value)} /></label>
-                      <label className="inline">Valor a pagar <input inputMode="decimal" value={valorPago} onChange={(ev) => setValorPago(ev.target.value)} /></label>
-                      <label className="inline">pagar em <input type="date" value={pagoEm} onChange={(ev) => setPagoEm(ev.target.value)} /></label>
-                      <button disabled={numero(valorPago) == null} onClick={registrarPago}>Marcar a pagar</button>
-                    </span>
-                  </div>
-                </div>
-              )}
-              {lanc && (
-                <>
-                  {!estaPago(lanc) && Math.abs(lanc.fretePago - e.freteDevido) >= 0.01 && (
-                    <p className="erro">As cargas mudaram desde que o extrato foi informado (frete {real(lanc.fretePago)}; hoje {real(e.freteDevido)}). Se for o caso, desfaça e informe de novo.</p>
-                  )}
-                  <AcoesLancamento l={lanc} />
-                </>
-              )}
-              {msg && <p className="mudo">{msg}</p>}
             </div>
           </td>
         </tr>
@@ -591,7 +449,6 @@ function ExtratoLinha({ dados, e, aberto, alternar, linhas, setLinhas, usuario }
     </>
   );
 }
-
 /** Fechamento de um período já pago: o que foi pago e a diferença para o cálculo certo (vai para o próximo extrato). */
 function Fechamento({ x, comMotorista = false }: { x: ReturnType<typeof diferencaDoPagamento>; comMotorista?: boolean }) {
   const p = x.pagamento;
@@ -747,8 +604,8 @@ function AnexoNota({ l }: { l: PagamentoFrete }) {
 function AcoesLancamento({ l }: { l: PagamentoFrete }) {
   const [nf, setNf] = useState(l.notaFiscal?.numero ?? '');
   const [dataNf, setDataNf] = useState(l.notaFiscal?.data ?? hoje());
-  const [valor, setValor] = useState(String(l.valorPago ?? l.valorAPagar ?? l.liquidoPago).replace('.', ','));
-  const [valorNota, setValorNota] = useState(String(l.liquidoPago).replace('.', ','));
+  const [valor, setValor] = useState((l.valorPago ?? l.valorAPagar ?? l.liquidoPago).toFixed(2).replace('.', ','));
+  const [valorNota, setValorNota] = useState(l.liquidoPago.toFixed(2).replace('.', ','));
   const [pagoEm, setPagoEm] = useState(l.pagoEm || l.aPagarEm || hoje());
   const [msg, setMsg] = useState('');
   const fazer = (f: () => Promise<void>, ok: string) => () => {
@@ -1037,23 +894,25 @@ function TextoSaldo({ v }: { v: number }) {
 
 /**
  * Conta corrente de cada caminhão, como extrato de banco: o frete de cada dia entra como crédito do motorista,
- * diesel, descontos e pagamentos saem como débito, e o saldo vai correndo. Nota informada e pagamento
- * programado aparecem para consulta, sem mexer no saldo.
+ * diesel, descontos e pagamentos saem como débito, e o saldo vai correndo. É aqui que se faz o fechamento:
+ * o valor da nota é o saldo até a data, menos as notas já emitidas e ainda não pagas.
  */
-export function ContaCorrente({ dados }: { dados: DadosCustos }) {
+export function ContaCorrente({ dados, usuario }: { dados: DadosCustos; usuario: string }) {
   // vazio = tudo, inclusive o que está programado para depois de hoje
   const [ateEscolhido, setAte] = useState('');
   const ate = ateEscolhido || '9999-12-31';
   const [aberto, setAberto] = useState<string | null>(null);
   const contas = useMemo(() => {
     const titulares = motoristasDoPeriodo(dados, { de: INICIO_COLHEITA, ate }, dados.pagamentos);
+    for (const l of dados.lancamentosConta) if (!titulares.some((t) => chaveMotorista(t) === chaveMotorista(l.motorista))) titulares.push(l.motorista);
     return titulares
       .map((m) => {
-        const linhas = contaCorrente(dados, m, dados.pagamentos, ate);
+        const linhas = contaCorrente(dados, m, dados.pagamentos, ate, TAXAS_PADRAO, dados.lancamentosConta);
         const placas = [...new Set(dados.cargas.filter((x) => chaveMotorista(responsavelDaCarga(dados, x)) === chaveMotorista(m)).map((x) => x.placa ?? ''))].filter(Boolean);
-        const soma = (k: 'credito' | 'debito') => linhas.reduce((s, l) => s + l[k], 0);
-        const programado = linhas.filter((l) => l.tipo === 'programado').pop();
-        return { m, placas, linhas, creditos: soma('credito'), debitos: soma('debito'), saldo: linhas.length ? linhas[linhas.length - 1].saldo : 0, programado };
+        const contabeis = linhas.filter((l) => !l.informativa);
+        const soma = (k: 'credito' | 'debito') => contabeis.reduce((s, l) => s + l[k], 0);
+        const abertos = dados.pagamentos.filter((p) => !estaPago(p) && chaveMotorista(responsavelDoPagamento(dados, p)) === chaveMotorista(m));
+        return { m, placas, linhas, creditos: soma('credito'), debitos: soma('debito'), saldo: contabeis.length ? contabeis[contabeis.length - 1].saldo : 0, abertos };
       })
       .filter((x) => x.linhas.length)
       .sort((a, b) => numeroCaminhao(dados, a.placas) - numeroCaminhao(dados, b.placas) || a.m.localeCompare(b.m));
@@ -1065,18 +924,18 @@ export function ContaCorrente({ dados }: { dados: DadosCustos }) {
       <div className="campos-periodo">
         <label>Até<input type="date" value={ateEscolhido} min={INICIO_COLHEITA} onChange={(e) => setAte(e.target.value ? maior(e.target.value, INICIO_COLHEITA) : '')} /></label>
         {ateEscolhido && <button className="link" onClick={() => setAte('')}>ver tudo</button>}
-        <span className="dica">Desde o início da colheita ({fmtData(INICIO_COLHEITA)}){ateEscolhido ? ` até ` : ', com o que já está programado'}.</span>
+        <span className="dica">Desde o início da colheita ({fmtData(INICIO_COLHEITA)}){ateEscolhido ? ` até ${fmtData(ateEscolhido)}` : ', com o que já está programado'}.</span>
       </div>
       <p className="dica">
-        Como um extrato de banco: o frete das cargas (com a faixa certa de cada talhão) entra como <strong>crédito</strong> do motorista; diesel, descontos e pagamentos
-        feitos saem como <strong>débito</strong>. Saldo positivo é o que falta pagar; negativo, o que ele recebeu a mais. Nota informada e pagamento programado aparecem em
-        cinza, sem mexer no saldo, até o pagamento ser comprovado.
+        Como um extrato de banco: o frete das cargas (com a faixa certa de cada talhão) entra como <strong>crédito</strong>; diesel, descontos e pagamentos feitos saem como
+        <strong> débito</strong>. Saldo positivo é o que falta pagar; negativo, o que o motorista recebeu a mais. Abra o caminhão para lançar descontos e fazer o
+        <strong> fechamento</strong> (valor da nota → nota fiscal → pagamento).
       </p>
       {!contas.length ? (
         <p className="vazio">Nenhuma carga até esta data.</p>
       ) : (
         <table className="tabela contas">
-          <thead><tr><th>Motorista</th><th>Caminhão</th><th className="n">Créditos</th><th className="n">Débitos</th><th className="n">Saldo</th><th>Programado</th></tr></thead>
+          <thead><tr><th>Motorista</th><th>Caminhão</th><th className="n">Créditos</th><th className="n">Débitos</th><th className="n">Saldo</th><th>Em aberto</th></tr></thead>
           <tbody>
             {contas.map((x) => (
               <Fragment key={x.m}>
@@ -1086,12 +945,18 @@ export function ContaCorrente({ dados }: { dados: DadosCustos }) {
                   <td className="n">{real(x.creditos)}</td>
                   <td className="n">{real(x.debitos)}</td>
                   <td className="n"><strong><TextoSaldo v={x.saldo} /></strong></td>
-                  <td>{x.programado ? <span className="situacao sit-nota">{x.programado.descricao.replace(/ \(.*\)$/, '')}</span> : <span className="mudo">—</span>}</td>
+                  <td>
+                    {x.abertos.length ? (
+                      x.abertos.map((p) => <span key={p.id} className={`situacao ${textoSituacao(p).classe}`}>{textoSituacao(p).texto}</span>)
+                    ) : (
+                      <span className="mudo">—</span>
+                    )}
+                  </td>
                 </tr>
                 {aberto === x.m && (
                   <tr className="detalhe">
                     <td colSpan={6}>
-                      <LivroConta linhas={x.linhas} />
+                      <ContaDoCaminhao dados={dados} titular={x.m} placas={x.placas} linhas={x.linhas} abertos={x.abertos} usuario={usuario} />
                     </td>
                   </tr>
                 )}
@@ -1107,7 +972,144 @@ export function ContaCorrente({ dados }: { dados: DadosCustos }) {
   );
 }
 
-function LivroConta({ linhas }: { linhas: LinhaConta[] }) {
+/** Conta de um caminhão aberta: o extrato corrido, descontos à mão, notas em aberto e o novo fechamento. */
+function ContaDoCaminhao({ dados, titular, placas, linhas, abertos, usuario }: {
+  dados: DadosCustos; titular: string; placas: string[]; linhas: LinhaConta[]; abertos: PagamentoFrete[]; usuario: string;
+}) {
+  const [novo, setNovo] = useState<{ tipo: 'desconto' | 'acrescimo'; data: string; obs: string; valor: string } | null>(null);
+  const [msg, setMsg] = useState('');
+  async function salvarNovo() {
+    if (!novo) return;
+    const v = numero(novo.valor);
+    if (v == null || v <= 0) return;
+    try {
+      await salvarLancamentoConta({ motorista: titular, data: novo.data, tipo: novo.tipo, valor: v, obs: novo.obs.trim() }, usuario);
+      setNovo(null);
+      setMsg(`${novo.tipo === 'desconto' ? 'Desconto' : 'Acréscimo'} lançado.`);
+    } catch (err) {
+      setMsg(`Não foi possível lançar: ${(err as Error).message}`);
+    }
+  }
+  async function excluir(id: string) {
+    if (!confirm('Excluir este lançamento da conta?')) return;
+    try {
+      await excluirLancamentoConta(id);
+    } catch (err) {
+      setMsg(`Não foi possível excluir: ${(err as Error).message}`);
+    }
+  }
+  return (
+    <div className="conta-caminhao">
+      <LivroConta linhas={linhas} aoExcluir={excluir} />
+      {novo ? (
+        <div className={`novo-lancamento ${novo.tipo}`}>
+          <strong>{novo.tipo === 'desconto' ? '(−) Desconto' : '(+) Acréscimo'}</strong>
+          <label>Data<input type="date" value={novo.data} onChange={(e) => setNovo({ ...novo, data: e.target.value })} /></label>
+          <label className="obs">Observação<input value={novo.obs} placeholder={novo.tipo === 'desconto' ? 'ex.: diesel, adiantamento' : 'ex.: pedágio'} onChange={(e) => setNovo({ ...novo, obs: e.target.value })} /></label>
+          <label>Valor<input className="numero" inputMode="decimal" placeholder="0,00" value={novo.valor} onChange={(e) => setNovo({ ...novo, valor: e.target.value })} /></label>
+          <button className="primario" disabled={!(numero(novo.valor)! > 0) || !novo.data} onClick={salvarNovo}>Lançar</button>
+          <button className="link" onClick={() => setNovo(null)}>cancelar</button>
+        </div>
+      ) : (
+        <div className="acoes">
+          <button onClick={() => setNovo({ tipo: 'desconto', data: hoje(), obs: '', valor: '' })}>+ Desconto</button>
+          <button onClick={() => setNovo({ tipo: 'acrescimo', data: hoje(), obs: '', valor: '' })}>+ Acréscimo</button>
+          {msg && <span className="mudo">{msg}</span>}
+        </div>
+      )}
+      {abertos.map((l) => (
+        <div key={l.id} className="nota-aberta">
+          <h4>Nota em aberto · cargas de {fmtData(l.periodo.de).slice(0, 5)} a {fmtData(l.periodo.ate)} · {real(l.liquidoPago)}</h4>
+          <AcoesLancamento l={l} />
+        </div>
+      ))}
+      <div className="lado-a-lado">
+        <NovoFechamento dados={dados} titular={titular} placas={placas} usuario={usuario} />
+        <FormBanco key={titular} dados={dados} motorista={titular} />
+      </div>
+    </div>
+  );
+}
+
+/** Novo fechamento: valor da nota = saldo até a data − notas em aberto; imagem para o motorista, informar ou programar. */
+function NovoFechamento({ dados, titular, placas, usuario }: { dados: DadosCustos; titular: string; placas: string[]; usuario: string }) {
+  const [ate, setAte] = useState(hoje());
+  const f = useMemo(() => fechamentoDaConta(dados, titular, dados.pagamentos, dados.lancamentosConta, ate), [dados, titular, ate]);
+  const calculado = f.valorNota.toFixed(2).replace('.', ',');
+  const [notaEditada, setNota] = useState<string | null>(null);
+  const valorNota = notaEditada ?? calculado;
+  const [pagarEditado, setPagar] = useState<string | null>(null);
+  const valorPagar = pagarEditado ?? valorNota;
+  const [pagarEm, setPagarEm] = useState(hoje());
+  const [gerando, setGerando] = useState(false);
+  const [msg, setMsg] = useState('');
+  const nota = numero(valorNota);
+  const caminhao = textoCaminhoes(dados, placas);
+  async function imagem() {
+    setGerando(true);
+    try {
+      const blob = await gerarImagemConta(f, caminhao, nota ?? f.valorNota, bancoDe(dados, titular).banco);
+      await compartilharOuBaixar([{ blob, nome: `Extrato da conta ${titular} ate ${ate}.png` }], `Extrato da conta ${titular}`);
+    } finally {
+      setGerando(false);
+    }
+  }
+  async function lancar(programar: boolean) {
+    if (nota == null || nota <= 0) return;
+    const p = numero(valorPagar);
+    const texto = programar ? `Programar ${real(p ?? nota)} a pagar a ${titular} em ${fmtData(pagarEm)} (nota de ${real(nota)})?` : `Informar a ${titular} a nota de ${real(nota)} (fechamento até ${fmtData(ate)})?`;
+    if (!confirm(texto)) return;
+    try {
+      const base = lancamentoDaConta(f, placas.join(', '), hoje(), nota);
+      await gravarPagamento(programar ? { ...base, aPagarEm: pagarEm, valorAPagar: p ?? nota } : base, usuario);
+      setNota(null);
+      setPagar(null);
+      setMsg(programar ? `A pagar em ${fmtData(pagarEm)}.` : 'Informado ao motorista.');
+    } catch (err) {
+      setMsg(`Não foi possível registrar: ${(err as Error).message}`);
+    }
+  }
+  const desde = f.desde === '0000-01-01' ? f.movimentos[0]?.data : f.desde;
+  return (
+    <div className="conta fechamento-conta">
+      <h4>Novo fechamento</h4>
+      <div className="linha-ate">
+        <label>Até<input type="date" value={ate} min={INICIO_COLHEITA} onChange={(e) => e.target.value && setAte(e.target.value)} /></label>
+        <span className="mudo"><small>{desde ? `movimentação desde ${fmtData(desde)}` : ''}</small></span>
+      </div>
+      <div><span>Saldo da conta em {fmtData(ate)}</span><strong><TextoSaldo v={f.saldo} /></strong></div>
+      {f.abertos.map((p) => (
+        <div key={p.id} className="mudo">
+          <span>(−) Nota em aberto: cargas de {fmtData(p.periodo.de).slice(0, 5)} a {fmtData(p.periodo.ate).slice(0, 5)}</span>
+          <strong>− {real(p.liquidoPago)}</strong>
+        </div>
+      ))}
+      <div className="total"><span>Valor da nota (calculado)</span><strong>{f.valorNota < 0 ? `− ${real(-f.valorNota)}` : real(f.valorNota)}</strong></div>
+      {f.valorNota <= 0 ? (
+        <p className="mudo"><small>Nada a faturar agora{f.valorNota < 0 ? ': o motorista recebeu a mais e o saldo negativo é descontado nos próximos fretes' : ''}.</small></p>
+      ) : (
+        <>
+          <div className="campos-etapa">
+            <label>Valor da nota<input className="numero" inputMode="decimal" value={valorNota} onChange={(e) => setNota(e.target.value)} /></label>
+            <label>Valor a pagar<input className="numero" inputMode="decimal" value={valorPagar} onChange={(e) => setPagar(e.target.value)} /></label>
+            <label>Pagar em<input type="date" value={pagarEm} onChange={(e) => setPagarEm(e.target.value)} /></label>
+          </div>
+          {nota != null && Math.abs(nota - f.valorNota) >= 0.01 && (
+            <p className="mudo"><small>Valor da nota diferente do saldo: a diferença de {real(Math.abs(nota - f.valorNota))} fica na conta para o próximo fechamento.</small></p>
+          )}
+          <div className="acoes-etapa">
+            <button onClick={imagem} disabled={gerando}>{gerando ? 'Gerando…' : 'Imagem do extrato'}</button>
+            <button disabled={nota == null || nota <= 0} onClick={() => lancar(false)}>Marcar como informado</button>
+            <button className="primario" disabled={nota == null || nota <= 0} onClick={() => lancar(true)}>Programar pagamento</button>
+          </div>
+        </>
+      )}
+      {msg && <p className="mudo">{msg}</p>}
+    </div>
+  );
+}
+
+function LivroConta({ linhas, aoExcluir }: { linhas: LinhaConta[]; aoExcluir?: (id: string) => void }) {
   return (
     <div className="livro-rolagem">
       <table className="tabela compacta livro">
@@ -1118,6 +1120,9 @@ function LivroConta({ linhas }: { linhas: LinhaConta[] }) {
               <td className="data">{fmtData(l.data).slice(0, 5)}</td>
               <td>
                 {l.descricao}
+                {l.manualId && aoExcluir && (
+                  <button className="link perigo excluir" title="Excluir este lançamento" onClick={() => aoExcluir(l.manualId!)}>×</button>
+                )}
                 {l.detalhe && <div className="mudo"><small>{l.detalhe}</small></div>}
               </td>
               <td className="n acrescimo">{l.credito ? real(l.credito) : ''}</td>

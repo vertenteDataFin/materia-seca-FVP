@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import { addDoc, collection, deleteDoc, doc, getDoc, onSnapshot, setDoc, updateDoc } from 'firebase/firestore';
+import { addDoc, collection, deleteDoc, deleteField, doc, getDoc, onSnapshot, setDoc, updateDoc } from 'firebase/firestore';
 import { obterFirebase } from '../../src/firebase';
 import { FAZENDA_ID } from '../../src/firebaseConfig';
 import { deDocumento } from '../../src/repositorioFirestore';
-import { chaveMotorista, type PagamentoFrete } from '../../src/extratoFrete';
+import { chaveMotorista, type LancamentoConta, type PagamentoFrete } from '../../src/extratoFrete';
 import type { Carga, Talhao, Veiculo } from '../../src/tipos';
 
 /**
@@ -44,6 +44,8 @@ export interface DadosCustos {
   bancarios: Record<string, Partial<DadosBancariosMotorista>>;
   /** Dados bancários antigos, por placa (planilha de novembro): sugestão para o titular do caminhão. */
   porPlaca: Record<string, Partial<DadosBancariosMotorista>>;
+  /** Descontos e acréscimos lançados à mão na conta corrente (fazendas/<id>/pagamento/conta). */
+  lancamentosConta: LancamentoConta[];
 }
 
 const COLECOES = ['cargas', 'talhoes', 'veiculos', 'pagamentosFrete'] as const;
@@ -52,6 +54,7 @@ export function useDadosCustos(ativo: boolean): { dados: DadosCustos | null; err
   const [partes, setPartes] = useState<Partial<Record<(typeof COLECOES)[number], unknown[]>>>({});
   const [bancarios, setBancarios] = useState<DadosCustos['bancarios'] | null>(null);
   const [porPlaca, setPorPlaca] = useState<DadosCustos['porPlaca'] | null>(null);
+  const [lancamentosConta, setLancamentosConta] = useState<LancamentoConta[] | null>(null);
   const [erro, setErro] = useState('');
   useEffect(() => {
     if (!ativo) return;
@@ -70,10 +73,15 @@ export function useDadosCustos(ativo: boolean): { dados: DadosCustos | null; err
     paradas.push(
       onSnapshot(doc(firestore, 'fazendas', FAZENDA_ID, 'pagamento', 'motoristas'), (s) => setBancarios((s.get('porMotorista') as DadosCustos['bancarios']) ?? {}), falha('dados bancários')),
       onSnapshot(doc(firestore, 'fazendas', FAZENDA_ID, 'pagamento', 'caminhoes'), (s) => setPorPlaca((s.get('porPlaca') as DadosCustos['porPlaca']) ?? {}), falha('dados dos caminhões')),
+      onSnapshot(
+        doc(firestore, 'fazendas', FAZENDA_ID, 'pagamento', 'conta'),
+        (s) => setLancamentosConta(Object.entries((s.get('lancamentos') as Record<string, Omit<LancamentoConta, 'id'>>) ?? {}).map(([id, l]) => ({ ...l, id }))),
+        falha('lançamentos da conta'),
+      ),
     );
     return () => paradas.forEach((p) => p());
   }, [ativo]);
-  const completo = COLECOES.every((c) => partes[c]) && bancarios && porPlaca;
+  const completo = COLECOES.every((c) => partes[c]) && bancarios && porPlaca && lancamentosConta;
   return {
     dados: completo
       ? {
@@ -83,6 +91,7 @@ export function useDadosCustos(ativo: boolean): { dados: DadosCustos | null; err
           pagamentos: (partes.pagamentosFrete as PagamentoFrete[]).sort((a, b) => a.periodo.de.localeCompare(b.periodo.de) || a.motorista.localeCompare(b.motorista)),
           bancarios: bancarios!,
           porPlaca: porPlaca!,
+          lancamentosConta: lancamentosConta!,
         }
       : null,
     erro,
@@ -169,4 +178,16 @@ export async function salvarBancarios(motorista: string, dados: Partial<DadosBan
     { porMotorista: { [chaveMotorista(motorista)]: { ...dados, nome: motorista } }, atualizadoEm: new Date().toISOString() },
     { merge: true },
   );
+}
+
+/** Grava um desconto ou acréscimo à mão na conta corrente do caminhão. */
+export async function salvarLancamentoConta(l: Omit<LancamentoConta, 'id'>, quem: string): Promise<void> {
+  const { firestore } = obterFirebase();
+  const id = `l${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  await setDoc(doc(firestore, 'fazendas', FAZENDA_ID, 'pagamento', 'conta'), { lancamentos: { [id]: { ...l, criadoEm: new Date().toISOString(), criadoPor: quem } } }, { merge: true });
+}
+
+export async function excluirLancamentoConta(id: string): Promise<void> {
+  const { firestore } = obterFirebase();
+  await updateDoc(doc(firestore, 'fazendas', FAZENDA_ID, 'pagamento', 'conta'), { [`lancamentos.${id}`]: deleteField() });
 }
