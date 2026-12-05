@@ -5,6 +5,7 @@ import { criarColeta } from '../coletas';
 import { usePermissoes } from '../permissoes';
 import { capturarPosicao, type Posicao } from '../geo';
 import { talhoesPorPosicao } from '../talhaoPorGps';
+import { motivoSemAmostragem, talhoesParaAmostragem } from '../colheita';
 import type { Talhao } from '../tipos';
 import { fmt, hoje } from '../util';
 import { Icone } from '../Icone';
@@ -48,9 +49,13 @@ export default function ColetaRapida() {
     navigate(`/coletas/${id}/campo`);
   }
 
-  const proximos = pos ? talhoesPorPosicao(dados.talhoes, pos).slice(0, 4) : [];
-  const aqui = proximos[0]?.dentro ? proximos[0] : null;
-  const outros = aqui ? proximos.slice(1) : proximos;
+  // talhões em colheita (com carga) ou com colheita finalizada não recebem mais amostragem de campo
+  const disponiveis = talhoesParaAmostragem(dados.talhoes, dados.cargas);
+  const todosPerto = pos ? talhoesPorPosicao(dados.talhoes, pos) : [];
+  const dentroDe = todosPerto[0]?.dentro ? todosPerto[0] : null;
+  const motivoAqui = dentroDe ? motivoSemAmostragem(dentroDe.talhao, dados.cargas) : null;
+  const aqui = dentroDe && !motivoAqui ? dentroDe : null;
+  const outros = (pos ? talhoesPorPosicao(disponiveis, pos) : []).filter((p) => p.talhao.id !== aqui?.talhao.id).slice(0, aqui ? 3 : 4);
 
   return (
     <div className="coleta-rapida">
@@ -76,7 +81,7 @@ export default function ColetaRapida() {
           </>
         ) : (
           <p className="aviso">
-            {erro || 'Você não está dentro de nenhum talhão do mapa.'}{' '}
+            {erro || (dentroDe && motivoAqui ? `Você está no ${dentroDe.talhao.nome}, que está ${motivoAqui === 'em colheita' ? 'em colheita' : 'com a colheita finalizada'}: não recebe mais amostragem de campo.` : 'Você não está dentro de nenhum talhão do mapa.')}{' '}
             <button type="button" className="link" onClick={lerGps}>Tentar de novo</button>
           </p>
         )}
@@ -85,6 +90,7 @@ export default function ColetaRapida() {
       {!lendo && outros.length > 0 && (
         <div className="cartao">
           <h2>{aqui ? 'Não é esse? Talhões perto' : 'Talhões mais perto'}</h2>
+          <p className="dica">Talhões em colheita ou com a colheita finalizada não aparecem.</p>
           <div className="lista-escolha">
             {outros.map((p) => (
               <button key={p.talhao.id} type="button" onClick={() => comecar(p.talhao)}>
@@ -102,7 +108,7 @@ export default function ColetaRapida() {
             Outro talhão
             <select value={outroId} onChange={(e) => setOutroId(e.target.value)}>
               <option value="">Escolha…</option>
-              {dados.talhoes.map((t) => <option key={t.id} value={t.id}>{t.nome}</option>)}
+              {disponiveis.map((t) => <option key={t.id} value={t.id}>{t.nome}</option>)}
             </select>
           </label>
           {outroId && (

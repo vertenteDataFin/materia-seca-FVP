@@ -11,6 +11,7 @@ import { useParametros } from '../parametros';
 import { usePermissoes } from '../permissoes';
 import { Icone } from '../Icone';
 import ColheitaTalhao from './ColheitaTalhao';
+import { motivoSemAmostragem } from '../colheita';
 import { origemPosicao } from '../geo';
 import MapaTalhoes, { type Marcador } from '../MapaTalhoes';
 
@@ -110,7 +111,10 @@ export default function DetalheTalhao({ talhao: t, aoFechar, aoEditar, embutido 
           </button>
           {menuAberto && (
             <div className="menu-lista" role="menu">
-              {podeRegistrar && <button type="button" role="menuitem" onClick={acao(() => navigate(`/coletas/nova?talhao=${t.id}`))}><Icone nome="adicionar" /> Nova coleta</button>}
+              {/* talhão em colheita ou com colheita finalizada não recebe mais amostragem de campo */}
+              {podeRegistrar && !(dados && motivoSemAmostragem(t, dados.cargas)) && (
+                <button type="button" role="menuitem" onClick={acao(() => navigate(`/coletas/nova?talhao=${t.id}`))}><Icone nome="adicionar" /> Nova coleta</button>
+              )}
               {podeEditarTalhoes && <button type="button" role="menuitem" onClick={acao(() => aoEditar(t))}><Icone nome="editar" /> Editar talhão</button>}
               <button type="button" role="menuitem" onClick={acao(() => setMostrarFontes((v) => !v))}>
                 <Icone nome={mostrarFontes ? 'recolher' : 'expandir'} /> {mostrarFontes ? 'Ocultar fontes (KML × foto)' : 'Conferir capim e área (KML × foto)'}

@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useDados } from '../dados';
 import { criarColeta, lembrarResponsavel, responsavelPadrao } from '../coletas';
 import { usePermissoes } from '../permissoes';
+import { motivoSemAmostragem, talhoesParaAmostragem } from '../colheita';
 import { fmt, hoje } from '../util';
 
 /** Registro de uma nova coleta pela lista (sem mapa). Depois segue para a etapa de pontos. */
@@ -20,7 +21,7 @@ export default function NovaColeta() {
 
   function criar(e: FormEvent) {
     e.preventDefault();
-    if (!form.talhaoId) return setErro('Selecione o talhão.');
+    if (!form.talhaoId || !talhao) return setErro('Selecione o talhão.');
     if (!form.data) return setErro('Informe a data.');
     lembrarResponsavel(form.responsavel);
     const id = criarColeta(form.talhaoId, { data: form.data, responsavel: form.responsavel.trim() });
@@ -28,8 +29,11 @@ export default function NovaColeta() {
   }
 
   if (!dados) return null;
-  const talhoes = dados.talhoes;
-  const talhao = talhoes.find((t) => t.id === form.talhaoId);
+  // talhões em colheita (com carga) ou com colheita finalizada não recebem mais amostragem de campo
+  const talhoes = talhoesParaAmostragem(dados.talhoes, dados.cargas);
+  const pedido = dados.talhoes.find((t) => t.id === form.talhaoId);
+  const motivo = pedido ? motivoSemAmostragem(pedido, dados.cargas) : null;
+  const talhao = motivo ? undefined : pedido;
 
   if (!talhoes.length) {
     return (
@@ -64,7 +68,8 @@ export default function NovaColeta() {
               <option key={t.id} value={t.id}>{t.nome}{t.capim ? ` — ${t.capim}` : ''}</option>
             ))}
           </select>
-          {!talhao && <small className="mudo">Ou escolha pelo <Link to="/mapa?nova=coleta">mapa</Link>.</small>}
+          {motivo && <small className="erro">{pedido!.nome}: {motivo}, não recebe mais amostragem de campo.</small>}
+          {!talhao && <small className="mudo">Ou escolha pelo <Link to="/mapa?nova=coleta">mapa</Link>. Talhões em colheita ou com a colheita finalizada não aparecem.</small>}
         </label>
         <label>
           Data

@@ -32,6 +32,22 @@ export function pesoSuspeito(c: Pick<Carga, 'pesoBrutoKg' | 'taraKg'>): boolean 
   return (l != null && l > LIQUIDO_MAX_KG) || (c.pesoBrutoKg != null && c.pesoBrutoKg > BRUTO_MAX_KG);
 }
 
+/**
+ * Talhão já em colheita (tem carga) ou com a colheita finalizada: não precisa mais de amostragem de campo
+ * (a estimativa dele passa a vir das cargas). Devolve o motivo, ou null se ainda pode ser amostrado.
+ */
+export function motivoSemAmostragem(t: Pick<Talhao, 'id' | 'colheitaFinalizadaEm'>, cargas: Pick<Carga, 'talhaoId'>[]): string | null {
+  if (t.colheitaFinalizadaEm) return 'colheita finalizada';
+  if (cargas.some((c) => c.talhaoId === t.id)) return 'em colheita';
+  return null;
+}
+
+/** Talhões que ainda podem receber amostragem de campo (sem carga e sem colheita finalizada). */
+export function talhoesParaAmostragem<T extends Pick<Talhao, 'id' | 'colheitaFinalizadaEm'>>(talhoes: T[], cargas: Pick<Carga, 'talhaoId'>[]): T[] {
+  const comCarga = new Set(cargas.map((c) => c.talhaoId));
+  return talhoes.filter((t) => !t.colheitaFinalizadaEm && !comCarga.has(t.id));
+}
+
 /** Carga já passou pela balança (com peso válido): está encerrada. */
 export function cargaPesada(c: Pick<Carga, 'pesoBrutoKg' | 'taraKg'>): boolean {
   return liquidoKg(c) != null;

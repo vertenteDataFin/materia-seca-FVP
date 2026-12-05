@@ -8,7 +8,7 @@ import { fmt } from '../util';
 import { useParametros } from '../parametros';
 import MapaTalhoes from '../MapaTalhoes';
 import { COR_SEMAFORO, semaforoDe } from '../semaforo';
-import { progressoColheita, resumoColheita, type AndamentoTalhao } from '../colheita';
+import { motivoSemAmostragem, progressoColheita, resumoColheita, type AndamentoTalhao } from '../colheita';
 import { Icone } from '../Icone';
 import { capturarPosicao, type Posicao } from '../geo';
 import { talhoesPorPosicao } from '../talhaoPorGps';
@@ -98,7 +98,7 @@ export default function Mapa() {
       <>
         <h1>Talhão escolhido</h1>
         <div className="cartao">
-          <MenuTalhao talhao={selecionado} aoRegistros={() => navigate(`/talhoes?talhao=${selecionado.id}`)} />
+          <MenuTalhao talhao={selecionado} aoRegistros={() => navigate(`/talhoes?talhao=${selecionado.id}`)} semAmostragem={motivoSemAmostragem(selecionado, dados.cargas)} />
           <p className="dica" style={{ marginTop: '0.75rem' }}>
             {u
               ? u.msPct != null
@@ -143,6 +143,9 @@ export default function Mapa() {
           altura="min(70vh, 640px)"
           className="mapa-principal"
           estilo={(t) => {
+            // escolhendo o talhão da coleta: os em colheita ou finalizados ficam cinza (não recebem mais amostragem)
+            const semAmostra = paraColeta ? motivoSemAmostragem(t, dados.cargas) : null;
+            if (semAmostra) return { cor: '#9aa39a', tracejado: false, rotuloExtra: semAmostra };
             if (visao === 'colheita') return corDaColheita(colheita?.porTalhao.get(t.id));
             const u = ultimaPorTalhao.get(t.id);
             const s = u ? statusMS(u.msPct, parametros) : null;

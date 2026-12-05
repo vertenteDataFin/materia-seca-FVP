@@ -89,10 +89,13 @@ export function MenuTalhao({
   talhao,
   aoRegistros,
   aoFechar,
+  semAmostragem,
 }: {
   talhao: { id: string; nome: string; capim: string; areaHa: number; fazenda?: string };
   aoRegistros: () => void;
   aoFechar?: () => void;
+  /** Motivo de o talhão não receber mais amostragem de campo (em colheita / colheita finalizada). */
+  semAmostragem?: string | null;
 }) {
   const navigate = useNavigate();
   const { nomeUsuario, podeRegistrar } = usePermissoes();
@@ -117,9 +120,10 @@ export function MenuTalhao({
           </small>
         </div>
       </div>
+      {semAmostragem && <p className="aviso">Talhão {semAmostragem}: não recebe mais amostragem de campo.</p>}
       <div className="acoes">
         <button onClick={aoRegistros}>Registros</button>
-        {podeRegistrar && <button className="primario" onClick={novaColeta} disabled={criando}>{criando ? 'Criando…' : 'Nova coleta'}</button>}
+        {podeRegistrar && !semAmostragem && <button className="primario" onClick={novaColeta} disabled={criando}>{criando ? 'Criando…' : 'Nova coleta'}</button>}
         {aoFechar && <button className="icone-acao" onClick={aoFechar} aria-label="Fechar" title="Fechar"><Icone nome="fechar" /></button>}
       </div>
     </div>

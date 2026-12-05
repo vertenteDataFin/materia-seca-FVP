@@ -10,6 +10,8 @@ import {
   referenciaDoTalhao,
   amostragensDoTalhao,
   pesoSuspeito,
+  motivoSemAmostragem,
+  talhoesParaAmostragem,
   resultadoColheita,
   resumoColheita,
   sugestoes,
@@ -51,6 +53,13 @@ describe('colheita', () => {
     expect(pesoSuspeito({ pesoBrutoKg: 31500, taraKg: 9900 })).toBe(false); // ~21,6 t: o maior visto
     expect(pesoSuspeito({ pesoBrutoKg: 45000, taraKg: 10000 })).toBe(true); // 35 t líquidas
     expect(pesoSuspeito({ pesoBrutoKg: null, taraKg: null })).toBe(false);
+  });
+
+  it('amostragem de campo: talhão em colheita (com carga) ou finalizado sai das opções', () => {
+    const ts = [{ id: 'a' }, { id: 'b', colheitaFinalizadaEm: '2026-11-27' }, { id: 'c' }];
+    const cs = [{ talhaoId: 'c' }];
+    expect(talhoesParaAmostragem(ts, cs).map((t) => t.id)).toEqual(['a']);
+    expect([motivoSemAmostragem(ts[0], cs), motivoSemAmostragem(ts[1], cs), motivoSemAmostragem(ts[2], cs)]).toEqual([null, 'colheita finalizada', 'em colheita']);
   });
 
   it('peso líquido só com bruto e tara válidos', () => {
