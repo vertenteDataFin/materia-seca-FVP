@@ -110,22 +110,40 @@ function Principal({ usuario }: { usuario: User }) {
   );
 }
 
-/** Seletor de período: mês das cargas ou datas livres. */
+/** Início da colheita (17/11/2026): nenhum período começa antes. */
+export const INICIO_COLHEITA = '2026-11-17';
+
+/** Período do mês: do dia 1 (ou do início da colheita, no primeiro mês) ao último dia. */
+const periodoDoMes = (am: string): Periodo => ({ de: `${am}-01` < INICIO_COLHEITA ? INICIO_COLHEITA : `${am}-01`, ate: fimDoMes(am) });
+const maior = (a: string, b: string) => (a > b ? a : b);
+
+/** Seletor de período: mês das cargas ou datas livres (nunca antes do início da colheita). */
 function usePeriodo(dados: DadosCustos) {
-  const meses = useMemo(() => [...new Set(dados.cargas.filter(cargaPesada).map((c) => c.saidaEm.slice(0, 7)))].sort().reverse(), [dados.cargas]);
-  const [periodo, setPeriodo] = useState<Periodo>(() => ({ de: `${hoje().slice(0, 7)}-01`, ate: fimDoMes(hoje().slice(0, 7)) }));
-  const mes = periodo.de.endsWith('-01') && periodo.ate === fimDoMes(periodo.de.slice(0, 7)) ? periodo.de.slice(0, 7) : '';
+  const meses = useMemo(
+    () => [...new Set(dados.cargas.filter((c) => cargaPesada(c) && c.saidaEm.slice(0, 10) >= INICIO_COLHEITA).map((c) => c.saidaEm.slice(0, 7)))].sort().reverse(),
+    [dados.cargas],
+  );
+  const [periodo, setPeriodo] = useState<Periodo>(() => periodoDoMes(hoje().slice(0, 7)));
+  const doMes = periodoDoMes(periodo.de.slice(0, 7));
+  const mes = periodo.de === doMes.de && periodo.ate === doMes.ate ? periodo.de.slice(0, 7) : '';
   const campos = (
     <div className="campos-periodo">
       <label>
         Mês
-        <select value={mes} onChange={(e) => e.target.value && setPeriodo({ de: `${e.target.value}-01`, ate: fimDoMes(e.target.value) })}>
+        <select value={mes} onChange={(e) => e.target.value && setPeriodo(periodoDoMes(e.target.value))}>
           <option value="">outro período</option>
           {meses.map((m) => <option key={m} value={m}>{nomeMes(m)}</option>)}
         </select>
       </label>
-      <label>De<input type="date" value={periodo.de} max={periodo.ate} onChange={(e) => e.target.value && setPeriodo({ ...periodo, de: e.target.value })} /></label>
-      <label>Até<input type="date" value={periodo.ate} min={periodo.de} onChange={(e) => e.target.value && setPeriodo({ ...periodo, ate: e.target.value })} /></label>
+      <label>
+        De
+        <input type="date" value={periodo.de} min={INICIO_COLHEITA} max={periodo.ate} onChange={(e) => e.target.value && setPeriodo({ ...periodo, de: maior(e.target.value, INICIO_COLHEITA) })} />
+      </label>
+      <label>
+        Até
+        <input type="date" value={periodo.ate} min={periodo.de} onChange={(e) => e.target.value && setPeriodo({ ...periodo, ate: maior(e.target.value, periodo.de) })} />
+      </label>
+      <small className="mudo">A colheita começou em {fmtData(INICIO_COLHEITA)}.</small>
     </div>
   );
   return { periodo, campos };
@@ -693,8 +711,8 @@ export function Pagamentos({ dados, usuario }: { dados: DadosCustos; usuario: st
           caminhão com substitutos, o diesel fica no titular.
         </p>
         <div className="campos-periodo">
-          <label>Cargas de<input type="date" value={periodo.de} onChange={(e) => setPeriodo({ ...periodo, de: e.target.value })} /></label>
-          <label>até<input type="date" value={periodo.ate} onChange={(e) => setPeriodo({ ...periodo, ate: e.target.value })} /></label>
+          <label>Cargas de<input type="date" value={periodo.de} min={INICIO_COLHEITA} max={periodo.ate} onChange={(e) => e.target.value && setPeriodo({ ...periodo, de: maior(e.target.value, INICIO_COLHEITA) })} /></label>
+          <label>até<input type="date" value={periodo.ate} min={periodo.de} onChange={(e) => e.target.value && setPeriodo({ ...periodo, ate: maior(e.target.value, periodo.de) })} /></label>
           <label>Pago em<input type="date" value={pagoEm} onChange={(e) => setPagoEm(e.target.value)} /></label>
           <button onClick={() => arquivo.current?.click()}>Escolher planilha</button>
           <input ref={arquivo} type="file" accept=".xlsx" hidden onChange={(e) => e.target.files?.[0] && ler(e.target.files[0])} />
