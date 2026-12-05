@@ -36,6 +36,15 @@ import { compartilharOuBaixar, gerarImagemExtrato } from './imagemExtrato';
 import { baixarExtratosPdf } from './pdfExtrato';
 
 const real = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+/** Nº do caminhão (relação de veículos) das placas; sem número vai para o fim da lista. */
+function numeroCaminhao(dados: DadosCustos, placas: string[]): number {
+  const ns = placas.map((p) => dados.veiculos.find((v) => normalizarPlaca(v.placa) === normalizarPlaca(p))?.numero).filter((n): n is number => n != null);
+  return ns.length ? Math.min(...ns) : Number.MAX_SAFE_INTEGER;
+}
+/** "9 · BWQ8D01" */
+function textoCaminhoes(dados: DadosCustos, placas: string[]): string {
+  return placas.map((p) => { const n = numeroCaminhao(dados, [p]); return n < Number.MAX_SAFE_INTEGER ? `${n} · ${p}` : p; }).join(', ');
+}
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 const nomeMes = (am: string) => `${MESES[Number(am.slice(5, 7)) - 1]} de ${am.slice(0, 4)}`;
 const numero = (s: string) => {
@@ -198,7 +207,10 @@ export function Extratos({ dados, usuario }: { dados: DadosCustos; usuario: stri
   const arquivo = useRef<HTMLInputElement>(null);
   const [pagoEmImport, setPagoEmImport] = useState(() => hoje());
   const extratos = useMemo(
-    () => motoristasDoPeriodo(dados, periodo, dados.pagamentos).map((m) => montarExtrato(dados, m, periodo, dados.pagamentos, numero(diesel[m] ?? '') ?? 0)),
+    () =>
+      motoristasDoPeriodo(dados, periodo, dados.pagamentos)
+        .map((m) => montarExtrato(dados, m, periodo, dados.pagamentos, numero(diesel[m] ?? '') ?? 0))
+        .sort((a, b) => numeroCaminhao(dados, a.placas) - numeroCaminhao(dados, b.placas) || a.motorista.localeCompare(b.motorista)),
     [dados, periodo, diesel],
   );
   // total a pagar: só o que ainda não foi pago; o já pago aparece à parte
@@ -355,7 +367,7 @@ function ExtratoLinha({ dados, e, aberto, alternar, diesel, setDiesel, usuario }
     <>
       <tr className="clicavel" onClick={alternar}>
         <td><strong>{e.motorista}</strong></td>
-        <td>{e.placas.join(', ') || '—'}</td>
+        <td>{textoCaminhoes(dados, e.placas) || '—'}</td>
         <td className="n">{fmt(e.toneladas, 1)}</td>
         <td className="n">{real(e.freteDevido)}</td>
         <td className={`n ${e.totalAcertos > 0 ? 'desconto' : e.totalAcertos < 0 ? 'acrescimo' : ''}`}>{e.totalAcertos ? (e.totalAcertos > 0 ? `− ${real(e.totalAcertos)}` : `+ ${real(-e.totalAcertos)}`) : '—'}</td>
@@ -748,7 +760,10 @@ export function Pagamentos({ dados, usuario }: { dados: DadosCustos; usuario: st
     setPrevia(null);
   }
 
-  const lista = [...dados.pagamentos].reverse().map((p) => ({ p, x: estaPago(p) ? diferencaDoPagamento(dados, p, dados.pagamentos) : null }));
+  // período mais recente primeiro; dentro do período, pelo nº do caminhão
+  const lista = [...dados.pagamentos]
+    .sort((a, b) => b.periodo.de.localeCompare(a.periodo.de) || numeroCaminhao(dados, [a.placa]) - numeroCaminhao(dados, [b.placa]) || a.motorista.localeCompare(b.motorista))
+    .map((p) => ({ p, x: estaPago(p) ? diferencaDoPagamento(dados, p, dados.pagamentos) : null }));
   const aguardando = lista.filter(({ p }) => !estaPago(p)).length;
   return (
     <section className="cartao">
@@ -769,7 +784,7 @@ export function Pagamentos({ dados, usuario }: { dados: DadosCustos; usuario: st
               return (
                 <Fragment key={p.id}>
                   <tr className="clicavel" onClick={() => setAberto(aberto === p.id ? null : p.id)}>
-                    <td><strong>{p.motorista}</strong> <span className="mudo"><small>{p.placa}{p.origem === 'planilha' ? ' · planilha' : ''}</small></span></td>
+                    <td><strong>{p.motorista}</strong> <span className="mudo"><small>{textoCaminhoes(dados, [p.placa])}{p.origem === 'planilha' ? ' · planilha' : ''}</small></span></td>
                     <td>{fmtData(p.periodo.de).slice(0, 5)} a {fmtData(p.periodo.ate)}</td>
                     <td><span className={`situacao ${sit.classe}`}>{sit.texto}</span></td>
                     <td className="n">{real(p.liquidoPago)}{p.diesel ? <div className="mudo"><small>diesel {real(p.diesel)}</small></div> : null}</td>
