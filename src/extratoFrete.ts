@@ -440,3 +440,88 @@ export function lancamentoDoExtrato(e: Extrato, informadoEm: string, observacoes
     ...(observacoes ? { observacoes } : {}),
   };
 }
+
+/**
+ * Linha da conta corrente do caminhão (como extrato de banco): o frete das cargas entra como crédito do
+ * motorista; diesel, descontos e pagamentos feitos saem como débito. Saldo positivo = a empresa deve ao
+ * motorista; negativo = ele recebeu a mais. Nota informada e pagamento programado aparecem só para
+ * consulta (não mexem no saldo). Os acertos automáticos não entram: o saldo já mostra o pago a mais.
+ */
+export interface LinhaConta {
+  data: string;
+  tipo: 'frete' | 'diesel' | 'desconto' | 'acrescimo' | 'pagamento' | 'programado';
+  descricao: string;
+  detalhe?: string;
+  credito: number;
+  debito: number;
+  saldo: number;
+  /** Só informação (nota informada, pagamento programado): não entra no saldo. */
+  informativa?: boolean;
+}
+
+export function contaCorrente(d: DadosFrete, titular: string, pagamentos: PagamentoFrete[], ate = '9999-12-31', taxas: TaxasFrete = TAXAS_PADRAO): LinhaConta[] {
+  const linhas: Omit<LinhaConta, 'saldo'>[] = [];
+  // frete: uma linha por dia, com os talhões
+  const porDia = new Map<string, CargaExtrato[]>();
+  for (const c of cargasDoMotorista(d, titular, { de: '0000-01-01', ate }, taxas)) {
+    const dia = c.saidaEm.slice(0, 10);
+    porDia.set(dia, [...(porDia.get(dia) ?? []), c]);
+  }
+  for (const [dia, cs] of porDia) {
+    const t = cs.reduce((s, c) => s + c.toneladas, 0);
+    const outros = [...new Set(cs.map((c) => c.motorista))].filter((m) => chaveMotorista(m) !== chaveMotorista(titular));
+    linhas.push({
+      data: dia,
+      tipo: 'frete',
+      descricao: `Frete: ${cs.length} carga${cs.length > 1 ? 's' : ''}, ${ton(t)}${outros.length ? ` (${outros.join(', ')})` : ''}`,
+      detalhe: porTalhao(cs).map((l) => `${l.talhao}: ${ton(l.toneladas)} × ${real(l.valorPorT)}`).join(' · '),
+      credito: r2(cs.reduce((s, c) => s + c.valor, 0)),
+      debito: 0,
+    });
+  }
+  const chave = chaveMotorista(titular);
+  for (const p of pagamentos) {
+    if (chaveMotorista(responsavelDoPagamento(d, p)) !== chave) continue;
+    const quem = chaveMotorista(p.motorista) === chave ? '' : ` (${p.motorista})`;
+    const ref = `cargas de ${fmtData(p.periodo.de).slice(0, 5)} a ${fmtData(p.periodo.ate).slice(0, 5)}`;
+    const nota = p.notaFiscal?.numero ? `nota ${p.notaFiscal.numero}` : '';
+    const dataLanc = p.informadoEm || p.pagoEm || p.periodo.ate;
+    if (dataLanc > ate && (!estaPago(p) || (p.pagoEm || p.periodo.ate) > ate)) continue;
+    if (p.diesel > 0) linhas.push({ data: dataLanc, tipo: 'diesel', descricao: `Diesel${quem}`, detalhe: `descontado no pagamento das ${ref}`, credito: 0, debito: r2(p.diesel) });
+    for (const a of p.ajustes ?? []) {
+      linhas.push({
+        data: dataLanc,
+        tipo: a.tipo,
+        descricao: `${a.tipo === 'desconto' ? 'Desconto' : 'Acréscimo'}${a.obs ? `: ${a.obs}` : ''}${quem}`,
+        detalhe: `no pagamento das ${ref}`,
+        credito: a.tipo === 'acrescimo' ? r2(a.valor) : 0,
+        debito: a.tipo === 'desconto' ? r2(a.valor) : 0,
+      });
+    }
+    if (estaPago(p)) {
+      const data = p.pagoEm || p.periodo.ate;
+      if (data <= ate) {
+        linhas.push({ data, tipo: 'pagamento', descricao: `Pagamento${quem}`, detalhe: [ref, nota].filter(Boolean).join(' · '), credito: 0, debito: r2(p.valorPago ?? p.liquidoPago) });
+      }
+    } else {
+      const valor = p.valorAPagar ?? p.liquidoPago;
+      linhas.push({
+        data: dataLanc,
+        tipo: 'programado',
+        descricao: p.aPagarEm ? `A pagar ${real(valor)} em ${fmtData(p.aPagarEm)}${quem}` : `Informado ao motorista: ${real(p.liquidoPago)}${quem}`,
+        detalhe: [ref, nota || 'aguardando nota fiscal', p.aPagarEm && Math.abs(valor - p.liquidoPago) >= 0.01 ? `valor da nota ${real(p.liquidoPago)}` : ''].filter(Boolean).join(' · '),
+        credito: 0,
+        debito: 0,
+        informativa: true,
+      });
+    }
+  }
+  // em ordem de data; no mesmo dia: fretes, depois descontos, depois pagamentos
+  const ordem: Record<LinhaConta['tipo'], number> = { frete: 0, acrescimo: 1, diesel: 2, desconto: 3, programado: 4, pagamento: 5 };
+  linhas.sort((a, b) => a.data.localeCompare(b.data) || ordem[a.tipo] - ordem[b.tipo]);
+  let saldo = 0;
+  return linhas.map((l) => {
+    saldo = r2(saldo + l.credito - l.debito);
+    return { ...l, saldo };
+  });
+}

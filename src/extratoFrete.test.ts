@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { corrigirValorInformado, diferencaDoPagamento, lancamentoDoExtrato, montarExtrato, motoristasDoPeriodo, type PagamentoFrete } from './extratoFrete';
+import { contaCorrente, corrigirValorInformado, diferencaDoPagamento, lancamentoDoExtrato, montarExtrato, motoristasDoPeriodo, type PagamentoFrete } from './extratoFrete';
 import { lerPagamentosDaPlanilha } from './pagamentosPlanilha';
 import type { Carga, Talhao, Veiculo } from './tipos';
 
@@ -100,6 +100,22 @@ describe('extrato de frete por motorista', () => {
     expect(l.ajustes).toHaveLength(3);
     const pago: PagamentoFrete = { ...l, id: 'pm', status: 'pago', pagoEm: '2027-01-05' };
     expect(diferencaDoPagamento(d, pago, []).diferenca).toBe(0);
+  });
+
+  it('conta corrente: frete como crédito, diesel e pagamento como débito; o saldo mostra o pago a mais', () => {
+    const c = contaCorrente(d, 'Sebastião David', [pagoNov]);
+    expect(c.map((l) => [l.data, l.tipo, l.credito, l.debito, l.saldo])).toEqual([
+      ['2026-11-20', 'frete', 170, 0, 170],
+      ['2026-11-29', 'frete', 104, 0, 274],
+      ['2026-12-02', 'frete', 130, 0, 404],
+      ['2026-12-02', 'diesel', 0, 100, 304],
+      ['2026-12-02', 'pagamento', 0, 376, -72], // pagou 476 de frete por 274 devidos: 202 a mais, menos os 130 de dezembro
+    ]);
+    // programado: aparece, mas não mexe no saldo
+    const e = montarExtrato(d, 'Sebastião David', dez, [pagoNov]);
+    const prog: PagamentoFrete = { ...lancamentoDoExtrato(e, '2026-12-05'), id: 'p9', aPagarEm: '2026-12-10', valorAPagar: 0 };
+    const c2 = contaCorrente(d, 'Sebastião David', [pagoNov, prog]);
+    expect(c2[c2.length - 1]).toMatchObject({ tipo: 'programado', informativa: true, saldo: -72 });
   });
 
   it('valor informado corrigido: o desconto não aplicado volta a ficar pendente; o resto vira acerto', () => {

@@ -180,3 +180,21 @@ tr.clicavel > td:first-child { white-space: nowrap; }
 .etapa .anexo-nota { border-top: 1px dashed var(--borda); padding-top: 0.5rem; }
 .rodape-etapas { display: flex; justify-content: space-between; align-items: center; gap: 1rem; font-size: 0.9rem; }
 @media (max-width: 820px) { .etapas { grid-template-columns: 1fr; } }
+/* conta corrente (extrato corrido por caminhão) */
+.livro-rolagem { overflow-x: auto; background: #fff; border-radius: 8px; }
+.tabela.livro td { vertical-align: top; }
+.tabela.livro td.data { white-space: nowrap; color: var(--mudo); }
+.tabela.livro tr.l-pagamento td { background: #f3f8ef; font-weight: 600; }
+.tabela.livro tr.informativa td { color: var(--mudo); font-style: italic; background: #fafafa; }
+.tabela.livro td.acrescimo { color: var(--verde); }
+.tabela.contas .situacao { white-space: normal; }
+@media (max-width: 1050px) {
+  .tabela.contas > thead > tr > th:nth-child(3), .tabela.contas > thead > tr > th:nth-child(4),
+  .tabela.contas > tbody > tr.clicavel > td:nth-child(3), .tabela.contas > tbody > tr.clicavel > td:nth-child(4),
+  .tabela.contas > tfoot > tr > td:nth-child(3), .tabela.contas > tfoot > tr > td:nth-child(4) { display: none; }
+}
+@media (max-width: 760px) {
+  .tabela.livro th:nth-child(2), .tabela.livro td:nth-child(2) { display: table-cell; min-width: 9rem; }
+  .tabela.livro td.n small { display: none; }
+  .livro-rolagem { max-width: calc(100vw - 2.5rem); }
+}

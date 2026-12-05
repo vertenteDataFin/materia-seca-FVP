@@ -13,6 +13,9 @@ import {
   montarExtrato,
   motoristasDoPeriodo,
   responsavelDoPagamento,
+  responsavelDaCarga,
+  contaCorrente,
+  type LinhaConta,
   totalAjustes,
   type AjusteManual,
   type Extrato,
@@ -128,13 +131,14 @@ function Login() {
 function Principal({ usuario }: { usuario: User }) {
   const autorizado = ehGestorPagamento(usuario.email);
   const { dados, erro } = useDadosCustos(autorizado);
-  const [aba, setAba] = useState<'extratos' | 'pagamentos'>('extratos');
+  const [aba, setAba] = useState<'extratos' | 'conta' | 'pagamentos'>('extratos');
   return (
     <>
       <header className="topo">
         <strong>Custos da colheita · Fretes</strong>
         <nav>
           <button className={aba === 'extratos' ? 'ativa' : ''} onClick={() => setAba('extratos')}>Extratos</button>
+          <button className={aba === 'conta' ? 'ativa' : ''} onClick={() => setAba('conta')}>Conta corrente</button>
           <button className={aba === 'pagamentos' ? 'ativa' : ''} onClick={() => setAba('pagamentos')}>Notas e pagamentos</button>
         </nav>
         <span className="mudo usuario">
@@ -150,6 +154,8 @@ function Principal({ usuario }: { usuario: User }) {
           <p className="carregando">Carregando os dados…</p>
         ) : aba === 'extratos' ? (
           <Extratos dados={dados} usuario={usuario.email ?? ''} />
+        ) : aba === 'conta' ? (
+          <ContaCorrente dados={dados} />
         ) : (
           <Pagamentos dados={dados} usuario={usuario.email ?? ''} />
         )}
@@ -1020,5 +1026,107 @@ export function Pagamentos({ dados, usuario }: { dados: DadosCustos; usuario: st
         {msg && <p className="mudo">{msg}</p>}
       </div>
     </section>
+  );
+}
+
+/** Saldo da conta: positivo = a pagar ao motorista; negativo = ele recebeu a mais. */
+function TextoSaldo({ v }: { v: number }) {
+  if (Math.abs(v) < 0.005) return <span className="mudo">zerado</span>;
+  return v > 0 ? <span>{real(v)} <small className="mudo">a pagar</small></span> : <span className="desconto">− {real(-v)} <small>recebeu a mais</small></span>;
+}
+
+/**
+ * Conta corrente de cada caminhão, como extrato de banco: o frete de cada dia entra como crédito do motorista,
+ * diesel, descontos e pagamentos saem como débito, e o saldo vai correndo. Nota informada e pagamento
+ * programado aparecem para consulta, sem mexer no saldo.
+ */
+export function ContaCorrente({ dados }: { dados: DadosCustos }) {
+  // vazio = tudo, inclusive o que está programado para depois de hoje
+  const [ateEscolhido, setAte] = useState('');
+  const ate = ateEscolhido || '9999-12-31';
+  const [aberto, setAberto] = useState<string | null>(null);
+  const contas = useMemo(() => {
+    const titulares = motoristasDoPeriodo(dados, { de: INICIO_COLHEITA, ate }, dados.pagamentos);
+    return titulares
+      .map((m) => {
+        const linhas = contaCorrente(dados, m, dados.pagamentos, ate);
+        const placas = [...new Set(dados.cargas.filter((x) => chaveMotorista(responsavelDaCarga(dados, x)) === chaveMotorista(m)).map((x) => x.placa ?? ''))].filter(Boolean);
+        const soma = (k: 'credito' | 'debito') => linhas.reduce((s, l) => s + l[k], 0);
+        const programado = linhas.filter((l) => l.tipo === 'programado').pop();
+        return { m, placas, linhas, creditos: soma('credito'), debitos: soma('debito'), saldo: linhas.length ? linhas[linhas.length - 1].saldo : 0, programado };
+      })
+      .filter((x) => x.linhas.length)
+      .sort((a, b) => numeroCaminhao(dados, a.placas) - numeroCaminhao(dados, b.placas) || a.m.localeCompare(b.m));
+  }, [dados, ate]);
+  const total = contas.reduce((s, x) => s + x.saldo, 0);
+  return (
+    <section className="cartao">
+      <div className="cabecalho"><h2>Conta corrente por caminhão</h2></div>
+      <div className="campos-periodo">
+        <label>Até<input type="date" value={ateEscolhido} min={INICIO_COLHEITA} onChange={(e) => setAte(e.target.value ? maior(e.target.value, INICIO_COLHEITA) : '')} /></label>
+        {ateEscolhido && <button className="link" onClick={() => setAte('')}>ver tudo</button>}
+        <span className="dica">Desde o início da colheita ({fmtData(INICIO_COLHEITA)}){ateEscolhido ? ` até ` : ', com o que já está programado'}.</span>
+      </div>
+      <p className="dica">
+        Como um extrato de banco: o frete das cargas (com a faixa certa de cada talhão) entra como <strong>crédito</strong> do motorista; diesel, descontos e pagamentos
+        feitos saem como <strong>débito</strong>. Saldo positivo é o que falta pagar; negativo, o que ele recebeu a mais. Nota informada e pagamento programado aparecem em
+        cinza, sem mexer no saldo, até o pagamento ser comprovado.
+      </p>
+      {!contas.length ? (
+        <p className="vazio">Nenhuma carga até esta data.</p>
+      ) : (
+        <table className="tabela contas">
+          <thead><tr><th>Motorista</th><th>Caminhão</th><th className="n">Créditos</th><th className="n">Débitos</th><th className="n">Saldo</th><th>Programado</th></tr></thead>
+          <tbody>
+            {contas.map((x) => (
+              <Fragment key={x.m}>
+                <tr className="clicavel" onClick={() => setAberto(aberto === x.m ? null : x.m)}>
+                  <td><strong>{x.m}</strong></td>
+                  <td className="caminhao">{textoCaminhoes(dados, x.placas) || '—'}</td>
+                  <td className="n">{real(x.creditos)}</td>
+                  <td className="n">{real(x.debitos)}</td>
+                  <td className="n"><strong><TextoSaldo v={x.saldo} /></strong></td>
+                  <td>{x.programado ? <span className="situacao sit-nota">{x.programado.descricao.replace(/ \(.*\)$/, '')}</span> : <span className="mudo">—</span>}</td>
+                </tr>
+                {aberto === x.m && (
+                  <tr className="detalhe">
+                    <td colSpan={6}>
+                      <LivroConta linhas={x.linhas} />
+                    </td>
+                  </tr>
+                )}
+              </Fragment>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr><td>Todos</td><td></td><td className="n">{real(contas.reduce((s, x) => s + x.creditos, 0))}</td><td className="n">{real(contas.reduce((s, x) => s + x.debitos, 0))}</td><td className="n"><TextoSaldo v={total} /></td><td></td></tr>
+          </tfoot>
+        </table>
+      )}
+    </section>
+  );
+}
+
+function LivroConta({ linhas }: { linhas: LinhaConta[] }) {
+  return (
+    <div className="livro-rolagem">
+      <table className="tabela compacta livro">
+        <thead><tr><th>Data</th><th>Lançamento</th><th className="n">Crédito</th><th className="n">Débito</th><th className="n">Saldo</th></tr></thead>
+        <tbody>
+          {linhas.map((l, i) => (
+            <tr key={i} className={`l-${l.tipo}${l.informativa ? ' informativa' : ''}`}>
+              <td className="data">{fmtData(l.data).slice(0, 5)}</td>
+              <td>
+                {l.descricao}
+                {l.detalhe && <div className="mudo"><small>{l.detalhe}</small></div>}
+              </td>
+              <td className="n acrescimo">{l.credito ? real(l.credito) : ''}</td>
+              <td className="n desconto">{l.debito ? `− ${real(l.debito)}` : ''}</td>
+              <td className="n">{l.informativa ? '' : <TextoSaldo v={l.saldo} />}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
