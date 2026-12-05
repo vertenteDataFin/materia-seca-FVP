@@ -8,7 +8,7 @@ import { fmt } from '../util';
 import { useParametros } from '../parametros';
 import MapaTalhoes from '../MapaTalhoes';
 import { COR_SEMAFORO, semaforoDe } from '../semaforo';
-import { motivoSemAmostragem, progressoColheita, resumoColheita, type AndamentoTalhao } from '../colheita';
+import { motivoSemAmostragem, numerosDaColheita, progressoColheita, resumoColheita, type AndamentoTalhao } from '../colheita';
 import { Icone } from '../Icone';
 import { capturarPosicao, type Posicao } from '../geo';
 import { talhoesPorPosicao } from '../talhaoPorGps';
@@ -29,6 +29,9 @@ const COR_COLHEITA = {
   ],
   finalizada: '#0b2a5e',
 };
+
+/** Mapa da amostragem: talhão em colheita ou já colhido (não recebe mais amostragem de campo). */
+const COR_COLHIDO = '#8fa89a';
 
 function corDaColheita(a: AndamentoTalhao | undefined): { cor: string; tracejado: boolean; rotuloExtra: string } {
   if (!a) return { cor: COR_COLHEITA.semCarga, tracejado: true, rotuloExtra: 'sem colheita' };
@@ -143,10 +146,18 @@ export default function Mapa() {
           altura="min(70vh, 640px)"
           className="mapa-principal"
           estilo={(t) => {
-            // escolhendo o talhão da coleta: os em colheita ou finalizados ficam cinza (não recebem mais amostragem)
-            const semAmostra = paraColeta ? motivoSemAmostragem(t, dados.cargas) : null;
-            if (semAmostra) return { cor: '#9aa39a', tracejado: false, rotuloExtra: semAmostra };
             if (visao === 'colheita') return corDaColheita(colheita?.porTalhao.get(t.id));
+            // amostragem: os em colheita ou finalizados ficam cinza-esverdeado (não recebem mais amostragem),
+            // com a produtividade e a MS ponderada da colheita
+            const semAmostra = motivoSemAmostragem(t, dados.cargas);
+            if (semAmostra) {
+              const n = numerosDaColheita(colheita?.porTalhao.get(t.id));
+              const linhas = [
+                n.tMVha != null ? `${fmt(n.tMVha, 1)} t/ha` : semAmostra,
+                n.msPct != null ? `${fmt(n.msPct, 1)}% MS` : 'MS pendente',
+              ];
+              return { cor: COR_COLHIDO, tracejado: !t.colheitaFinalizadaEm, rotuloExtra: linhas.join('\n') };
+            }
             const u = ultimaPorTalhao.get(t.id);
             const s = u ? statusMS(u.msPct, parametros) : null;
             return {
@@ -225,6 +236,10 @@ export default function Mapa() {
           <span className="selo" style={{ background: COR_SEMAFORO.vermelho, color: '#fff' }}>
             <span className="rotulo-longo">vermelho: MS fora do ponto (baixa ou alta)</span>
             <span className="rotulo-curto">fora do ponto</span>
+          </span>{' '}
+          <span className="selo" style={{ background: COR_COLHIDO, color: '#1f2e25' }}>
+            <span className="rotulo-longo">cinza: em colheita ou colhido (t/ha e MS da colheita)</span>
+            <span className="rotulo-curto">colheita</span>
           </span>
         </p>
         )}

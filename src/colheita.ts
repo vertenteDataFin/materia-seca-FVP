@@ -371,6 +371,17 @@ export function resultadoColheita(a: AndamentoTalhao | undefined): ResultadoColh
   };
 }
 
+/**
+ * Números da colheita de um talhão já colhido ou em colheita:
+ * t MN/ha = entregue ÷ área do talhão (finalizada) ou a produtividade real da área informada (em colheita);
+ * MS = MS entregue ÷ MN entregue (média ponderada pelo peso das cargas).
+ */
+export function numerosDaColheita(a: AndamentoTalhao | undefined): { tMVha: number | null; msPct: number | null } {
+  if (!a || !(a.tMV > 0)) return { tMVha: null, msPct: null };
+  const tMVha = a.finalizada && a.talhao.areaHa > 0 ? a.tMV / a.talhao.areaHa : a.tMVhaColhido;
+  return { tMVha, msPct: a.tMS != null ? (a.tMS / a.tMV) * 100 : null };
+}
+
 export function progressoColheita(a: AndamentoTalhao): number | null {
   if (a.finalizada) return 100;
   return a.pctColhida == null ? null : Math.min(100, a.pctColhida);
