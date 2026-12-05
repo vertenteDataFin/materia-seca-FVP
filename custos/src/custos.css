@@ -98,6 +98,8 @@ details summary { cursor: pointer; color: var(--verde); font-weight: 600; margin
 .passo.feito > strong::after { content: ' ✓'; color: var(--verde); }
 .linha-form { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
 .linha-form input { width: auto; }
+.anexo-nota { grid-column: 2; display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: center; }
+@media (max-width: 760px) { .anexo-nota { grid-column: 1; } }
 label.inline { display: flex; flex-direction: row; align-items: center; gap: 0.35rem; font-weight: 400; color: inherit; font-size: 0.9rem; }
 label.inline input[inputmode] { width: 8rem; text-align: right; }
 @media (max-width: 760px) {

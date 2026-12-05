@@ -20,10 +20,13 @@ import { fimDoMes, type Periodo } from '../../src/periodo';
 import { TAXAS_PADRAO } from '../../src/relatorioPagamento';
 import { fmt, fmtData, hoje } from '../../src/util';
 import {
+  anexarNota,
   atualizarPagamento,
   CAMPOS_BANCO,
   excluirPagamento,
   gravarPagamento,
+  lerNota,
+  removerNota,
   salvarBancarios,
   useDadosCustos,
   type DadosBancariosMotorista,
@@ -511,6 +514,73 @@ function FormBanco({ dados, motorista }: { dados: DadosCustos; motorista: string
   );
 }
 
+/** Arquivo da nota fiscal (PDF, XML ou foto): anexar, abrir, trocar ou remover. */
+function AnexoNota({ l }: { l: PagamentoFrete }) {
+  const entrada = useRef<HTMLInputElement>(null);
+  const [ocupado, setOcupado] = useState('');
+  const [msg, setMsg] = useState('');
+  const a = l.notaArquivo;
+  async function enviar(f: File) {
+    setMsg('');
+    setOcupado('Enviando…');
+    try {
+      await anexarNota(l.id, f, a);
+      setMsg('Arquivo da nota anexado.');
+    } catch (err) {
+      setMsg(`Não foi possível anexar: ${(err as Error).message}`);
+    } finally {
+      setOcupado('');
+      if (entrada.current) entrada.current.value = '';
+    }
+  }
+  async function abrir() {
+    if (!a) return;
+    setMsg('');
+    setOcupado('Abrindo…');
+    try {
+      const url = URL.createObjectURL(await lerNota(l.id, a));
+      const link = document.createElement('a');
+      link.href = url;
+      if (!/pdf|image/.test(a.tipo)) link.download = a.nome;
+      else link.target = '_blank';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (err) {
+      setMsg(`Não foi possível abrir: ${(err as Error).message}`);
+    } finally {
+      setOcupado('');
+    }
+  }
+  async function remover() {
+    if (!a || !confirm(`Remover o arquivo ${a.nome}?`)) return;
+    try {
+      await removerNota(l.id, a);
+      setMsg('Arquivo removido.');
+    } catch (err) {
+      setMsg(`Não foi possível remover: ${(err as Error).message}`);
+    }
+  }
+  return (
+    <span className="anexo-nota">
+      {a ? (
+        <>
+          <button type="button" className="link" onClick={abrir} disabled={!!ocupado} title={`Enviado em ${fmtData(a.enviadoEm.slice(0, 10))}`}>
+            📎 {a.nome}
+          </button>
+          <span className="mudo"><small>{(a.tamanho / 1024).toLocaleString('pt-BR', { maximumFractionDigits: 0 })} KB</small></span>
+          <button type="button" className="link" onClick={() => entrada.current?.click()} disabled={!!ocupado}>trocar</button>
+          <button type="button" className="link perigo" onClick={remover} disabled={!!ocupado}>remover</button>
+        </>
+      ) : (
+        <button type="button" onClick={() => entrada.current?.click()} disabled={!!ocupado}>📎 Anexar arquivo da nota</button>
+      )}
+      <input ref={entrada} type="file" accept=".pdf,.xml,image/*" hidden onChange={(e) => e.target.files?.[0] && enviar(e.target.files[0])} />
+      {ocupado && <span className="mudo">{ocupado}</span>}
+      {msg && <span className="mudo">{msg}</span>}
+    </span>
+  );
+}
+
 /** Passos de um lançamento: nota fiscal recebida → pagamento (quanto e quando); desfazer enquanto não pago. */
 function AcoesLancamento({ l }: { l: PagamentoFrete }) {
   const [nf, setNf] = useState(l.notaFiscal?.numero ?? '');
@@ -540,6 +610,7 @@ function AcoesLancamento({ l }: { l: PagamentoFrete }) {
             {l.notaFiscal?.numero ? 'Atualizar nota' : 'Nota recebida'}
           </button>
         </span>
+        <AnexoNota l={l} />
       </div>
       <div className={`passo ${pago ? 'feito' : ''}`}>
         <strong>3. Pagamento</strong>
@@ -564,7 +635,7 @@ function AcoesLancamento({ l }: { l: PagamentoFrete }) {
         )}
       </div>
       {!pago && (
-        <button className="link perigo" onClick={() => { if (confirm('Desfazer este lançamento? O extrato volta a "a informar".')) void excluirPagamento(l.id); }}>
+        <button className="link perigo" onClick={() => { if (confirm('Desfazer este lançamento? O extrato volta a "a informar".')) void excluirPagamento(l.id, l.notaArquivo); }}>
           desfazer lançamento
         </button>
       )}
@@ -690,7 +761,7 @@ export function Pagamentos({ dados, usuario }: { dados: DadosCustos; usuario: st
                         )}
                         <AcoesLancamento l={p} />
                         {p.origem === 'planilha' && (
-                          <button className="link perigo" onClick={() => { if (confirm(`Excluir o pagamento importado de ${p.motorista}?`)) void excluirPagamento(p.id); }}>excluir</button>
+                          <button className="link perigo" onClick={() => { if (confirm(`Excluir o pagamento importado de ${p.motorista}?`)) void excluirPagamento(p.id, p.notaArquivo); }}>excluir</button>
                         )}
                       </td>
                     </tr>

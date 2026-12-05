@@ -35,7 +35,7 @@ export default function Config({ usuario }: { usuario?: User }) {
   const [pdfDe, setPdfDe] = useState('');
   const [pdfAte, setPdfAte] = useState('');
   const arquivo = useRef<HTMLInputElement>(null);
-  const { podeEditarTalhoes, admin } = usePermissoes();
+  const { podeEditarTalhoes, admin, podeVerPagamento } = usePermissoes();
 
   // Parâmetros mudados em outro aparelho (ou chegando da nuvem) atualizam o formulário.
   useEffect(() => setTexto(textoDe(parametros)), [parametros]);
@@ -151,6 +151,19 @@ export default function Config({ usuario }: { usuario?: User }) {
   return (
     <>
       <h1>Configurações</h1>
+
+      {/* app de custos da colheita (fretes, notas e pagamentos): mesmo site, em <base>custos/; só para quem gerencia pagamentos */}
+      {podeVerPagamento && (
+        <div className="cartao">
+          <h2>Custos da colheita</h2>
+          <p className="dica">Extratos de frete por motorista, notas fiscais e pagamentos. Abre em outra aba.</p>
+          <div className="acoes">
+            <a className="botao primario" href={`${import.meta.env.BASE_URL}custos/`} target="_blank" rel="noopener">
+              <Icone nome="caminhao" /> Abrir o módulo de custos
+            </a>
+          </div>
+        </div>
+      )}
 
       {FIREBASE_ATIVO && usuario && <Conta usuario={usuario} />}
       {FIREBASE_ATIVO && usuario && <Historico meuEmail={usuario.email ?? ''} />}

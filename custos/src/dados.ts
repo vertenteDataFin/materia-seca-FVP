@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { addDoc, collection, deleteDoc, doc, onSnapshot, setDoc, updateDoc } from 'firebase/firestore';
+import { addDoc, collection, deleteDoc, doc, getDoc, onSnapshot, setDoc, updateDoc } from 'firebase/firestore';
 import { obterFirebase } from '../../src/firebase';
 import { FAZENDA_ID } from '../../src/firebaseConfig';
 import { deDocumento } from '../../src/repositorioFirestore';
@@ -100,9 +100,66 @@ export async function atualizarPagamento(id: string, campos: Partial<PagamentoFr
   await updateDoc(doc(firestore, 'fazendas', FAZENDA_ID, 'pagamentosFrete', id), { ...campos, atualizadoEm: new Date().toISOString() });
 }
 
-export async function excluirPagamento(id: string): Promise<void> {
+export async function excluirPagamento(id: string, anexo?: ArquivoNota | null): Promise<void> {
   const { firestore } = obterFirebase();
+  if (anexo) await apagarPartes(id, anexo.partes);
   await deleteDoc(doc(firestore, 'fazendas', FAZENDA_ID, 'pagamentosFrete', id));
+}
+
+/**
+ * Arquivo da nota fiscal: guardado em pedaços (base64) em fazendas/<id>/pagamento/nf-<lançamento>-<n>,
+ * onde só os gestores de pagamento leem e gravam (as mesmas regras dos dados bancários).
+ */
+export interface ArquivoNota {
+  nome: string;
+  tipo: string;
+  tamanho: number;
+  partes: number;
+  enviadoEm: string;
+}
+
+export const TAMANHO_MAX_NOTA = 8 * 1024 * 1024;
+const TAMANHO_PARTE = 700 * 1024; // em base64 fica ~930 KB, abaixo do limite de 1 MiB do documento
+
+const docParte = (pagamentoId: string, n: number) => doc(obterFirebase().firestore, 'fazendas', FAZENDA_ID, 'pagamento', `nf-${pagamentoId}-${n}`);
+
+async function apagarPartes(pagamentoId: string, partes: number): Promise<void> {
+  for (let n = 0; n < partes; n++) await deleteDoc(docParte(pagamentoId, n));
+}
+
+function paraBase64(bytes: Uint8Array): string {
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+export async function anexarNota(pagamentoId: string, arquivo: File, anterior?: ArquivoNota | null): Promise<void> {
+  if (arquivo.size > TAMANHO_MAX_NOTA) throw new Error(`arquivo de ${(arquivo.size / 1024 / 1024).toFixed(1).replace('.', ',')} MB; o máximo é 8 MB`);
+  const bytes = new Uint8Array(await arquivo.arrayBuffer());
+  const partes = Math.max(1, Math.ceil(bytes.length / TAMANHO_PARTE));
+  for (let n = 0; n < partes; n++) {
+    await setDoc(docParte(pagamentoId, n), { dados: paraBase64(bytes.subarray(n * TAMANHO_PARTE, (n + 1) * TAMANHO_PARTE)) });
+  }
+  // sobras do arquivo anterior, se ele tinha mais pedaços
+  if (anterior) for (let n = partes; n < anterior.partes; n++) await deleteDoc(docParte(pagamentoId, n));
+  const notaArquivo: ArquivoNota = { nome: arquivo.name, tipo: arquivo.type || 'application/octet-stream', tamanho: arquivo.size, partes, enviadoEm: new Date().toISOString() };
+  await atualizarPagamento(pagamentoId, { notaArquivo });
+}
+
+export async function removerNota(pagamentoId: string, anexo: ArquivoNota): Promise<void> {
+  await apagarPartes(pagamentoId, anexo.partes);
+  await atualizarPagamento(pagamentoId, { notaArquivo: null });
+}
+
+export async function lerNota(pagamentoId: string, anexo: ArquivoNota): Promise<Blob> {
+  const pedacos: BlobPart[] = [];
+  for (let n = 0; n < anexo.partes; n++) {
+    const s = await getDoc(docParte(pagamentoId, n));
+    const b64 = s.get('dados') as string | undefined;
+    if (!b64) throw new Error('arquivo incompleto');
+    pedacos.push(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)));
+  }
+  return new Blob(pedacos, { type: anexo.tipo });
 }
 
 export async function salvarBancarios(motorista: string, dados: Partial<DadosBancariosMotorista>): Promise<void> {

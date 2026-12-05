@@ -29,6 +29,8 @@ export interface PagamentoFrete {
   /** Dia em que o extrato foi passado ao motorista. */
   informadoEm?: string;
   notaFiscal?: { numero: string; data?: string } | null;
+  /** Arquivo da nota fiscal anexado (o conteúdo fica em pagamento/nf-<id>-<n>; só o app de custos lê). */
+  notaArquivo?: { nome: string; tipo: string; tamanho: number; partes: number; enviadoEm: string } | null;
   /** Data do pagamento ("AAAA-MM-DD"); vazio enquanto não pago. */
   pagoEm: string;
   /** Valor efetivamente transferido; ausente = o combinado (liquidoPago). */
