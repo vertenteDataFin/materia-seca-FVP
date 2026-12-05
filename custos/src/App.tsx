@@ -208,6 +208,10 @@ function fechamentosDe(dados: DadosCustos, e: Extrato) {
 function textoSituacao(l: PagamentoFrete | undefined): { texto: string; classe: string } {
   if (!l) return { texto: 'a informar', classe: 'sit-pendente' };
   if (estaPago(l)) return { texto: `pago ${real(l.valorPago ?? l.liquidoPago)}${l.pagoEm ? ` em ${fmtData(l.pagoEm).slice(0, 5)}` : ''}`, classe: 'sit-pago' };
+  if (l.aPagarEm) {
+    const nota = l.notaFiscal?.numero ? `nota ${l.notaFiscal.numero} · ` : '';
+    return { texto: `${nota}a pagar ${real(l.valorAPagar ?? l.liquidoPago)} em ${fmtData(l.aPagarEm).slice(0, 5)}`, classe: 'sit-nota' };
+  }
   if (l.status === 'nota') return { texto: `nota ${l.notaFiscal?.numero ?? ''} · aguardando pagamento`, classe: 'sit-nota' };
   return { texto: `informado ${l.informadoEm ? fmtData(l.informadoEm).slice(0, 5) : ''} · aguardando nota`, classe: 'sit-informado' };
 }
@@ -361,16 +365,16 @@ function ExtratoLinha({ dados, e, aberto, alternar, diesel, setDiesel, usuario }
       setGerando(false);
     }
   }
-  // pagamento direto no extrato (sem passar por "informado"): fica registrado já como pago
+  // pagamento programado direto no extrato: fica "a pagar" na data; o pago de fato é comprovado depois
   const [valorPago, setValorPago] = useState(String(e.aPagar.toFixed(2)).replace('.', ','));
   const [pagoEm, setPagoEm] = useState(hoje());
   async function registrarPago() {
     const v = numero(valorPago);
     if (v == null) return;
-    if (!confirm(`Registrar que ${e.motorista} recebeu ${real(v)} em ${fmtData(pagoEm)}?${Math.abs(v - e.aPagar) >= 0.01 ? ` O extrato dá ${real(e.aPagar)}; a diferença entra no próximo extrato.` : ''}`)) return;
+    if (!confirm(`Marcar ${real(v)} a pagar a ${e.motorista} em ${fmtData(pagoEm)}? Na data, comprove quanto foi pago.${Math.abs(v - e.aPagar) >= 0.01 ? ` O extrato dá ${real(e.aPagar)}.` : ''}`)) return;
     try {
-      await gravarPagamento({ ...lancamentoDoExtrato(e, hoje()), status: 'pago', valorPago: v, pagoEm }, usuario);
-      setMsg('Pagamento registrado.');
+      await gravarPagamento({ ...lancamentoDoExtrato(e, hoje()), aPagarEm: pagoEm, valorAPagar: v }, usuario);
+      setMsg(`A pagar em ${fmtData(pagoEm)}.`);
     } catch (err) {
       setMsg(`Não foi possível registrar: ${(err as Error).message}`);
     }
@@ -476,9 +480,9 @@ function ExtratoLinha({ dados, e, aberto, alternar, diesel, setDiesel, usuario }
                   <div className="passo">
                     <strong>Pagamento</strong>
                     <span className="linha-form">
-                      <label className="inline">Valor pago <input inputMode="decimal" value={valorPago} onChange={(ev) => setValorPago(ev.target.value)} /></label>
-                      <label className="inline">em <input type="date" value={pagoEm} onChange={(ev) => setPagoEm(ev.target.value)} /></label>
-                      <button disabled={numero(valorPago) == null} onClick={registrarPago}>Registrar pagamento</button>
+                      <label className="inline">Valor a pagar <input inputMode="decimal" value={valorPago} onChange={(ev) => setValorPago(ev.target.value)} /></label>
+                      <label className="inline">pagar em <input type="date" value={pagoEm} onChange={(ev) => setPagoEm(ev.target.value)} /></label>
+                      <button disabled={numero(valorPago) == null} onClick={registrarPago}>Marcar a pagar</button>
                     </span>
                   </div>
                 </div>
@@ -649,8 +653,8 @@ function AnexoNota({ l }: { l: PagamentoFrete }) {
 function AcoesLancamento({ l }: { l: PagamentoFrete }) {
   const [nf, setNf] = useState(l.notaFiscal?.numero ?? '');
   const [dataNf, setDataNf] = useState(l.notaFiscal?.data ?? hoje());
-  const [valor, setValor] = useState(String(l.valorPago ?? l.liquidoPago).replace('.', ','));
-  const [pagoEm, setPagoEm] = useState(l.pagoEm || hoje());
+  const [valor, setValor] = useState(String(l.valorPago ?? l.valorAPagar ?? l.liquidoPago).replace('.', ','));
+  const [pagoEm, setPagoEm] = useState(l.pagoEm || l.aPagarEm || hoje());
   const [msg, setMsg] = useState('');
   const fazer = (f: () => Promise<void>, ok: string) => () => {
     f().then(() => setMsg(ok)).catch((err) => setMsg(`Não foi possível: ${(err as Error).message}`));
@@ -678,6 +682,7 @@ function AcoesLancamento({ l }: { l: PagamentoFrete }) {
       </div>
       <div className={`passo ${pago ? 'feito' : ''}`}>
         <strong>3. Pagamento</strong>
+        {!pago && l.aPagarEm && <span className="mudo">A pagar {real(l.valorAPagar ?? l.liquidoPago)} em {fmtData(l.aPagarEm)}: na data, comprove quanto foi pago.</span>}
         <span className="linha-form">
           <label className="inline">Valor pago <input inputMode="decimal" value={valor} onChange={(ev) => setValor(ev.target.value)} /></label>
           <label className="inline">em <input type="date" value={pagoEm} onChange={(ev) => setPagoEm(ev.target.value)} /></label>
@@ -686,8 +691,16 @@ function AcoesLancamento({ l }: { l: PagamentoFrete }) {
             disabled={numero(valor) == null}
             onClick={fazer(() => atualizarPagamento(l.id, { status: 'pago', valorPago: numero(valor), pagoEm }), 'Pagamento registrado.')}
           >
-            {pago ? 'Atualizar pagamento' : 'Registrar pagamento'}
+            {pago ? 'Atualizar pagamento' : 'Comprovar pagamento'}
           </button>
+          {!pago && (
+            <button
+              disabled={numero(valor) == null}
+              onClick={fazer(() => atualizarPagamento(l.id, { aPagarEm: pagoEm, valorAPagar: numero(valor) }), `A pagar em ${fmtData(pagoEm)}.`)}
+            >
+              Marcar a pagar
+            </button>
+          )}
           {pago && l.origem === 'app' && (
             <button className="link" onClick={fazer(() => atualizarPagamento(l.id, { status: l.notaFiscal?.numero ? 'nota' : 'informado', valorPago: null, pagoEm: '' }), 'Voltou para "não pago".')}>
               não foi pago
