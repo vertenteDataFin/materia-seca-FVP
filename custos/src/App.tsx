@@ -328,6 +328,20 @@ function ExtratoLinha({ dados, e, aberto, alternar, diesel, setDiesel, usuario }
       setGerando(false);
     }
   }
+  // pagamento direto no extrato (sem passar por "informado"): fica registrado já como pago
+  const [valorPago, setValorPago] = useState(String(e.aPagar.toFixed(2)).replace('.', ','));
+  const [pagoEm, setPagoEm] = useState(hoje());
+  async function registrarPago() {
+    const v = numero(valorPago);
+    if (v == null) return;
+    if (!confirm(`Registrar que ${e.motorista} recebeu ${real(v)} em ${fmtData(pagoEm)}?${Math.abs(v - e.aPagar) >= 0.01 ? ` O extrato dá ${real(e.aPagar)}; a diferença entra no próximo extrato.` : ''}`)) return;
+    try {
+      await gravarPagamento({ ...lancamentoDoExtrato(e, hoje()), status: 'pago', valorPago: v, pagoEm }, usuario);
+      setMsg('Pagamento registrado.');
+    } catch (err) {
+      setMsg(`Não foi possível registrar: ${(err as Error).message}`);
+    }
+  }
   async function informar() {
     if (!confirm(`Marcar o extrato de ${e.motorista} como informado? Fica registrado o valor de ${real(e.aPagar)} para a nota fiscal; os descontos deste extrato contam como acertados.`)) return;
     try {
@@ -419,6 +433,18 @@ function ExtratoLinha({ dados, e, aberto, alternar, diesel, setDiesel, usuario }
                 {!fech && <button onClick={imagem} disabled={gerando}>{gerando ? 'Gerando…' : 'Imagem do extrato'}</button>}
                 {!lanc && <button className="primario" onClick={informar}>Marcar como informado ao motorista</button>}
               </div>
+              {!lanc && (
+                <div className="passos">
+                  <div className="passo">
+                    <strong>Pagamento</strong>
+                    <span className="linha-form">
+                      <label className="inline">Valor pago <input inputMode="decimal" value={valorPago} onChange={(ev) => setValorPago(ev.target.value)} /></label>
+                      <label className="inline">em <input type="date" value={pagoEm} onChange={(ev) => setPagoEm(ev.target.value)} /></label>
+                      <button disabled={numero(valorPago) == null} onClick={registrarPago}>Registrar pagamento</button>
+                    </span>
+                  </div>
+                </div>
+              )}
               {lanc && (
                 <>
                   {!estaPago(lanc) && Math.abs(lanc.liquidoPago - e.aPagar) >= 0.01 && (
