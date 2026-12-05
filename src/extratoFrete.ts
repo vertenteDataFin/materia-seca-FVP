@@ -239,7 +239,10 @@ export function diferencaDoPagamento(d: DadosFrete, p: PagamentoFrete, pagamento
   // transferido diferente do combinado (nota fiscal): também entra no acerto
   const difTransferido = r2((p.valorPago ?? p.liquidoPago) - p.liquidoPago);
   const base = r2(p.fretePago - devido);
-  const diferenca = r2(base + difTransferido);
+  // valor informado ao motorista (o da nota) diferente do que o extrato dava: também entra no acerto
+  const esperado = r2(p.fretePago - p.diesel - p.acertos.reduce((s, a) => s + a.valor, 0));
+  const difInformado = r2(p.liquidoPago - esperado);
+  const diferenca = r2(base + difTransferido + difInformado);
   const explicacao: ItemAcerto[] = [];
   if (p.valorPorTPago != null) {
     for (const l of linhas) {
@@ -266,6 +269,9 @@ export function diferencaDoPagamento(d: DadosFrete, p: PagamentoFrete, pagamento
     if (Math.abs(resto) >= 0.01) explicacao.push({ texto: 'Arredondamento das toneladas na planilha do pagamento (1 casa decimal)', valor: resto });
   } else if (Math.abs(base) >= 0.01) {
     explicacao.push({ texto: `Frete do extrato ${real(p.fretePago)}; com as cargas de hoje, o devido no período é ${real(devido)}`, valor: base });
+  }
+  if (Math.abs(difInformado) >= 0.01) {
+    explicacao.push({ texto: `Informado ao motorista (nota fiscal) ${real(p.liquidoPago)}, o extrato dava ${real(esperado)}`, valor: difInformado });
   }
   if (Math.abs(difTransferido) >= 0.01) {
     explicacao.push({ texto: `Transferido ${real(p.valorPago ?? 0)}, o combinado (nota fiscal) era ${real(p.liquidoPago)}`, valor: difTransferido });
@@ -369,6 +375,22 @@ export function motoristasDoPeriodo(d: DadosFrete, periodo: Periodo, pagamentos:
 /** Lançamento já pago (registros antigos e importados não têm status: valem como pagos). */
 export function estaPago(p: Pick<PagamentoFrete, 'status'>): boolean {
   return (p.status ?? 'pago') === 'pago';
+}
+
+/**
+ * Corrige o valor informado ao motorista (o da nota fiscal). Informado a mais: os descontos deste lançamento
+ * deixam de valer até cobrir a diferença (voltam a ficar pendentes e entram no próximo extrato, com o motivo
+ * original); o que sobrar, e o informado a menos, viram acerto deste lançamento depois de pago.
+ */
+export function corrigirValorInformado(l: Pick<PagamentoFrete, 'liquidoPago' | 'acertos'>, novo: number): Pick<PagamentoFrete, 'liquidoPago' | 'acertos'> {
+  let sobra = r2(novo - l.liquidoPago);
+  const acertos = [...l.acertos].reverse().map((a) => {
+    if (sobra <= 0 || a.valor <= 0) return a;
+    const tira = Math.min(sobra, a.valor);
+    sobra = r2(sobra - tira);
+    return { ...a, valor: r2(a.valor - tira) };
+  });
+  return { liquidoPago: r2(novo), acertos: acertos.reverse().filter((a) => Math.abs(a.valor) >= 0.005) };
 }
 
 /** Lançamento do extrato informado ao motorista (o que vai para o Firestore): aguarda a nota fiscal e o pagamento. */

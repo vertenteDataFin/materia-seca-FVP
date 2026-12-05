@@ -8,6 +8,7 @@ import {
   diferencaDoPagamento,
   estaPago,
   LIMIAR_ACERTO,
+  corrigirValorInformado,
   lancamentoDoExtrato,
   montarExtrato,
   motoristasDoPeriodo,
@@ -489,8 +490,8 @@ function ExtratoLinha({ dados, e, aberto, alternar, diesel, setDiesel, usuario }
               )}
               {lanc && (
                 <>
-                  {!estaPago(lanc) && Math.abs(lanc.liquidoPago - e.aPagar) >= 0.01 && (
-                    <p className="erro">Os valores mudaram desde que o extrato foi informado ({real(lanc.liquidoPago)}; hoje {real(e.aPagar)}). Se for o caso, desfaça e informe de novo.</p>
+                  {!estaPago(lanc) && Math.abs(lanc.fretePago - e.freteDevido) >= 0.01 && (
+                    <p className="erro">As cargas mudaram desde que o extrato foi informado (frete {real(lanc.fretePago)}; hoje {real(e.freteDevido)}). Se for o caso, desfaça e informe de novo.</p>
                   )}
                   <AcoesLancamento l={lanc} />
                 </>
@@ -654,6 +655,8 @@ function AcoesLancamento({ l }: { l: PagamentoFrete }) {
   const [nf, setNf] = useState(l.notaFiscal?.numero ?? '');
   const [dataNf, setDataNf] = useState(l.notaFiscal?.data ?? hoje());
   const [valor, setValor] = useState(String(l.valorPago ?? l.valorAPagar ?? l.liquidoPago).replace('.', ','));
+  const [corrigindo, setCorrigindo] = useState(false);
+  const [informado, setInformado] = useState(String(l.liquidoPago).replace('.', ','));
   const [pagoEm, setPagoEm] = useState(l.pagoEm || l.aPagarEm || hoje());
   const [msg, setMsg] = useState('');
   const fazer = (f: () => Promise<void>, ok: string) => () => {
@@ -664,7 +667,27 @@ function AcoesLancamento({ l }: { l: PagamentoFrete }) {
     <div className="passos">
       <div className={`passo ${l.informadoEm || l.origem === 'planilha' ? 'feito' : ''}`}>
         <strong>1. Informado ao motorista</strong>
-        <span>{l.origem === 'planilha' ? 'importado da planilha' : l.informadoEm ? `${fmtData(l.informadoEm)} · ${real(l.liquidoPago)}` : '—'}</span>
+        <span className="linha-form">
+          {l.origem === 'planilha' ? 'importado da planilha' : l.informadoEm ? `${fmtData(l.informadoEm)} · ${real(l.liquidoPago)}` : '—'}
+          {l.origem === 'app' && !corrigindo && <button className="link" onClick={() => setCorrigindo(true)}>corrigir valor informado</button>}
+          {corrigindo && (
+            <>
+              <label className="inline">Valor informado ao motorista <input inputMode="decimal" value={informado} onChange={(ev) => setInformado(ev.target.value)} /></label>
+              <button
+                disabled={numero(informado) == null}
+                onClick={fazer(async () => {
+                  const novo = numero(informado)!;
+                  const c = corrigirValorInformado(l, novo);
+                  await atualizarPagamento(l.id, { ...c, ...(l.valorAPagar != null && Math.abs(l.valorAPagar - l.liquidoPago) < 0.01 ? { valorAPagar: novo } : {}) });
+                  setCorrigindo(false);
+                }, 'Valor informado corrigido. Desconto que não entrou volta para o próximo extrato.')}
+              >
+                Salvar
+              </button>
+              <button className="link" onClick={() => setCorrigindo(false)}>cancelar</button>
+            </>
+          )}
+        </span>
       </div>
       <div className={`passo ${l.notaFiscal?.numero ? 'feito' : ''}`}>
         <strong>2. Nota fiscal</strong>
@@ -702,7 +725,7 @@ function AcoesLancamento({ l }: { l: PagamentoFrete }) {
             </button>
           )}
           {pago && l.origem === 'app' && (
-            <button className="link" onClick={fazer(() => atualizarPagamento(l.id, { status: l.notaFiscal?.numero ? 'nota' : 'informado', valorPago: null, pagoEm: '' }), 'Voltou para "não pago".')}>
+            <button className="link" onClick={fazer(() => atualizarPagamento(l.id, { status: l.notaFiscal?.numero ? 'nota' : 'informado', valorPago: null, pagoEm: '', aPagarEm: l.pagoEm || l.aPagarEm || '', valorAPagar: l.valorPago ?? l.valorAPagar ?? null }), 'Voltou para "a pagar".')}>
               não foi pago
             </button>
           )}

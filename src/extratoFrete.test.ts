@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { diferencaDoPagamento, lancamentoDoExtrato, montarExtrato, motoristasDoPeriodo, type PagamentoFrete } from './extratoFrete';
+import { corrigirValorInformado, diferencaDoPagamento, lancamentoDoExtrato, montarExtrato, motoristasDoPeriodo, type PagamentoFrete } from './extratoFrete';
 import { lerPagamentosDaPlanilha } from './pagamentosPlanilha';
 import type { Carga, Talhao, Veiculo } from './tipos';
 
@@ -56,12 +56,12 @@ describe('extrato de frete por motorista', () => {
   });
 
   it('pago a menos vira acréscimo; arredondamento abaixo de R$ 1 não vira acerto', () => {
-    const aMenos = { ...pagoNov, toneladasPagas: 17, fretePago: 230 }; // devido 274 → 44 a menos (com 1 t a menos e tarifa)
+    const aMenos = { ...pagoNov, toneladasPagas: 17, fretePago: 230, liquidoPago: 130 }; // devido 274 → 44 a menos (com 1 t a menos e tarifa)
     const e = montarExtrato(d, 'Sebastião David', dez, [aMenos]);
     expect(e.acertos[0].pendente).toBe(-44);
     expect(e.aPagar).toBe(174); // 130 + 44
     expect(e.acertos[0].motivo).toMatch(/^Acréscimo de R\$\s?44,00/);
-    const quase = { ...pagoNov, toneladasPagas: 18, fretePago: 274.4 };
+    const quase = { ...pagoNov, toneladasPagas: 18, fretePago: 274.4, liquidoPago: 174.4 };
     expect(montarExtrato(d, 'Sebastião David', dez, [{ ...quase, valorPorTPago: null }]).acertos).toHaveLength(0);
   });
 
@@ -87,6 +87,19 @@ describe('extrato de frete por motorista', () => {
     // um extrato por caminhão: a carga do substituto (José Cláudio no caminhão 4) vai para o titular
     expect(motoristasDoPeriodo(d, nov)).toEqual(['Claudinei Marques', 'Sebastião David']);
     expect(motoristasDoPeriodo({ ...d, cargas: [] }, dez, [pagoNov])).toEqual(['Sebastião David']);
+  });
+
+  it('valor informado corrigido: o desconto não aplicado volta a ficar pendente; o resto vira acerto', () => {
+    const l = { liquidoPago: 4045.14, acertos: [{ pagamentoId: 'nov', valor: 285.58, motivo: 'm' }] };
+    expect(corrigirValorInformado(l, 4330.72)).toEqual({ liquidoPago: 4330.72, acertos: [] });
+    expect(corrigirValorInformado(l, 4100)).toEqual({ liquidoPago: 4100, acertos: [{ pagamentoId: 'nov', valor: 230.72, motivo: 'm' }] });
+    expect(corrigirValorInformado(l, 4000)).toEqual({ liquidoPago: 4000, acertos: l.acertos });
+    // informado a menos do que o extrato: depois de pago, o que faltou é acrescentado
+    const p: PagamentoFrete = {
+      id: 'x', motorista: 'Sebastião David', placa: 'CXJ7E24', periodo: nov, pagoEm: '2026-12-02', toneladasPagas: 18, valorPorTPago: null,
+      fretePago: 274, diesel: 0, acertos: [], liquidoPago: 264, origem: 'app', porCaminhao: true,
+    };
+    expect(diferencaDoPagamento(d, p, []).diferenca).toBe(-10);
   });
 
   it('extrato por caminhão: cargas do substituto no titular; pagamento antigo do substituto acerta no caminhão', () => {
