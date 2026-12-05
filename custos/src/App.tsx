@@ -11,6 +11,7 @@ import {
   lancamentoDoExtrato,
   montarExtrato,
   motoristasDoPeriodo,
+  responsavelDoPagamento,
   type Extrato,
   type PagamentoFrete,
 } from '../../src/extratoFrete';
@@ -44,6 +45,10 @@ function numeroCaminhao(dados: DadosCustos, placas: string[]): number {
 /** "9 · BWQ8D01" */
 function textoCaminhoes(dados: DadosCustos, placas: string[]): string {
   return placas.map((p) => { const n = numeroCaminhao(dados, [p]); return n < Number.MAX_SAFE_INTEGER ? `${n} · ${p}` : p; }).join(', ');
+}
+/** Extrato para a imagem e o PDF: o caminhão aparece como "4 · CRY4H95". */
+function comNumeroCaminhao(dados: DadosCustos, e: Extrato): Extrato {
+  return { ...e, placas: e.placas.map((p) => textoCaminhoes(dados, [p])) };
 }
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 const nomeMes = (am: string) => `${MESES[Number(am.slice(5, 7)) - 1]} de ${am.slice(0, 4)}`;
@@ -176,13 +181,28 @@ function bancoDe(dados: DadosCustos, motorista: string) {
  * Lançamento do motorista para este período: o de período igual; ou um de dentro do período que cubra todas as cargas
  * dele (ex.: mês de novembro e o fechamento de 17/11 a 30/11).
  */
+function lancamentosDe(dados: DadosCustos, motorista: string, p: Periodo, e?: Extrato): PagamentoFrete[] {
+  // do caminhão: os lançados por caminhão e os antigos, um por motorista (titular e substitutos)
+  const dele = dados.pagamentos.filter((x) => chaveMotorista(responsavelDoPagamento(dados, x)) === chaveMotorista(motorista));
+  const iguais = dele.filter((x) => x.periodo.de === p.de && x.periodo.ate === p.ate);
+  if (iguais.length || !e?.cargas.length) return iguais;
+  const dentro = dele.filter((x) => x.periodo.de >= p.de && x.periodo.ate <= p.ate);
+  // um período de dentro que cubra todas as cargas do caminhão
+  const periodo = dentro.find((x) => e.cargas.every((c) => c.saidaEm.slice(0, 10) >= x.periodo.de && c.saidaEm.slice(0, 10) <= x.periodo.ate))?.periodo;
+  return periodo ? dentro.filter((x) => x.periodo.de === periodo.de && x.periodo.ate === periodo.ate) : [];
+}
+
+/** Lançamento do extrato (para os passos nota → pagamento): o do caminhão; nos antigos, se houver um só. */
 function lancamentoDe(dados: DadosCustos, motorista: string, p: Periodo, e?: Extrato): PagamentoFrete | undefined {
-  const dele = dados.pagamentos.filter((x) => chaveMotorista(x.motorista) === chaveMotorista(motorista));
-  const igual = dele.find((x) => x.periodo.de === p.de && x.periodo.ate === p.ate);
-  if (igual || !e?.cargas.length) return igual;
-  return dele.find(
-    (x) => x.periodo.de >= p.de && x.periodo.ate <= p.ate && e.cargas.every((c) => c.saidaEm.slice(0, 10) >= x.periodo.de && c.saidaEm.slice(0, 10) <= x.periodo.ate),
-  );
+  const ls = lancamentosDe(dados, motorista, p, e);
+  return ls.find((x) => x.porCaminhao) ?? (ls.length === 1 ? ls[0] : undefined);
+}
+
+/** Pagamentos já feitos do extrato, com a diferença de cada um para o cálculo certo. */
+function fechamentosDe(dados: DadosCustos, e: Extrato) {
+  return lancamentosDe(dados, e.motorista, e.periodo, e)
+    .filter(estaPago)
+    .map((l) => diferencaDoPagamento(dados, l, dados.pagamentos));
 }
 
 function textoSituacao(l: PagamentoFrete | undefined): { texto: string; classe: string } {
@@ -194,7 +214,7 @@ function textoSituacao(l: PagamentoFrete | undefined): { texto: string; classe: 
 
 async function imagensDe(dados: DadosCustos, extratos: Extrato[]) {
   return Promise.all(
-    extratos.map(async (e) => ({ blob: await gerarImagemExtrato(e, bancoDe(dados, e.motorista).banco), nome: `Extrato frete ${e.motorista} ${e.periodo.de} a ${e.periodo.ate}.png` })),
+    extratos.map(async (e) => ({ blob: await gerarImagemExtrato(comNumeroCaminhao(dados, e), bancoDe(dados, e.motorista).banco), nome: `Extrato frete ${e.motorista} ${e.periodo.de} a ${e.periodo.ate}.png` })),
   );
 }
 
@@ -216,8 +236,8 @@ export function Extratos({ dados, usuario }: { dados: DadosCustos; usuario: stri
   // total a pagar: só o que ainda não foi pago; o já pago aparece à parte
   const totais = extratos.reduce(
     (s, e) => {
-      const l = lancamentoDe(dados, e.motorista, e.periodo, e);
-      const pago = l && estaPago(l) ? (l.valorPago ?? l.liquidoPago) : null;
+      const fs = fechamentosDe(dados, e);
+      const pago = fs.length ? fs.reduce((s, x) => s + (x.pagamento.valorPago ?? x.pagamento.liquidoPago), 0) : null;
       return { t: s.t + e.toneladas, frete: s.frete + e.freteDevido, acertos: s.acertos + e.totalAcertos, pagar: s.pagar + (pago == null ? e.aPagar : 0), pago: s.pago + (pago ?? 0) };
     },
     { t: 0, frete: 0, acertos: 0, pagar: 0, pago: 0 },
@@ -226,10 +246,7 @@ export function Extratos({ dados, usuario }: { dados: DadosCustos; usuario: stri
     setGerando(true);
     try {
       await baixarExtratosPdf(
-        extratos.map((e) => {
-          const l = lancamentoDe(dados, e.motorista, e.periodo, e);
-          return { e, banco: bancoDe(dados, e.motorista).banco, fechamento: l && estaPago(l) ? diferencaDoPagamento(dados, l, dados.pagamentos) : null };
-        }),
+        extratos.map((e) => ({ e: comNumeroCaminhao(dados, e), banco: bancoDe(dados, e.motorista).banco, fechamentos: fechamentosDe(dados, e) })),
         `Extratos de frete ${periodo.de} a ${periodo.ate}.pdf`,
       );
     } finally {
@@ -237,7 +254,7 @@ export function Extratos({ dados, usuario }: { dados: DadosCustos; usuario: stri
     }
   }
   // período sem nenhum lançamento: oferece registrar o fechamento feito fora do app (planilha)
-  const semLancamentos = extratos.length > 0 && !extratos.some((e) => lancamentoDe(dados, e.motorista, e.periodo, e));
+  const semLancamentos = extratos.length > 0 && !extratos.some((e) => lancamentosDe(dados, e.motorista, e.periodo, e).length);
   async function importarFechamento(f: File) {
     setMsgImport('');
     try {
@@ -326,10 +343,14 @@ export function Extratos({ dados, usuario }: { dados: DadosCustos; usuario: stri
 function ExtratoLinha({ dados, e, aberto, alternar, diesel, setDiesel, usuario }: {
   dados: DadosCustos; e: Extrato; aberto: boolean; alternar: () => void; diesel: string; setDiesel: (v: string) => void; usuario: string;
 }) {
+  const lancs = lancamentosDe(dados, e.motorista, e.periodo, e);
   const lanc = lancamentoDe(dados, e.motorista, e.periodo, e);
-  const sit = textoSituacao(lanc);
-  // período já pago (ex.: primeiro fechamento, pela planilha): mostra o fechamento e a diferença para o cálculo certo
-  const fech = lanc && estaPago(lanc) ? diferencaDoPagamento(dados, lanc, dados.pagamentos) : null;
+  // período já pago (ex.: primeiro fechamento, pela planilha, um pagamento por motorista do caminhão): o que foi pago e a diferença para o cálculo certo
+  const fechs = fechamentosDe(dados, e);
+  const pagoTotal = fechs.reduce((s, x) => s + (x.pagamento.valorPago ?? x.pagamento.liquidoPago), 0);
+  const difTotal = fechs.reduce((s, x) => s + x.diferenca, 0);
+  const ultimoPago = fechs.map((x) => x.pagamento.pagoEm).sort().pop();
+  const sit = lanc || !lancs.length ? textoSituacao(lanc) : { texto: `pago ${real(pagoTotal)}${ultimoPago ? ` em ${fmtData(ultimoPago).slice(0, 5)}` : ''}`, classe: 'sit-pago' };
   const [msg, setMsg] = useState('');
   const [gerando, setGerando] = useState(false);
   async function imagem() {
@@ -372,11 +393,11 @@ function ExtratoLinha({ dados, e, aberto, alternar, diesel, setDiesel, usuario }
         <td className="n">{real(e.freteDevido)}</td>
         <td className={`n ${e.totalAcertos > 0 ? 'desconto' : e.totalAcertos < 0 ? 'acrescimo' : ''}`}>{e.totalAcertos ? (e.totalAcertos > 0 ? `− ${real(e.totalAcertos)}` : `+ ${real(-e.totalAcertos)}`) : '—'}</td>
         <td className="n">
-          {fech ? (
+          {fechs.length ? (
             <>
-              <span className="mudo">pago</span> <strong>{real(fech.pagamento.valorPago ?? fech.pagamento.liquidoPago)}</strong>
-              {Math.abs(fech.diferenca) >= LIMIAR_ACERTO && (
-                <div className={fech.diferenca > 0 ? 'desconto' : 'acrescimo'}><small>recebeu {real(Math.abs(fech.diferenca))} a {fech.diferenca > 0 ? 'mais' : 'menos'}</small></div>
+              <span className="mudo">pago</span> <strong>{real(pagoTotal)}</strong>
+              {Math.abs(difTotal) >= LIMIAR_ACERTO && (
+                <div className={difTotal > 0 ? 'desconto' : 'acrescimo'}><small>recebeu {real(Math.abs(difTotal))} a {difTotal > 0 ? 'mais' : 'menos'}</small></div>
               )}
             </>
           ) : (
@@ -392,6 +413,11 @@ function ExtratoLinha({ dados, e, aberto, alternar, diesel, setDiesel, usuario }
         <tr className="detalhe">
           <td colSpan={7}>
             <div className="extrato">
+              {e.motoristas.length > 1 && (
+                <p className="dica">
+                  Motoristas do caminhão: {e.motoristas.map((m) => `${m.nome} (${fmt(m.toneladas, 1)} t)`).join(' · ')}. O pagamento é feito na conta do caminhão.
+                </p>
+              )}
               <table className="tabela compacta">
                 <thead><tr><th>Talhão</th><th>Trecho até as trincheiras</th><th className="n">R$/t</th><th className="n">Cargas</th><th className="n">Toneladas</th><th className="n">Frete</th></tr></thead>
                 <tbody>
@@ -401,16 +427,16 @@ function ExtratoLinha({ dados, e, aberto, alternar, diesel, setDiesel, usuario }
                 </tbody>
               </table>
               <div className="lado-a-lado">
-                {fech ? <Fechamento x={fech} /> : (
+                {fechs.length ? <div className="fechamentos">{fechs.map((x) => <Fechamento key={x.pagamento.id} x={x} comMotorista={fechs.length > 1} />)}</div> : (
                 <div className="conta">
                   <div><span>Frete das cargas do período</span><strong>{real(e.freteDevido)}</strong></div>
                   <div>
-                    <label>(−) Diesel <small className="mudo">(só no primeiro pagamento)</small> <input inputMode="decimal" value={diesel} onChange={(ev) => setDiesel(ev.target.value)} placeholder="0,00" disabled={!!lanc} /></label>
+                    <label>(−) Diesel <small className="mudo">(só no primeiro pagamento)</small> <input inputMode="decimal" value={diesel} onChange={(ev) => setDiesel(ev.target.value)} placeholder="0,00" disabled={lancs.length > 0} /></label>
                     <strong>{e.diesel ? `− ${real(e.diesel)}` : '—'}</strong>
                   </div>
                   {e.acertos.map((a) => (
                     <div key={a.pagamento.id} className={a.aplicado >= 0 ? 'desconto' : 'acrescimo'}>
-                      <span>{a.aplicado >= 0 ? '(−) Desconto' : '(+) Acréscimo'}: pagamento de {fmtData(a.pagamento.pagoEm)}</span>
+                      <span>{a.aplicado >= 0 ? '(−) Desconto' : '(+) Acréscimo'}: pagamento de {fmtData(a.pagamento.pagoEm)}{a.pagamento.porCaminhao || chaveMotorista(a.pagamento.motorista) === chaveMotorista(e.motorista) ? '' : ` (${a.pagamento.motorista})`}</span>
                       <strong>{a.aplicado >= 0 ? `− ${real(a.aplicado)}` : `+ ${real(-a.aplicado)}`}</strong>
                     </div>
                   ))}
@@ -433,19 +459,19 @@ function ExtratoLinha({ dados, e, aberto, alternar, diesel, setDiesel, usuario }
               <details>
                 <summary>Cargas ({e.cargas.length})</summary>
                 <table className="tabela compacta">
-                  <thead><tr><th>Saída</th><th>Romaneio</th><th>Caminhão</th><th>Talhão</th><th className="n">Toneladas</th><th className="n">R$/t</th><th className="n">Frete</th></tr></thead>
+                  <thead><tr><th>Saída</th><th>Romaneio</th><th>Caminhão</th><th>Motorista</th><th>Talhão</th><th className="n">Toneladas</th><th className="n">R$/t</th><th className="n">Frete</th></tr></thead>
                   <tbody>
                     {e.cargas.map((c) => (
-                      <tr key={c.id}><td>{fmtData(c.saidaEm.slice(0, 10)).slice(0, 5)} {c.saidaEm.slice(11, 16)}</td><td>{c.romaneio || '—'}</td><td>{c.placa}</td><td>{c.talhao}</td><td className="n">{fmt(c.toneladas, 2)}</td><td className="n">{real(c.valorPorT)}</td><td className="n">{real(c.valor)}</td></tr>
+                      <tr key={c.id}><td>{fmtData(c.saidaEm.slice(0, 10)).slice(0, 5)} {c.saidaEm.slice(11, 16)}</td><td>{c.romaneio || '—'}</td><td>{c.placa}</td><td>{c.motorista}</td><td>{c.talhao}</td><td className="n">{fmt(c.toneladas, 2)}</td><td className="n">{real(c.valorPorT)}</td><td className="n">{real(c.valor)}</td></tr>
                     ))}
                   </tbody>
                 </table>
               </details>
               <div className="acoes">
-                {!fech && <button onClick={imagem} disabled={gerando}>{gerando ? 'Gerando…' : 'Imagem do extrato'}</button>}
-                {!lanc && <button className="primario" onClick={informar}>Marcar como informado ao motorista</button>}
+                {!fechs.length && <button onClick={imagem} disabled={gerando}>{gerando ? 'Gerando…' : 'Imagem do extrato'}</button>}
+                {!lancs.length && <button className="primario" onClick={informar}>Marcar como informado ao motorista</button>}
               </div>
-              {!lanc && (
+              {!lancs.length && (
                 <div className="passos">
                   <div className="passo">
                     <strong>Pagamento</strong>
@@ -475,11 +501,11 @@ function ExtratoLinha({ dados, e, aberto, alternar, diesel, setDiesel, usuario }
 }
 
 /** Fechamento de um período já pago: o que foi pago e a diferença para o cálculo certo (vai para o próximo extrato). */
-function Fechamento({ x }: { x: ReturnType<typeof diferencaDoPagamento> }) {
+function Fechamento({ x, comMotorista = false }: { x: ReturnType<typeof diferencaDoPagamento>; comMotorista?: boolean }) {
   const p = x.pagamento;
   return (
     <div className="conta fechamento">
-      <h4>Fechamento registrado{p.origem === 'planilha' ? ' (planilha do pagamento)' : ''}</h4>
+      <h4>Fechamento registrado{comMotorista ? ` · ${p.motorista}` : ''}{p.origem === 'planilha' ? ' (planilha do pagamento)' : ''}</h4>
       <div><span>{p.valorPorTPago != null ? `Frete pago: ${fmt(p.toneladasPagas, 1)} t a ${real(p.valorPorTPago)}/t` : 'Frete pago'}</span><strong>{real(p.fretePago)}</strong></div>
       {p.diesel > 0 && <div><span>(−) Diesel</span><strong>− {real(p.diesel)}</strong></div>}
       {p.acertos.map((a) => (

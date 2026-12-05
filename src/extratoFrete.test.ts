@@ -84,8 +84,24 @@ describe('extrato de frete por motorista', () => {
   });
 
   it('motoristas do período: os que têm carga e os com acerto pendente', () => {
-    expect(motoristasDoPeriodo(d, nov)).toEqual(['José Cláudio', 'Sebastião David']);
+    // um extrato por caminhão: a carga do substituto (José Cláudio no caminhão 4) vai para o titular
+    expect(motoristasDoPeriodo(d, nov)).toEqual(['Claudinei Marques', 'Sebastião David']);
     expect(motoristasDoPeriodo({ ...d, cargas: [] }, dez, [pagoNov])).toEqual(['Sebastião David']);
+  });
+
+  it('extrato por caminhão: cargas do substituto no titular; pagamento antigo do substituto acerta no caminhão', () => {
+    const e = montarExtrato(d, 'Claudinei Marques', nov, []);
+    expect(e.cargas.map((c) => [c.id, c.motorista])).toEqual([['4', 'José Cláudio']]);
+    expect(e.motoristas).toEqual([{ nome: 'José Cláudio', cargas: 1, toneladas: 9 }]);
+    expect(lancamentoDoExtrato(e, '2026-12-01').porCaminhao).toBe(true);
+    // fechamento antigo, um por motorista: José Cláudio recebeu por 10 t (eram 9) a R$ 17 no caminhão 4
+    const pagoJose: PagamentoFrete = {
+      id: 'pj', motorista: 'José Cláudio', placa: 'CRY4H95', periodo: nov, pagoEm: '2026-12-02', toneladasPagas: 10, valorPorTPago: 17,
+      fretePago: 170, diesel: 0, acertos: [], liquidoPago: 170, origem: 'planilha',
+    };
+    const dez1 = montarExtrato(d, 'Claudinei Marques', dez, [pagoJose]);
+    expect(dez1.acertos.map((a) => [a.pagamento.id, a.devido, a.pendente])).toEqual([['pj', 9 * 17, 17]]);
+    expect(dez1.acertos[0].motivo).toContain('a José Cláudio');
   });
 
   it('planilha do que foi pago: uma linha por motorista; caminhão com substitutos e diesel no titular', () => {

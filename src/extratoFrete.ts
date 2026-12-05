@@ -1,4 +1,4 @@
-import { cargaPesada, liquidoKg } from './colheita';
+import { cargaPesada, liquidoKg, normalizarPlaca } from './colheita';
 import { faixaFrete, textoFaixa, type FaixaFrete } from './frete';
 import { nomeComSigla } from './nomes';
 import { veiculoDaPlaca } from './placas';
@@ -48,6 +48,8 @@ export interface PagamentoFrete {
   /** Valor líquido combinado (o da nota fiscal): frete − diesel − acertos. */
   liquidoPago: number;
   origem: 'planilha' | 'app';
+  /** Lançado por caminhão (motorista = titular; inclui as cargas dos substitutos). Ausente nos antigos, um por motorista. */
+  porCaminhao?: boolean;
   observacoes?: string;
   criadoEm?: string;
 }
@@ -57,6 +59,8 @@ export interface CargaExtrato {
   romaneio: string;
   saidaEm: string;
   placa: string;
+  /** Quem dirigiu (o titular ou um substituto). */
+  motorista: string;
   talhaoId: string;
   talhao: string;
   toneladas: number;
@@ -97,9 +101,12 @@ export interface DiferencaPagamento {
 }
 
 export interface Extrato {
+  /** Titular do caminhão (o extrato é por caminhão). */
   motorista: string;
   periodo: Periodo;
   placas: string[];
+  /** Quem dirigiu e quanto (titular e substitutos). */
+  motoristas: { nome: string; cargas: number; toneladas: number }[];
   cargas: CargaExtrato[];
   porTalhao: LinhaTalhaoExtrato[];
   toneladas: number;
@@ -136,13 +143,50 @@ export function motoristaDaCarga(d: DadosFrete, c: Carga): string {
   return c.motorista || veiculoDaPlaca(d.veiculos, c.placa)?.motorista || '—';
 }
 
-/** Cargas pesadas do motorista no período, com o frete de cada uma. */
+/**
+ * De quem é o extrato da carga: o titular do caminhão (o extrato é por caminhão; as cargas dos substitutos
+ * entram no do titular, que recebe na conta do caminhão). Placa fora da relação de veículos: o motorista da carga.
+ */
+export function responsavelDaCarga(d: DadosFrete, c: Carga): string {
+  return veiculoDaPlaca(d.veiculos, c.placa)?.motorista || motoristaDaCarga(d, c);
+}
+
+const placasDe = (p: Pick<PagamentoFrete, 'placa'>) => p.placa.split(',').map((x) => normalizarPlaca(x)).filter(Boolean);
+
+/**
+ * Extrato a que o pagamento pertence: lançado por caminhão, o próprio; os antigos (um por motorista, como o
+ * fechamento de novembro) vão para o titular do caminhão em que o motorista rodou.
+ */
+export function responsavelDoPagamento(d: DadosFrete, p: PagamentoFrete): string {
+  if (p.porCaminhao) return p.motorista;
+  const placa = placasDe(p)[0];
+  return (placa && veiculoDaPlaca(d.veiculos, placa)?.motorista) || p.motorista;
+}
+
+/** Cargas pesadas do caminhão (do titular, com as dos substitutos) no período, com o frete de cada uma. */
 export function cargasDoMotorista(d: DadosFrete, motorista: string, periodo: Periodo, taxas: TaxasFrete = TAXAS_PADRAO): CargaExtrato[] {
-  const talhoes = new Map<string, Talhao>(d.talhoes.map((t) => [t.id, t]));
   const chave = chaveMotorista(motorista);
+  return cargasComFrete(d, periodo, (c) => chaveMotorista(responsavelDaCarga(d, c)) === chave, taxas);
+}
+
+/** Cargas sobre as quais um pagamento foi feito: por caminhão, as do caminhão; os antigos, as do motorista naquelas placas. */
+function cargasDoPagamento(d: DadosFrete, p: PagamentoFrete, taxas: TaxasFrete): CargaExtrato[] {
+  if (p.porCaminhao) return cargasDoMotorista(d, p.motorista, p.periodo, taxas);
+  const chave = chaveMotorista(p.motorista);
+  const placas = placasDe(p).map((x) => veiculoDaPlaca(d.veiculos, x)?.placa ?? x).map((x) => normalizarPlaca(x));
+  return cargasComFrete(
+    d,
+    p.periodo,
+    (c) => chaveMotorista(motoristaDaCarga(d, c)) === chave && (!placas.length || placas.includes(normalizarPlaca(veiculoDaPlaca(d.veiculos, c.placa)?.placa ?? c.placa))),
+    taxas,
+  );
+}
+
+function cargasComFrete(d: DadosFrete, periodo: Periodo, filtro: (c: Carga) => boolean, taxas: TaxasFrete): CargaExtrato[] {
+  const talhoes = new Map<string, Talhao>(d.talhoes.map((t) => [t.id, t]));
   return d.cargas
     .filter((c) => cargaPesada(c) && c.saidaEm.slice(0, 10) >= periodo.de && c.saidaEm.slice(0, 10) <= periodo.ate)
-    .filter((c) => chaveMotorista(motoristaDaCarga(d, c)) === chave)
+    .filter(filtro)
     .sort((a, b) => a.saidaEm.localeCompare(b.saidaEm))
     .map((c) => {
       const t = talhoes.get(c.talhaoId);
@@ -154,6 +198,7 @@ export function cargasDoMotorista(d: DadosFrete, motorista: string, periodo: Per
         romaneio: c.romaneio ?? '',
         saidaEm: c.saidaEm,
         placa: c.placa ?? '',
+        motorista: motoristaDaCarga(d, c),
         talhaoId: c.talhaoId,
         talhao: t ? nomeComSigla(t.nome, t.fazenda) : 'talhão removido',
         toneladas,
@@ -184,7 +229,7 @@ export function porTalhao(cargas: CargaExtrato[]): LinhaTalhaoExtrato[] {
  *  - toneladas: pago sobre mais (ou menos) toneladas do que as transportadas (ex.: carga lançada errada na balança).
  */
 export function diferencaDoPagamento(d: DadosFrete, p: PagamentoFrete, pagamentos: PagamentoFrete[], taxas: TaxasFrete = TAXAS_PADRAO): DiferencaPagamento {
-  const cargas = cargasDoMotorista(d, p.motorista, p.periodo, taxas);
+  const cargas = cargasDoPagamento(d, p, taxas);
   const linhas = porTalhao(cargas);
   const devido = r2(cargas.reduce((s, c) => s + c.valor, 0));
   const toneladasReais = t3(cargas.reduce((s, c) => s + c.toneladas, 0));
@@ -229,7 +274,7 @@ export function diferencaDoPagamento(d: DadosFrete, p: PagamentoFrete, pagamento
 /** Texto do motivo de um acerto (vai no extrato e fica gravado no pagamento). */
 export function motivoDoAcerto(x: DiferencaPagamento): string {
   const p = x.pagamento;
-  const quando = `pagamento de ${fmtData(p.pagoEm)} (cargas de ${fmtData(p.periodo.de)} a ${fmtData(p.periodo.ate)})`;
+  const quando = `pagamento de ${fmtData(p.pagoEm)}${p.porCaminhao ? '' : ` a ${p.motorista}`} (cargas de ${fmtData(p.periodo.de)} a ${fmtData(p.periodo.ate)})`;
   const cab =
     x.pendente > 0
       ? `Desconto de ${real(x.pendente)}: no ${quando} foram pagos ${real(p.fretePago)} de frete, mas o devido era ${real(x.devido)}.`
@@ -255,9 +300,9 @@ export function montarExtrato(
   const cargas = cargasDoMotorista(d, motorista, periodo, taxas);
   const chave = chaveMotorista(motorista);
   // só os já pagos geram acerto (o que ainda está aguardando nota ou pagamento não tem diferença a acertar)
-  const anteriores = pagamentos.filter((p) => chaveMotorista(p.motorista) === chave && p.periodo.ate < periodo.de && estaPago(p));
+  const anteriores = pagamentos.filter((p) => chaveMotorista(responsavelDoPagamento(d, p)) === chave && p.periodo.ate < periodo.de && estaPago(p));
   // o lançamento deste mesmo período (já informado) não conta como acerto feito: senão o extrato perde o desconto que ele mesmo leva
-  const outros = pagamentos.filter((p) => !(chaveMotorista(p.motorista) === chave && p.periodo.de === periodo.de && p.periodo.ate === periodo.ate));
+  const outros = pagamentos.filter((p) => !(chaveMotorista(responsavelDoPagamento(d, p)) === chave && p.periodo.de === periodo.de && p.periodo.ate === periodo.ate));
   const pendentes = anteriores
     .map((p) => diferencaDoPagamento(d, p, outros, taxas))
     // abaixo de R$ 1,00 é só arredondamento das toneladas da planilha: não vira acerto
@@ -277,6 +322,7 @@ export function montarExtrato(
     motorista,
     periodo,
     placas: [...new Set(cargas.map((c) => c.placa))],
+    motoristas: porMotorista(cargas),
     cargas,
     porTalhao: porTalhao(cargas),
     toneladas: t3(cargas.reduce((s, c) => s + c.toneladas, 0)),
@@ -289,15 +335,31 @@ export function montarExtrato(
   };
 }
 
-/** Motoristas com carga no período (ou com acerto pendente), em ordem de nome. */
+/** Quem dirigiu no extrato e quanto (o titular primeiro). */
+function porMotorista(cargas: CargaExtrato[]): { nome: string; cargas: number; toneladas: number }[] {
+  const m = new Map<string, { nome: string; cargas: number; toneladas: number }>();
+  for (const c of cargas) {
+    const k = chaveMotorista(c.motorista);
+    const l = m.get(k) ?? { nome: c.motorista, cargas: 0, toneladas: 0 };
+    l.cargas++;
+    l.toneladas += c.toneladas;
+    m.set(k, l);
+  }
+  return [...m.values()].map((l) => ({ ...l, toneladas: t3(l.toneladas) })).sort((a, b) => b.toneladas - a.toneladas);
+}
+
+/** Titulares dos caminhões com carga no período (ou com acerto pendente), em ordem de nome: um extrato por caminhão. */
 export function motoristasDoPeriodo(d: DadosFrete, periodo: Periodo, pagamentos: PagamentoFrete[] = []): string[] {
   const nomes = new Map<string, string>();
   for (const c of d.cargas) {
     if (!cargaPesada(c) || c.saidaEm.slice(0, 10) < periodo.de || c.saidaEm.slice(0, 10) > periodo.ate) continue;
-    const m = motoristaDaCarga(d, c);
+    const m = responsavelDaCarga(d, c);
     nomes.set(chaveMotorista(m), m);
   }
-  for (const p of pagamentos) if (p.periodo.ate < periodo.de && !nomes.has(chaveMotorista(p.motorista))) nomes.set(chaveMotorista(p.motorista), p.motorista);
+  for (const p of pagamentos) {
+    const r = responsavelDoPagamento(d, p);
+    if (p.periodo.ate < periodo.de && !nomes.has(chaveMotorista(r))) nomes.set(chaveMotorista(r), r);
+  }
   return [...nomes.values()].sort((a, b) => a.localeCompare(b, 'pt-BR'));
 }
 
@@ -323,6 +385,7 @@ export function lancamentoDoExtrato(e: Extrato, informadoEm: string, observacoes
     acertos: e.acertos.filter((a) => a.aplicado !== 0).map((a) => ({ pagamentoId: a.pagamento.id, valor: a.aplicado, motivo: a.motivo })),
     liquidoPago: e.aPagar,
     origem: 'app',
+    porCaminhao: true,
     ...(observacoes ? { observacoes } : {}),
   };
 }

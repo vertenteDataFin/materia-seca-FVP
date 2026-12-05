@@ -6,7 +6,8 @@ import type { DadosBancariosMotorista } from './dados';
 export interface ItemPdf {
   e: Extrato;
   banco: Partial<DadosBancariosMotorista>;
-  fechamento: DiferencaPagamento | null;
+  /** Pagamentos já feitos do período (um por motorista nos antigos). */
+  fechamentos: DiferencaPagamento[];
 }
 import { fmtData, hoje } from '../../src/util';
 
@@ -19,7 +20,7 @@ type Doc = InstanceType<(typeof import('jspdf'))['jsPDF']>;
 type AutoTable = (typeof import('jspdf-autotable'))['default'];
 
 /** Escreve o extrato de um motorista a partir da página atual. */
-function escreverExtrato(doc: Doc, autoTable: AutoTable, { e, banco, fechamento }: ItemPdf) {
+function escreverExtrato(doc: Doc, autoTable: AutoTable, { e, banco, fechamentos }: ItemPdf) {
   const largura = doc.internal.pageSize.getWidth();
   let y = 16;
   doc.setFont('helvetica', 'bold');
@@ -34,6 +35,10 @@ function escreverExtrato(doc: Doc, autoTable: AutoTable, { e, banco, fechamento 
     14,
     y,
   );
+  if (e.motoristas.length > 1) {
+    y += 4.5;
+    doc.text(`Motoristas do caminhão: ${e.motoristas.map((m) => `${m.nome} (${ton(m.toneladas, 1)} t)`).join(" · ")}`, 14, y);
+  }
   doc.setTextColor(0);
   y += 4;
 
@@ -52,7 +57,8 @@ function escreverExtrato(doc: Doc, autoTable: AutoTable, { e, banco, fechamento 
   y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 6;
 
   const fim = () => (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY;
-  if (fechamento) y = escreverFechamento(doc, autoTable, fechamento, y);
+  for (const x of fechamentos) y = escreverFechamento(doc, autoTable, x, y, fechamentos.length > 1);
+  const fechamento = fechamentos.length > 0;
   // conta do pagamento (período já pago: só o fechamento acima)
   const linhas: [string, string][] = fechamento ? [] : [['Frete das cargas do período', real(e.freteDevido)]];
   if (e.diesel) linhas.push(['(-) Diesel', `- ${real(e.diesel)}`]);
@@ -125,11 +131,11 @@ function escreverExtrato(doc: Doc, autoTable: AutoTable, { e, banco, fechamento 
   // cargas
   autoTable(doc, {
     startY: y + 2,
-    head: [['Saída', 'Romaneio', 'Caminhão', 'Talhão', 'Toneladas', 'R$/t', 'Frete']],
-    body: e.cargas.map((c) => [dataHora(c.saidaEm), c.romaneio || '—', c.placa, c.talhao, ton(c.toneladas), real(c.valorPorT), real(c.valor)]),
+    head: [['Saída', 'Romaneio', 'Caminhão', 'Motorista', 'Talhão', 'Toneladas', 'R$/t', 'Frete']],
+    body: e.cargas.map((c) => [dataHora(c.saidaEm), c.romaneio || '—', c.placa, c.motorista, c.talhao, ton(c.toneladas), real(c.valorPorT), real(c.valor)]),
     styles: { fontSize: 8.5, cellPadding: 1.2 },
     headStyles: { fillColor: VERDE },
-    columnStyles: { 4: { halign: 'right' }, 5: { halign: 'right' }, 6: { halign: 'right' } },
+    columnStyles: { 5: { halign: 'right' }, 6: { halign: 'right' }, 7: { halign: 'right' } },
     margin: { left: 14, right: 14 },
   });
 }
@@ -138,7 +144,7 @@ function escreverExtrato(doc: Doc, autoTable: AutoTable, { e, banco, fechamento 
  * Fechamento já pago (ex.: o primeiro, de 17/11 a 30/11, feito pela planilha): o que foi pago e a diferença
  * para o cálculo certo (faixa de cada talhão), que é descontada ou acrescentada no próximo pagamento.
  */
-function escreverFechamento(doc: Doc, autoTable: AutoTable, x: DiferencaPagamento, y: number): number {
+function escreverFechamento(doc: Doc, autoTable: AutoTable, x: DiferencaPagamento, y: number, comMotorista = false): number {
   const p = x.pagamento;
   const pago = p.valorPago ?? p.liquidoPago;
   const linhas: [string, string][] = [
@@ -151,7 +157,7 @@ function escreverFechamento(doc: Doc, autoTable: AutoTable, x: DiferencaPagament
   ];
   autoTable(doc, {
     startY: y,
-    head: [[`Fechamento registrado${p.origem === 'planilha' ? ' (planilha do pagamento)' : ''}`, '']],
+    head: [[`Fechamento registrado${comMotorista ? ` - ${p.motorista}` : ""}${p.origem === 'planilha' ? ' (planilha do pagamento)' : ''}`, '']],
     body: linhas,
     theme: 'plain',
     styles: { fontSize: 10, cellPadding: 1.3 },

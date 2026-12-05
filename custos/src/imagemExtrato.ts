@@ -65,6 +65,10 @@ function desenhar(ctx: Ctx, e: Extrato, banco: Partial<DadosBancariosMotorista>)
   texto(ctx, e.motorista, M, 112, 50, '#ffffff', 800);
   let y = 200;
   y += texto(ctx, `Cargas de ${fmtData(e.periodo.de)} a ${fmtData(e.periodo.ate)} · caminhão ${e.placas.join(', ') || '—'} · emitido em ${fmtData(hoje())}`, M, y, 26, COR.mudo);
+  if (e.motoristas.length > 1) {
+    y += 8;
+    y += texto(ctx, `Motoristas do caminhão: ${e.motoristas.map((m) => `${m.nome} (${m.toneladas.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} t)`).join(' · ')}`, M, y, 26, COR.mudo);
+  }
   y += 24;
 
   // valor a pagar em destaque
