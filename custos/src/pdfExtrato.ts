@@ -62,6 +62,7 @@ function escreverExtrato(doc: Doc, autoTable: AutoTable, { e, banco, fechamentos
   // conta do pagamento (período já pago: só o fechamento acima)
   const linhas: [string, string][] = fechamento ? [] : [['Frete das cargas do período', real(e.freteDevido)]];
   if (e.diesel) linhas.push(['(-) Diesel', `- ${real(e.diesel)}`]);
+  for (const a of e.ajustes) linhas.push([`(${a.tipo === 'desconto' ? '-' : '+'}) ${a.tipo === 'desconto' ? 'Desconto' : 'Acréscimo'}${a.obs ? `: ${a.obs}` : ''}`, `${a.tipo === 'desconto' ? '-' : '+'} ${real(a.valor)}`]);
   for (const a of e.acertos) {
     linhas.push([
       a.aplicado >= 0 ? `(-) Desconto: pago a mais no pagamento de ${fmtData(a.pagamento.pagoEm)}` : `(+) Acréscimo: pago a menos no pagamento de ${fmtData(a.pagamento.pagoEm)}`,
@@ -157,6 +158,7 @@ function escreverFechamento(doc: Doc, autoTable: AutoTable, x: DiferencaPagament
   const linhas: [string, string][] = [
     [p.valorPorTPago != null ? `Frete pago: ${ton(p.toneladasPagas, 1)} t a ${real(p.valorPorTPago)}/t` : 'Frete pago', real(p.fretePago)],
     ...(p.diesel ? [['(-) Diesel', `- ${real(p.diesel)}`] as [string, string]] : []),
+    ...(p.ajustes ?? []).map((a) => [`(${a.tipo === 'desconto' ? '-' : '+'}) ${a.tipo === 'desconto' ? 'Desconto' : 'Acréscimo'}${a.obs ? `: ${a.obs}` : ''}`, `${a.tipo === 'desconto' ? '-' : '+'} ${real(a.valor)}`] as [string, string]),
     ...p.acertos.map((a) => [a.valor >= 0 ? '(-) Desconto de pagamento anterior' : '(+) Acréscimo de pagamento anterior', a.valor >= 0 ? `- ${real(a.valor)}` : `+ ${real(-a.valor)}`] as [string, string]),
     [`Líquido pago${p.pagoEm ? ` em ${fmtData(p.pagoEm)}` : ''}`, real(pago)],
     ['Frete correto do período (faixa de cada talhão)', real(x.devido)],

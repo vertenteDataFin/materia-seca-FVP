@@ -89,6 +89,19 @@ describe('extrato de frete por motorista', () => {
     expect(motoristasDoPeriodo({ ...d, cargas: [] }, dez, [pagoNov])).toEqual(['Sebastião David']);
   });
 
+  it('descontos e acréscimos lançados à mão entram no valor a pagar e não viram acerto depois', () => {
+    const e = montarExtrato(d, 'Sebastião David', dez, [], 0, undefined, [
+      { tipo: 'desconto', valor: 30, obs: 'diesel' },
+      { tipo: 'desconto', valor: 10, obs: 'adiantamento' },
+      { tipo: 'acrescimo', valor: 5, obs: 'pedágio' },
+    ]);
+    expect(e.aPagar).toBe(130 - 30 - 10 + 5);
+    const l = lancamentoDoExtrato(e, '2026-12-31');
+    expect(l.ajustes).toHaveLength(3);
+    const pago: PagamentoFrete = { ...l, id: 'pm', status: 'pago', pagoEm: '2027-01-05' };
+    expect(diferencaDoPagamento(d, pago, []).diferenca).toBe(0);
+  });
+
   it('valor informado corrigido: o desconto não aplicado volta a ficar pendente; o resto vira acerto', () => {
     const l = { liquidoPago: 4045.14, acertos: [{ pagamentoId: 'nov', valor: 285.58, motivo: 'm' }] };
     expect(corrigirValorInformado(l, 4330.72)).toEqual({ liquidoPago: 4330.72, acertos: [] });

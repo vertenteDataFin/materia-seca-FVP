@@ -19,6 +19,18 @@ import { fmtData } from './util';
  * (status "informado", com o valor a pagar), ele emite a nota fiscal nesse valor ("nota"), a nota entra no
  * contas a pagar e, quando paga, registra-se quanto e quando ("pago"). Importado da planilha = já pago.
  */
+/** Desconto ou acréscimo lançado à mão no extrato (ex.: diesel, adiantamento, ajuste combinado), com a observação. */
+export interface AjusteManual {
+  tipo: 'desconto' | 'acrescimo';
+  valor: number;
+  obs: string;
+}
+
+/** Soma dos ajustes manuais: acréscimos − descontos. */
+export function totalAjustes(ajustes: AjusteManual[] = []): number {
+  return r2(ajustes.reduce((s, a) => s + (a.tipo === 'acrescimo' ? a.valor : -a.valor), 0));
+}
+
 export interface PagamentoFrete {
   id: string;
   motorista: string;
@@ -44,8 +56,10 @@ export interface PagamentoFrete {
   valorPorTPago: number | null;
   /** Frete pago (antes do diesel e dos descontos). */
   fretePago: number;
-  /** Diesel descontado neste pagamento. */
+  /** Diesel descontado neste pagamento (fechamentos antigos; os novos usam ajustes). */
   diesel: number;
+  /** Descontos e acréscimos lançados à mão no extrato. */
+  ajustes?: AjusteManual[];
   /** Acertos de pagamentos anteriores aplicados neste (positivo = desconto; negativo = acréscimo). */
   acertos: { pagamentoId: string; valor: number; motivo: string }[];
   /** Valor líquido combinado (o da nota fiscal): frete − diesel − acertos. */
@@ -115,6 +129,8 @@ export interface Extrato {
   toneladas: number;
   freteDevido: number;
   diesel: number;
+  /** Descontos e acréscimos lançados à mão (com a observação). */
+  ajustes: AjusteManual[];
   /**
    * Acertos de pagamentos anteriores (pendente positivo = desconto). aplicado: o que entra neste pagamento
    * (o desconto vai até zerar o pagamento); restante: o que fica para o próximo.
@@ -245,7 +261,7 @@ export function diferencaDoPagamento(d: DadosFrete, p: PagamentoFrete, pagamento
   const difTransferido = r2((p.valorPago ?? p.liquidoPago) - p.liquidoPago);
   const base = r2(p.fretePago - devido);
   // valor informado ao motorista (o da nota) diferente do que o extrato dava: também entra no acerto
-  const esperado = r2(p.fretePago - p.diesel - p.acertos.reduce((s, a) => s + a.valor, 0));
+  const esperado = r2(p.fretePago - p.diesel + totalAjustes(p.ajustes) - p.acertos.reduce((s, a) => s + a.valor, 0));
   const difInformado = r2(p.liquidoPago - esperado);
   const diferenca = r2(base + difTransferido + difInformado);
   const explicacao: ItemAcerto[] = [];
@@ -310,7 +326,10 @@ export function montarExtrato(
   pagamentos: PagamentoFrete[],
   diesel = 0,
   taxas: TaxasFrete = TAXAS_PADRAO,
+  ajustes: AjusteManual[] = [],
 ): Extrato {
+  const manuais = ajustes.filter((a) => a.valor > 0);
+  const liquidoManuais = totalAjustes(manuais);
   const cargas = cargasDoMotorista(d, motorista, periodo, taxas);
   const chave = chaveMotorista(motorista);
   // só os já pagos geram acerto (o que ainda está aguardando nota ou pagamento não tem diferença a acertar)
@@ -324,7 +343,7 @@ export function montarExtrato(
     .sort((a, b) => a.pendente - b.pendente); // acréscimos (negativos) primeiro: aumentam o que dá para descontar
   const freteDevido = r2(cargas.reduce((s, c) => s + c.valor, 0));
   // o desconto vai até zerar o pagamento; o que sobrar fica para o próximo
-  let capacidade = r2(freteDevido - diesel);
+  let capacidade = r2(freteDevido - diesel + liquidoManuais);
   const acertos = pendentes.map((x) => {
     const aplicado = x.pendente < 0 ? x.pendente : r2(Math.min(x.pendente, Math.max(0, capacidade)));
     capacidade = r2(capacidade - aplicado);
@@ -342,10 +361,11 @@ export function montarExtrato(
     toneladas: t3(cargas.reduce((s, c) => s + c.toneladas, 0)),
     freteDevido,
     diesel: r2(diesel),
+    ajustes: manuais,
     acertos,
     totalAcertos,
     saldoParaProximo,
-    aPagar: r2(freteDevido - diesel - totalAcertos),
+    aPagar: r2(freteDevido - diesel + liquidoManuais - totalAcertos),
   };
 }
 
@@ -412,6 +432,7 @@ export function lancamentoDoExtrato(e: Extrato, informadoEm: string, observacoes
     valorPorTPago: null,
     fretePago: e.freteDevido,
     diesel: e.diesel,
+    ...(e.ajustes.length ? { ajustes: e.ajustes } : {}),
     acertos: e.acertos.filter((a) => a.aplicado !== 0).map((a) => ({ pagamentoId: a.pagamento.id, valor: a.aplicado, motivo: a.motivo })),
     liquidoPago: e.aPagar,
     origem: 'app',

@@ -13,6 +13,8 @@ import {
   montarExtrato,
   motoristasDoPeriodo,
   responsavelDoPagamento,
+  totalAjustes,
+  type AjusteManual,
   type Extrato,
   type PagamentoFrete,
 } from '../../src/extratoFrete';
@@ -55,17 +57,27 @@ function comNumeroCaminhao(dados: DadosCustos, e: Extrato): Extrato {
  * Extrato do caminhão no período; já informado ao motorista: o diesel do lançamento e a diferença do valor
  * da nota para o calculado (ajusteNota, ex.: erro de cálculo).
  */
-function extratoComLancamento(dados: DadosCustos, motorista: string, periodo: Periodo, dieselDigitado: number | null): Extrato {
-  const e0 = montarExtrato(dados, motorista, periodo, dados.pagamentos, dieselDigitado ?? 0);
+function extratoComLancamento(dados: DadosCustos, motorista: string, periodo: Periodo, digitados: AjusteManual[]): Extrato {
+  const e0 = montarExtrato(dados, motorista, periodo, dados.pagamentos, 0, TAXAS_PADRAO, digitados);
   const l = lancamentoDe(dados, motorista, periodo, e0);
   if (!l || l.origem !== 'app' || estaPago(l)) return e0;
-  const e = dieselDigitado == null && l.diesel ? montarExtrato(dados, motorista, periodo, dados.pagamentos, l.diesel) : e0;
+  // já informado: os descontos e acréscimos são os do lançamento
+  const e = montarExtrato(dados, motorista, periodo, dados.pagamentos, l.diesel, TAXAS_PADRAO, l.ajustes ?? []);
   const ajuste = Math.round((l.liquidoPago - e.aPagar) * 100) / 100;
   return Math.abs(ajuste) >= 0.01 ? { ...e, ajusteNota: ajuste } : e;
 }
 
 /** Descontos e acréscimos do extrato: diesel, acertos de pagamentos anteriores e a diferença do valor da nota (positivo = acréscimo). */
-const ajustesDo = (e: Extrato) => Math.round((-e.diesel - e.totalAcertos + (e.ajusteNota ?? 0)) * 100) / 100;
+const ajustesDo = (e: Extrato) => Math.round((-e.diesel + totalAjustes(e.ajustes) - e.totalAcertos + (e.ajusteNota ?? 0)) * 100) / 100;
+
+/** Linha de desconto ou acréscimo sendo digitada no extrato. */
+interface LinhaAjuste {
+  tipo: 'desconto' | 'acrescimo';
+  valor: string;
+  obs: string;
+}
+const paraAjustes = (ls: LinhaAjuste[] = []): AjusteManual[] =>
+  ls.map((l) => ({ tipo: l.tipo, valor: numero(l.valor) ?? 0, obs: l.obs.trim() })).filter((a) => a.valor > 0);
 /** Valor da nota: o calculado ou o informado ao motorista. */
 const valorDaNota = (e: Extrato) => Math.round((e.aPagar + (e.ajusteNota ?? 0)) * 100) / 100;
 
@@ -244,7 +256,7 @@ async function imagensDe(dados: DadosCustos, extratos: Extrato[]) {
 export function Extratos({ dados, usuario }: { dados: DadosCustos; usuario: string }) {
   const { periodo, campos } = usePeriodo(dados);
   const [aberto, setAberto] = useState<string | null>(null);
-  const [diesel, setDiesel] = useState<Record<string, string>>({});
+  const [ajustes, setAjustes] = useState<Record<string, LinhaAjuste[]>>({});
   const [gerando, setGerando] = useState(false);
   const [msgImport, setMsgImport] = useState('');
   const arquivo = useRef<HTMLInputElement>(null);
@@ -252,9 +264,9 @@ export function Extratos({ dados, usuario }: { dados: DadosCustos; usuario: stri
   const extratos = useMemo(
     () =>
       motoristasDoPeriodo(dados, periodo, dados.pagamentos)
-        .map((m) => extratoComLancamento(dados, m, periodo, numero(diesel[m] ?? '')))
+        .map((m) => extratoComLancamento(dados, m, periodo, paraAjustes(ajustes[m])))
         .sort((a, b) => numeroCaminhao(dados, a.placas) - numeroCaminhao(dados, b.placas) || a.motorista.localeCompare(b.motorista)),
-    [dados, periodo, diesel],
+    [dados, periodo, ajustes],
   );
   // total a pagar: só o que ainda não foi pago; o já pago aparece à parte
   const totais = extratos.reduce(
@@ -344,8 +356,8 @@ export function Extratos({ dados, usuario }: { dados: DadosCustos; usuario: stri
                 e={e}
                 aberto={aberto === e.motorista}
                 alternar={() => setAberto(aberto === e.motorista ? null : e.motorista)}
-                diesel={diesel[e.motorista] ?? ''}
-                setDiesel={(v) => setDiesel({ ...diesel, [e.motorista]: v })}
+                linhas={ajustes[e.motorista] ?? []}
+                setLinhas={(v) => setAjustes({ ...ajustes, [e.motorista]: v })}
                 usuario={usuario}
               />
             ))}
@@ -363,8 +375,8 @@ export function Extratos({ dados, usuario }: { dados: DadosCustos; usuario: stri
   );
 }
 
-function ExtratoLinha({ dados, e, aberto, alternar, diesel, setDiesel, usuario }: {
-  dados: DadosCustos; e: Extrato; aberto: boolean; alternar: () => void; diesel: string; setDiesel: (v: string) => void; usuario: string;
+function ExtratoLinha({ dados, e, aberto, alternar, linhas, setLinhas, usuario }: {
+  dados: DadosCustos; e: Extrato; aberto: boolean; alternar: () => void; linhas: LinhaAjuste[]; setLinhas: (v: LinhaAjuste[]) => void; usuario: string;
 }) {
   const lancs = lancamentosDe(dados, e.motorista, e.periodo, e);
   const lanc = lancamentoDe(dados, e.motorista, e.periodo, e);
@@ -468,13 +480,33 @@ function ExtratoLinha({ dados, e, aberto, alternar, diesel, setDiesel, usuario }
                 {fechs.length ? <div className="fechamentos">{fechs.map((x) => <Fechamento key={x.pagamento.id} x={x} comMotorista={fechs.length > 1} />)}</div> : (
                 <div className="conta">
                   <div><span>Frete das cargas do período</span><strong>{real(e.freteDevido)}</strong></div>
-                  <div className="linha-diesel">
-                    <label>
-                      <span>(−) Diesel<small className="mudo">só no primeiro pagamento</small></span>
-                      <input inputMode="decimal" value={diesel || (lancs.length && e.diesel ? e.diesel.toFixed(2).replace('.', ',') : '')} onChange={(ev) => setDiesel(ev.target.value)} placeholder="0,00" disabled={lancs.length > 0} />
-                    </label>
-                    <strong>{e.diesel ? `− ${real(e.diesel)}` : '—'}</strong>
-                  </div>
+                  {e.diesel > 0 && <div className="desconto"><span>(−) Diesel</span><strong>− {real(e.diesel)}</strong></div>}
+                  {lancs.length ? (
+                    e.ajustes.map((a, i) => (
+                      <div key={i} className={a.tipo === 'desconto' ? 'desconto' : 'acrescimo'}>
+                        <span>{a.tipo === 'desconto' ? '(−) Desconto' : '(+) Acréscimo'}{a.obs ? `: ${a.obs}` : ''}</span>
+                        <strong>{a.tipo === 'desconto' ? `− ${real(a.valor)}` : `+ ${real(a.valor)}`}</strong>
+                      </div>
+                    ))
+                  ) : (
+                    <>
+                      {linhas.map((l, i) => {
+                        const mudar = (campo: Partial<LinhaAjuste>) => setLinhas(linhas.map((x, j) => (j === i ? { ...x, ...campo } : x)));
+                        return (
+                          <div key={i} className={`linha-ajuste ${l.tipo === 'desconto' ? 'desconto' : 'acrescimo'}`}>
+                            <span className="sinal">{l.tipo === 'desconto' ? '(−)' : '(+)'}</span>
+                            <input className="obs" placeholder={l.tipo === 'desconto' ? 'desconto: observação (ex.: diesel)' : 'acréscimo: observação'} value={l.obs} onChange={(ev) => mudar({ obs: ev.target.value })} />
+                            <input className="valor" inputMode="decimal" placeholder="0,00" value={l.valor} onChange={(ev) => mudar({ valor: ev.target.value })} />
+                            <button type="button" className="link perigo" title="Tirar esta linha" onClick={() => setLinhas(linhas.filter((_, j) => j !== i))}>×</button>
+                          </div>
+                        );
+                      })}
+                      <div className="mais-ajustes">
+                        <button type="button" className="link" onClick={() => setLinhas([...linhas, { tipo: 'desconto', valor: '', obs: '' }])}>+ desconto</button>
+                        <button type="button" className="link" onClick={() => setLinhas([...linhas, { tipo: 'acrescimo', valor: '', obs: '' }])}>+ acréscimo</button>
+                      </div>
+                    </>
+                  )}
                   {e.acertos.map((a) => (
                     <div key={a.pagamento.id} className={a.aplicado >= 0 ? 'desconto' : 'acrescimo'}>
                       <span>{a.aplicado >= 0 ? '(−) Desconto' : '(+) Acréscimo'}: pagamento de {fmtData(a.pagamento.pagoEm)}{a.pagamento.porCaminhao || chaveMotorista(a.pagamento.motorista) === chaveMotorista(e.motorista) ? '' : ` (${a.pagamento.motorista})`}</span>
@@ -562,6 +594,12 @@ function Fechamento({ x, comMotorista = false }: { x: ReturnType<typeof diferenc
       <h4>Fechamento registrado{comMotorista ? ` · ${p.motorista}` : ''}{p.origem === 'planilha' ? ' (planilha do pagamento)' : ''}</h4>
       <div><span>{p.valorPorTPago != null ? `Frete pago: ${fmt(p.toneladasPagas, 1)} t a ${real(p.valorPorTPago)}/t` : 'Frete pago'}</span><strong>{real(p.fretePago)}</strong></div>
       {p.diesel > 0 && <div><span>(−) Diesel</span><strong>− {real(p.diesel)}</strong></div>}
+      {(p.ajustes ?? []).map((a, i) => (
+        <div key={i} className={a.tipo === 'desconto' ? 'desconto' : 'acrescimo'}>
+          <span>{a.tipo === 'desconto' ? '(−) Desconto' : '(+) Acréscimo'}{a.obs ? `: ${a.obs}` : ''}</span>
+          <strong>{a.tipo === 'desconto' ? `− ${real(a.valor)}` : `+ ${real(a.valor)}`}</strong>
+        </div>
+      ))}
       {p.acertos.map((a) => (
         <div key={a.pagamentoId} className={a.valor >= 0 ? 'desconto' : 'acrescimo'}><span>{a.valor >= 0 ? '(−) Desconto de pagamento anterior' : '(+) Acréscimo de pagamento anterior'}</span><strong>{a.valor >= 0 ? `− ${real(a.valor)}` : `+ ${real(-a.valor)}`}</strong></div>
       ))}

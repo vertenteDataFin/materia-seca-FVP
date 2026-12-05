@@ -113,6 +113,10 @@ function desenhar(ctx: Ctx, e: Extrato, banco: Partial<DadosBancariosMotorista>)
   y += 34;
   linha('Frete das cargas do período', real(e.freteDevido));
   if (e.diesel) linha('(−) Diesel', `− ${real(e.diesel)}`);
+  for (const a of e.ajustes) {
+    if (a.tipo === 'desconto') linha(`(−) Desconto${a.obs ? `: ${a.obs}` : ''}`, `− ${real(a.valor)}`, COR.vermelho);
+    else linha(`(+) Acréscimo${a.obs ? `: ${a.obs}` : ''}`, `+ ${real(a.valor)}`, COR.azul);
+  }
   for (const a of e.acertos) {
     if (a.aplicado >= 0) linha(`(−) Desconto: pago a mais no pagamento de ${fmtData(a.pagamento.pagoEm)}`, `− ${real(a.aplicado)}`, COR.vermelho);
     else linha(`(+) Acréscimo: pago a menos no pagamento de ${fmtData(a.pagamento.pagoEm)}`, `+ ${real(-a.aplicado)}`, COR.azul);

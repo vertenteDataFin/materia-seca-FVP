@@ -145,3 +145,15 @@ tr.clicavel > td:first-child { white-space: nowrap; }
   .passo > strong { grid-row: auto; padding-top: 0; }
   .passo > :not(strong) { grid-column: 1; }
 }
+
+/* descontos e acréscimos lançados à mão no extrato */
+.conta > .linha-ajuste { display: grid; grid-template-columns: auto 1fr 7.5rem auto; gap: 0.4rem; align-items: center; }
+.linha-ajuste input { width: 100%; min-width: 0; }
+.linha-ajuste input.valor { text-align: right; }
+.linha-ajuste .sinal { font-weight: 600; }
+.linha-ajuste > strong { white-space: nowrap; text-align: right; min-width: 6.5rem; }
+.linha-ajuste button.link { font-size: 1.2rem; line-height: 1; text-decoration: none; padding: 0 0.2rem; }
+.conta > .mais-ajustes { justify-content: flex-start; gap: 1rem; font-size: 0.9rem; }
+@media (max-width: 560px) {
+  .conta > .linha-ajuste { grid-template-columns: auto 1fr 6rem auto; }
+}
