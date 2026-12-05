@@ -749,71 +749,105 @@ function AcoesLancamento({ l }: { l: PagamentoFrete }) {
     f().then(() => setMsg(ok)).catch((err) => setMsg(`Não foi possível: ${(err as Error).message}`));
   };
   const pago = estaPago(l);
+  const informado = !!l.informadoEm || l.origem === 'planilha';
+  const temNota = !!l.notaFiscal?.numero;
+  const naoFoiPago = () =>
+    atualizarPagamento(l.id, { status: temNota ? 'nota' : 'informado', valorPago: null, pagoEm: '', aPagarEm: l.pagoEm || l.aPagarEm || '', valorAPagar: l.valorPago ?? l.valorAPagar ?? null });
   return (
-    <div className="passos">
-      <div className={`passo ${l.informadoEm || l.origem === 'planilha' ? 'feito' : ''}`}>
-        <strong>1. Informado ao motorista</strong>
-        <span>{l.origem === 'planilha' ? 'importado da planilha' : l.informadoEm ? `${fmtData(l.informadoEm)} · ${real(l.liquidoPago)}` : '—'}</span>
-      </div>
-      <div className={`passo ${l.notaFiscal?.numero ? 'feito' : ''}`}>
-        <strong>2. Nota fiscal</strong>
-        <span className="linha-form">
-          <input placeholder="nº da nota" value={nf} onChange={(ev) => setNf(ev.target.value)} />
-          <input type="date" value={dataNf} onChange={(ev) => setDataNf(ev.target.value)} />
-          {l.origem === 'app' && <label className="inline">Valor da nota <input inputMode="decimal" value={valorNota} onChange={(ev) => setValorNota(ev.target.value)} /></label>}
-          <button
-            disabled={!nf.trim() || (l.origem === 'app' && numero(valorNota) == null)}
-            onClick={fazer(async () => {
-              const nota = numero(valorNota);
-              // valor da nota diferente do informado: os descontos que não entraram voltam para o próximo extrato
-              const valores = l.origem === 'app' && nota != null && Math.abs(nota - l.liquidoPago) >= 0.01 ? corrigirValorInformado(l, nota) : {};
-              const aPagar = nota != null && l.valorAPagar != null && Math.abs(l.valorAPagar - l.liquidoPago) < 0.01 ? { valorAPagar: nota } : {};
-              await atualizarPagamento(l.id, { notaFiscal: { numero: nf.trim(), data: dataNf }, ...valores, ...aPagar, ...(pago ? {} : { status: 'nota' as const }) });
-            }, 'Nota fiscal registrada.')}
-          >
-            {l.notaFiscal?.numero ? 'Atualizar nota' : 'Nota recebida'}
-          </button>
-        </span>
-        <AnexoNota l={l} />
-      </div>
-      <div className={`passo ${pago ? 'feito' : ''}`}>
-        <strong>3. Pagamento</strong>
-        {!pago && l.aPagarEm && <span className="mudo">A pagar {real(l.valorAPagar ?? l.liquidoPago)} em {fmtData(l.aPagarEm)}: na data, comprove quanto foi pago.</span>}
-        <span className="linha-form">
-          <label className="inline">Valor pago <input inputMode="decimal" value={valor} onChange={(ev) => setValor(ev.target.value)} /></label>
-          <label className="inline">em <input type="date" value={pagoEm} onChange={(ev) => setPagoEm(ev.target.value)} /></label>
-          <button
-            className={pago ? '' : 'primario'}
-            disabled={numero(valor) == null}
-            onClick={fazer(() => atualizarPagamento(l.id, { status: 'pago', valorPago: numero(valor), pagoEm }), 'Pagamento registrado.')}
-          >
-            {pago ? 'Atualizar pagamento' : 'Comprovar pagamento'}
-          </button>
-          {!pago && (
+    <div className="fluxo-pagamento">
+      <div className="etapas">
+        {/* 1. informado ao motorista */}
+        <section className={`etapa ${informado ? 'feita' : ''}`}>
+          <header><span className="num">1</span><h5>Informado ao motorista</h5></header>
+          {l.origem === 'planilha' ? (
+            <p className="mudo">Importado da planilha do pagamento.</p>
+          ) : (
+            <dl className="dados-etapa">
+              <div><dt>Em</dt><dd>{l.informadoEm ? fmtData(l.informadoEm) : '—'}</dd></div>
+              <div><dt>Valor informado</dt><dd className="valor">{real(l.liquidoPago)}</dd></div>
+            </dl>
+          )}
+        </section>
+
+        {/* 2. nota fiscal */}
+        <section className={`etapa ${temNota ? 'feita' : ''}`}>
+          <header>
+            <span className="num">2</span><h5>Nota fiscal</h5>
+            {temNota && <span className="situacao sit-nota">nº {l.notaFiscal!.numero}</span>}
+          </header>
+          <div className="campos-etapa">
+            <label>Nº da nota<input value={nf} onChange={(ev) => setNf(ev.target.value)} placeholder="ex.: 1234" /></label>
+            <label>Emitida em<input type="date" value={dataNf} onChange={(ev) => setDataNf(ev.target.value)} /></label>
+            {l.origem === 'app' && <label>Valor da nota<input className="numero" inputMode="decimal" value={valorNota} onChange={(ev) => setValorNota(ev.target.value)} /></label>}
+          </div>
+          <div className="acoes-etapa">
             <button
-              className="link"
-              disabled={numero(valor) == null}
-              onClick={fazer(() => atualizarPagamento(l.id, { aPagarEm: pagoEm, valorAPagar: numero(valor) }), `A pagar em ${fmtData(pagoEm)}.`)}
+              className={temNota ? '' : 'primario'}
+              disabled={!nf.trim() || (l.origem === 'app' && numero(valorNota) == null)}
+              onClick={fazer(async () => {
+                const nota = numero(valorNota);
+                // valor da nota diferente do informado: os descontos que não entraram voltam para o próximo extrato
+                const valores = l.origem === 'app' && nota != null && Math.abs(nota - l.liquidoPago) >= 0.01 ? corrigirValorInformado(l, nota) : {};
+                const aPagar = nota != null && l.valorAPagar != null && Math.abs(l.valorAPagar - l.liquidoPago) < 0.01 ? { valorAPagar: nota } : {};
+                await atualizarPagamento(l.id, { notaFiscal: { numero: nf.trim(), data: dataNf }, ...valores, ...aPagar, ...(pago ? {} : { status: 'nota' as const }) });
+              }, 'Nota fiscal registrada.')}
             >
-              salvar como a pagar
+              {temNota ? 'Atualizar nota' : 'Registrar nota'}
             </button>
+          </div>
+          <AnexoNota l={l} />
+        </section>
+
+        {/* 3. pagamento */}
+        <section className={`etapa ${pago ? 'feita' : ''}`}>
+          <header>
+            <span className="num">3</span><h5>Pagamento</h5>
+            {pago ? (
+              <span className="situacao sit-pago">pago</span>
+            ) : l.aPagarEm ? (
+              <span className="situacao sit-nota">a pagar {fmtData(l.aPagarEm).slice(0, 5)}</span>
+            ) : null}
+          </header>
+          {!pago && l.aPagarEm && (
+            <p className="aviso-etapa">
+              Programado: <strong>{real(l.valorAPagar ?? l.liquidoPago)}</strong> em <strong>{fmtData(l.aPagarEm)}</strong>. Na data, comprove quanto foi pago.
+            </p>
           )}
-          {pago && l.origem === 'app' && (
-            <button className="link" onClick={fazer(() => atualizarPagamento(l.id, { status: l.notaFiscal?.numero ? 'nota' : 'informado', valorPago: null, pagoEm: '', aPagarEm: l.pagoEm || l.aPagarEm || '', valorAPagar: l.valorPago ?? l.valorAPagar ?? null }), 'Voltou para "a pagar".')}>
-              não foi pago
+          <div className="campos-etapa">
+            <label>{pago ? 'Valor pago' : 'Valor'}<input className="numero" inputMode="decimal" value={valor} onChange={(ev) => setValor(ev.target.value)} /></label>
+            <label>{pago ? 'Pago em' : 'Data'}<input type="date" value={pagoEm} onChange={(ev) => setPagoEm(ev.target.value)} /></label>
+          </div>
+          <div className="acoes-etapa">
+            <button
+              className={pago ? '' : 'primario'}
+              disabled={numero(valor) == null}
+              onClick={fazer(() => atualizarPagamento(l.id, { status: 'pago', valorPago: numero(valor), pagoEm }), 'Pagamento registrado.')}
+            >
+              {pago ? 'Atualizar pagamento' : 'Comprovar pagamento'}
             </button>
+            {!pago && (
+              <button
+                disabled={numero(valor) == null}
+                onClick={fazer(() => atualizarPagamento(l.id, { aPagarEm: pagoEm, valorAPagar: numero(valor) }), `A pagar em ${fmtData(pagoEm)}.`)}
+              >
+                {l.aPagarEm ? 'Reprogramar' : 'Programar'}
+              </button>
+            )}
+            {pago && l.origem === 'app' && <button className="link" onClick={fazer(naoFoiPago, 'Voltou para "a pagar".')}>não foi pago</button>}
+          </div>
+          {pago && Math.abs((l.valorPago ?? l.liquidoPago) - l.liquidoPago) >= 0.01 && (
+            <p className="mudo"><small>Pago {real(l.valorPago ?? 0)} de {real(l.liquidoPago)}: a diferença entra no próximo extrato.</small></p>
           )}
-        </span>
-        {pago && Math.abs((l.valorPago ?? l.liquidoPago) - l.liquidoPago) >= 0.01 && (
-          <span className="mudo">Pago {real(l.valorPago ?? 0)} de {real(l.liquidoPago)}: a diferença entra no próximo extrato.</span>
-        )}
+        </section>
       </div>
-      {!pago && (
-        <button className="link perigo" onClick={() => { if (confirm('Desfazer este lançamento? O extrato volta a "a informar".')) void excluirPagamento(l.id, l.notaArquivo); }}>
-          desfazer lançamento
-        </button>
-      )}
-      {msg && <p className="mudo">{msg}</p>}
+      <footer className="rodape-etapas">
+        {msg ? <span className="mudo">{msg}</span> : <span />}
+        {!pago && (
+          <button className="link perigo" onClick={() => { if (confirm('Desfazer este lançamento? O extrato volta a "a informar".')) void excluirPagamento(l.id, l.notaArquivo); }}>
+            desfazer lançamento
+          </button>
+        )}
+      </footer>
     </div>
   );
 }
