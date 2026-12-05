@@ -208,12 +208,6 @@ function Casca({ repo, usuario, permissoes }: { repo: Repositorio; usuario?: Use
             <NavLink to="/coletas"><Icone nome="lab" className="icone" /><span>Amostragem</span></NavLink>
             <NavLink to="/colheita"><Icone nome="colheita" className="icone" /><span>Colheita</span></NavLink>
             <NavLink to="/talhoes"><Icone nome="talhoes" className="icone" /><span>Talhões</span></NavLink>
-            {/* app de custos da colheita (fretes, notas e pagamentos): mesmo site, em <base>custos/; só para quem gerencia pagamentos */}
-            {permissoes.podeVerPagamento && (
-              <a href={`${import.meta.env.BASE_URL}custos/`} target="_blank" rel="noopener" title="Custos da colheita: fretes, notas fiscais e pagamentos (abre em outra aba)">
-                <Icone nome="caminhao" className="icone" /><span>Custos</span>
-              </a>
-            )}
             <NavLink to="/config"><Icone nome="config" className="icone" /><span>Config.</span></NavLink>
           </nav>
         </header>
