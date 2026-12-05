@@ -367,10 +367,14 @@ function ExtratoLinha({ dados, e, aberto, alternar, diesel, setDiesel, usuario }
     }
   }
   // pagamento programado direto no extrato: fica "a pagar" na data; o pago de fato é comprovado depois
-  const [valorPago, setValorPago] = useState(String(e.aPagar.toFixed(2)).replace('.', ','));
+  // enquanto não editados, seguem o calculado (muda com o diesel); o valor a pagar segue o da nota
+  const calculado = e.aPagar.toFixed(2).replace('.', ',');
+  const [valorNotaEditado, setValorNota] = useState<string | null>(null);
+  const valorNota = valorNotaEditado ?? calculado;
+  const [valorPagoEditado, setValorPago] = useState<string | null>(null);
+  const valorPago = valorPagoEditado ?? valorNota;
   const [pagoEm, setPagoEm] = useState(hoje());
   // valor da nota fiscal (o informado ao motorista); diferente do extrato, os descontos que não entraram voltam para o próximo
-  const [valorNota, setValorNota] = useState(String(e.aPagar.toFixed(2)).replace('.', ','));
   const lancamentoNovo = () => {
     const base = lancamentoDoExtrato(e, hoje());
     const nota = numero(valorNota);
@@ -456,7 +460,7 @@ function ExtratoLinha({ dados, e, aberto, alternar, diesel, setDiesel, usuario }
                       <strong>{a.aplicado >= 0 ? `− ${real(a.aplicado)}` : `+ ${real(-a.aplicado)}`}</strong>
                     </div>
                   ))}
-                  <div className="total"><span>Valor a pagar (nota fiscal)</span><strong>{real(e.aPagar)}</strong></div>
+                  <div className="total"><span>Valor a pagar (calculado)</span><strong>{real(e.aPagar)}</strong></div>
                 </div>
                 )}
                 <FormBanco key={e.motorista} dados={dados} motorista={e.motorista} />
