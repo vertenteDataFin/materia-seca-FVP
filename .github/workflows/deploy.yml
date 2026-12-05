@@ -28,6 +28,11 @@ jobs:
       - run: npm run build
         env:
           VITE_BASE: /${{ github.event.repository.name }}/
+      # app de custos da colheita no mesmo site, em /custos/ (também no Firebase Hosting)
+      - run: npx tsc -p custos/tsconfig.json && npx vite build --config custos/vite.config.ts
+        env:
+          VITE_BASE_CUSTOS: /${{ github.event.repository.name }}/custos/
+          CUSTOS_SAIDA: ${{ github.workspace }}/dist/custos
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

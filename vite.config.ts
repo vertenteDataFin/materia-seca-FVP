@@ -19,6 +19,9 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['icon.svg', 'icon-192.png', 'icon-512.png', 'talhoes-fazenda.kml'],
       workbox: {
+        // o app de custos fica em <base>custos/ no mesmo site: o service worker do Silagem MS não responde por ele
+        navigateFallbackDenylist: [/\/custos\//],
+        globIgnores: ['custos/**'],
         // Guarda as imagens de satélite já vistas para uso offline no campo
         runtimeCaching: [
           {
