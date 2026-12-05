@@ -304,7 +304,7 @@ export function Extratos({ dados, usuario }: { dados: DadosCustos; usuario: stri
   return (
     <section className="cartao">
       <div className="cabecalho">
-        <h2>Extratos por motorista</h2>
+        <h2>Extratos por caminhão</h2>
         {extratos.length > 0 && <button onClick={pdfDeTodos} disabled={gerando}>{gerando ? 'Gerando…' : 'PDF de todos'}</button>}
       </div>
       {campos}
@@ -332,7 +332,7 @@ export function Extratos({ dados, usuario }: { dados: DadosCustos; usuario: stri
       {!extratos.length ? (
         <p className="vazio">Nenhuma carga nem acerto pendente neste período.</p>
       ) : (
-        <table className="tabela">
+        <table className="tabela extratos">
           <thead>
             <tr><th>Motorista</th><th>Caminhão</th><th className="n">Toneladas</th><th className="n">Frete</th><th className="n">Descontos / acréscimos</th><th className="n">A pagar</th><th>Situação</th></tr>
           </thead>
@@ -426,7 +426,7 @@ function ExtratoLinha({ dados, e, aberto, alternar, diesel, setDiesel, usuario }
     <>
       <tr className="clicavel" onClick={alternar}>
         <td><strong>{e.motorista}</strong></td>
-        <td>{textoCaminhoes(dados, e.placas) || '—'}</td>
+        <td className="caminhao">{textoCaminhoes(dados, e.placas) || '—'}</td>
         <td className="n">{fmt(e.toneladas, 1)}</td>
         <td className="n">{real(e.freteDevido)}</td>
         <td className={`n ${ajustesDo(e) < 0 ? 'desconto' : ajustesDo(e) > 0 ? 'acrescimo' : ''}`}>{ajustesDo(e) ? (ajustesDo(e) < 0 ? `− ${real(-ajustesDo(e))}` : `+ ${real(ajustesDo(e))}`) : '—'}</td>
@@ -468,8 +468,11 @@ function ExtratoLinha({ dados, e, aberto, alternar, diesel, setDiesel, usuario }
                 {fechs.length ? <div className="fechamentos">{fechs.map((x) => <Fechamento key={x.pagamento.id} x={x} comMotorista={fechs.length > 1} />)}</div> : (
                 <div className="conta">
                   <div><span>Frete das cargas do período</span><strong>{real(e.freteDevido)}</strong></div>
-                  <div>
-                    <label>(−) Diesel <small className="mudo">(só no primeiro pagamento)</small> <input inputMode="decimal" value={diesel || (lancs.length && e.diesel ? e.diesel.toFixed(2).replace('.', ',') : '')} onChange={(ev) => setDiesel(ev.target.value)} placeholder="0,00" disabled={lancs.length > 0} /></label>
+                  <div className="linha-diesel">
+                    <label>
+                      <span>(−) Diesel<small className="mudo">só no primeiro pagamento</small></span>
+                      <input inputMode="decimal" value={diesel || (lancs.length && e.diesel ? e.diesel.toFixed(2).replace('.', ',') : '')} onChange={(ev) => setDiesel(ev.target.value)} placeholder="0,00" disabled={lancs.length > 0} />
+                    </label>
                     <strong>{e.diesel ? `− ${real(e.diesel)}` : '—'}</strong>
                   </div>
                   {e.acertos.map((a) => (
@@ -750,10 +753,11 @@ function AcoesLancamento({ l }: { l: PagamentoFrete }) {
           </button>
           {!pago && (
             <button
+              className="link"
               disabled={numero(valor) == null}
               onClick={fazer(() => atualizarPagamento(l.id, { aPagarEm: pagoEm, valorAPagar: numero(valor) }), `A pagar em ${fmtData(pagoEm)}.`)}
             >
-              Marcar a pagar
+              salvar como a pagar
             </button>
           )}
           {pago && l.origem === 'app' && (

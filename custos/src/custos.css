@@ -58,9 +58,14 @@ tr.detalhe > td { background: var(--verde-claro); }
 .extrato { display: grid; gap: 0.8rem; padding: 0.4rem 0; }
 .extrato .tabela { background: #fff; }
 .conta { background: #fff; border: 1px solid var(--borda); border-radius: 10px; padding: 0.6rem 0.9rem; max-width: 560px; }
-.conta > div { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 0.3rem 0; }
-.conta label { display: flex; align-items: center; gap: 0.4rem; font-weight: 400; color: inherit; font-size: inherit; }
-.conta label input { width: 7rem; text-align: right; }
+.conta > div { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 0.35rem 0; }
+.conta > div > span { flex: 1; line-height: 1.3; }
+.conta > div > strong { white-space: nowrap; text-align: right; }
+.conta label { display: flex; align-items: center; gap: 0.6rem; font-weight: 400; color: inherit; font-size: inherit; flex: 1; }
+.conta label > span { flex: 1; line-height: 1.25; }
+.conta label small { display: block; font-size: 0.75rem; }
+.conta label input { width: 6.5rem; text-align: right; }
+.conta > p { margin: 0.3rem 0 0; }
 .conta .total { border-top: 2px solid #333; margin-top: 0.2rem; font-size: 1.1rem; }
 .conta .subtotal { border-top: 1px solid var(--borda); }
 .motivos { background: #fff; border-left: 4px solid var(--vermelho); border-radius: 6px; padding: 0.6rem 0.9rem; }
@@ -94,19 +99,37 @@ details summary { cursor: pointer; color: var(--verde); font-weight: 600; margin
 .grade-banco input { width: 100%; }
 
 .passos { display: grid; gap: 0.5rem; background: #fff; border: 1px solid var(--borda); border-radius: 10px; padding: 0.7rem 0.9rem; }
-.passo { display: grid; grid-template-columns: 13rem 1fr; gap: 0.6rem; align-items: center; padding-left: 0.6rem; border-left: 4px solid var(--borda); }
+/* cada passo: título à esquerda; situação, formulário e anexo empilhados à direita */
+.passo { display: grid; grid-template-columns: 9.5rem 1fr; gap: 0.45rem 1rem; align-items: center; padding: 0.35rem 0 0.35rem 0.75rem; border-left: 4px solid var(--borda); }
+.passo > strong { grid-row: 1 / span 3; align-self: start; padding-top: 0.35rem; }
+.passo > :not(strong) { grid-column: 2; }
+.passos > .passo + .passo { margin-top: 0.15rem; }
 .passo.feito { border-left-color: var(--verde); }
 .passo.feito > strong::after { content: ' ✓'; color: var(--verde); }
 .linha-form { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
 .linha-form input { width: auto; }
-.anexo-nota { grid-column: 2; display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: center; }
-@media (max-width: 760px) { .anexo-nota { grid-column: 1; } }
+.anexo-nota { display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: center; }
 label.inline { display: flex; flex-direction: row; align-items: center; gap: 0.35rem; font-weight: 400; color: inherit; font-size: 0.9rem; }
-label.inline input[inputmode] { width: 8rem; text-align: right; }
+label.inline input[inputmode] { width: 6.5rem; text-align: right; }
+.linha-form input[placeholder="nº da nota"] { width: 8rem; }
+.passos > button.link { justify-self: start; margin-left: 0.75rem; }
+tr.clicavel > td:first-child { white-space: nowrap; }
+.tabela td.caminhao { white-space: nowrap; }
 @media (max-width: 760px) {
   .passo { grid-template-columns: 1fr; }
+  .passo > strong { grid-row: auto; padding-top: 0; }
+  .passo > :not(strong) { grid-column: 1; }
   .grade-banco, .banco dl { grid-template-columns: 1fr; }
 }
 .fechamento h4 { margin: 0 0 0.3rem; }
 .fechamento .explicacao { white-space: pre-line; font-size: 0.86rem; color: #333; margin: 0.3rem 0 0; }
 .importar-fechamento { background: #fff8e6; border: 1px solid #f0d9a0; border-radius: 10px; padding: 0.6rem 0.9rem; margin: 0.5rem 0; font-size: 0.9rem; }
+
+/* celular: a lista de extratos sem frete e descontos (aparecem no extrato aberto) */
+@media (max-width: 760px) {
+  .tabela.extratos > thead th:nth-child(4), .tabela.extratos > thead th:nth-child(5),
+  .tabela.extratos > tbody > tr.clicavel > td:nth-child(4), .tabela.extratos > tbody > tr.clicavel > td:nth-child(5),
+  .tabela.extratos > tfoot td:nth-child(4), .tabela.extratos > tfoot td:nth-child(5) { display: none; }
+  .tabela.extratos .situacao { white-space: normal; }
+  tr.clicavel > td:first-child { white-space: normal; }
+}
