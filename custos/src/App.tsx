@@ -608,12 +608,41 @@ function AcoesLancamento({ l }: { l: PagamentoFrete }) {
   const [valorNota, setValorNota] = useState(l.liquidoPago.toFixed(2).replace('.', ','));
   const [pagoEm, setPagoEm] = useState(l.pagoEm || l.aPagarEm || hoje());
   const [msg, setMsg] = useState('');
+  const [editando, setEditando] = useState(false);
+  const [dataInf, setDataInf] = useState(l.informadoEm || hoje());
+  const [valorInf, setValorInf] = useState(l.liquidoPago.toFixed(2).replace('.', ','));
+  const [ate, setAte] = useState(l.periodo.ate);
   const fazer = (f: () => Promise<void>, ok: string) => () => {
     f().then(() => setMsg(ok)).catch((err) => setMsg(`Não foi possível: ${(err as Error).message}`));
   };
   const pago = estaPago(l);
   const informado = !!l.informadoEm || l.origem === 'planilha';
   const temNota = !!l.notaFiscal?.numero;
+  const editavel = l.origem === 'app';
+  const abrirEdicao = () => {
+    setDataInf(l.informadoEm || hoje());
+    setValorInf(l.liquidoPago.toFixed(2).replace('.', ','));
+    setAte(l.periodo.ate);
+    setEditando(true);
+  };
+  /** Corrige o lançamento: data em que foi informado, valor informado e (fechamento da conta) até quando vai. */
+  const salvarEdicao = async () => {
+    const novo = numero(valorInf);
+    if (novo == null) throw new Error('valor informado inválido');
+    const v = Math.round(novo * 100) / 100;
+    const mudouValor = Math.abs(v - l.liquidoPago) >= 0.01;
+    const valores = !mudouValor ? {} : l.contaCorrente ? { liquidoPago: v, fretePago: v } : corrigirValorInformado(l, v);
+    const seguePrograma = l.valorAPagar != null && Math.abs(l.valorAPagar - l.liquidoPago) < 0.01;
+    const aPagar = mudouValor && seguePrograma ? { valorAPagar: v } : {};
+    const periodo = l.contaCorrente && ate && ate !== l.periodo.ate ? { periodo: { ...l.periodo, ate } } : {};
+    await atualizarPagamento(l.id, { informadoEm: dataInf, ...valores, ...aPagar, ...periodo });
+    if (mudouValor) {
+      const txt = v.toFixed(2).replace('.', ',');
+      if (!temNota) setValorNota(txt);
+      if (!pago && seguePrograma) setValor(txt);
+    }
+    setEditando(false);
+  };
   const naoFoiPago = () =>
     atualizarPagamento(l.id, { status: temNota ? 'nota' : 'informado', valorPago: null, pagoEm: '', aPagarEm: l.pagoEm || l.aPagarEm || '', valorAPagar: l.valorPago ?? l.valorAPagar ?? null });
   return (
@@ -621,9 +650,24 @@ function AcoesLancamento({ l }: { l: PagamentoFrete }) {
       <div className="etapas">
         {/* 1. informado ao motorista */}
         <section className={`etapa ${informado ? 'feita' : ''}`}>
-          <header><span className="num">1</span><h5>Informado ao motorista</h5></header>
+          <header>
+            <span className="num">1</span><h5>Informado ao motorista</h5>
+            {editavel && !editando && <button className="link" onClick={abrirEdicao}>editar</button>}
+          </header>
           {l.origem === 'planilha' ? (
             <p className="mudo">Importado da planilha do pagamento.</p>
+          ) : editando ? (
+            <>
+              <div className="campos-etapa">
+                <label>Informado em<input type="date" value={dataInf} onChange={(ev) => setDataInf(ev.target.value)} /></label>
+                <label>Valor informado<input className="numero" inputMode="decimal" value={valorInf} onChange={(ev) => setValorInf(ev.target.value)} /></label>
+                {l.contaCorrente && <label>Fechamento até<input type="date" value={ate} min={l.periodo.de} onChange={(ev) => setAte(ev.target.value)} /></label>}
+              </div>
+              <div className="acoes-etapa">
+                <button className="primario" disabled={numero(valorInf) == null || !dataInf} onClick={fazer(salvarEdicao, 'Lançamento corrigido.')}>Salvar</button>
+                <button onClick={() => setEditando(false)}>Cancelar</button>
+              </div>
+            </>
           ) : (
             <dl className="dados-etapa">
               <div><dt>Em</dt><dd>{l.informadoEm ? fmtData(l.informadoEm) : '—'}</dd></div>
