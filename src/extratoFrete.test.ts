@@ -163,6 +163,19 @@ describe('extrato de frete por motorista', () => {
     expect(aj.explicacao!.join('\n')).toBe(ex);
   });
 
+  it('erro de cálculo pela precificação: nota com R$ 17/t num talhão de R$ 13/t', () => {
+    const e = montarExtrato(d, 'Sebastião David', dez, []); // 10 t no TL 18A (R$ 13) = R$ 130
+    const inf: PagamentoFrete = { ...lancamentoDoExtrato(e, '2026-12-05'), id: 'i2', liquidoPago: 170, aPagarEm: '2026-12-10' };
+    const ex = explicacaoDoErro(d, inf, [inf]).join('\n');
+    expect(ex).toMatch(/Frete: 10,0 t × R\$\s?17,00 \(a mesma tarifa em todos os talhões\) = R\$\s?170,00/);
+    expect(ex).toMatch(/= Valor da nota informado: R\$\s?170,00/);
+    expect(ex).toMatch(/O erro de cálculo é proveniente da diferença na precificação dos fretes/);
+    expect(ex).toMatch(/• Precificação do frete: TL 18A - PD \(até 10 km das trincheiras\) calculado a R\$\s?17,00\/t, o certo é R\$\s?13,00\/t: 10,0 t × R\$\s?4,00 = R\$\s?40,00 a mais/);
+    expect(ex).not.toMatch(/erro ao passar o valor/);
+    const linha = contaCorrente(d, 'Sebastião David', [inf]).find((l) => l.pagamentoId === 'i2')!;
+    expect(linha.detalhe).toMatch(/proveniente da diferença na precificação dos fretes/);
+  });
+
   it('cargas por fechamento: cada carga no lançamento que a contempla; as sem fechamento no fim', () => {
     const e = montarExtrato(d, 'Sebastião David', dez, [pagoNov]);
     const prog: PagamentoFrete = { ...lancamentoDoExtrato(e, '2026-12-05'), id: 'p9', aPagarEm: '2026-12-10' };

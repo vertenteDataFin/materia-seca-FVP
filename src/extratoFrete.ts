@@ -249,6 +249,27 @@ export function porTalhao(cargas: CargaExtrato[]): LinhaTalhaoExtrato[] {
 }
 
 /**
+ * Valor da nota acima da conta por erro na precificação do frete: a nota foi calculada com a maior tarifa
+ * (ex.: R$ 17/t, de mais de 10 km) também nos talhões de tarifa menor (R$ 13/t). Reconhecido quando a diferença
+ * bate (até R$ 1) com as toneladas desses talhões × a diferença de tarifa. Uma parte por talhão.
+ */
+function erroDePrecificacao(cargas: CargaExtrato[], diferenca: number, taxas: TaxasFrete): { tarifa: number; toneladas: number; itens: ItemAcerto[] } | null {
+  if (!cargas.length || diferenca < LIMIAR_ACERTO) return null;
+  const tarifa = Math.max(taxas.acima10km, ...cargas.map((c) => c.valorPorT));
+  const itens = porTalhao(cargas)
+    .filter((l) => l.valorPorT < tarifa)
+    .map((l) => ({
+      texto: `Precificação do frete: ${l.talhao} (${l.trecho} das trincheiras) calculado a ${real(tarifa)}/t, o certo é ${real(l.valorPorT)}/t: ${ton(l.toneladas)} × ${real(tarifa - l.valorPorT)}`,
+      valor: r2(l.toneladas * (tarifa - l.valorPorT)),
+    }));
+  const total = r2(itens.reduce((s, i) => s + i.valor, 0));
+  if (!itens.length || Math.abs(total - diferenca) >= 1) return null;
+  const resto = r2(diferenca - total);
+  if (Math.abs(resto) >= 0.01) itens.push({ texto: 'Arredondamento das toneladas', valor: resto });
+  return { tarifa, toneladas: t3(cargas.reduce((s, c) => s + c.toneladas, 0)), itens };
+}
+
+/**
  * Diferença de um pagamento feito: o devido no período (recalculado hoje, com a faixa certa de cada talhão
  * e as cargas corrigidas) contra o que foi pago, explicada em partes:
  *  - tarifa: talhão pago a um R$/t diferente do certo (ex.: TL 18A a R$ 17, o certo R$ 13);
@@ -296,7 +317,9 @@ export function diferencaDoPagamento(d: DadosFrete, p: PagamentoFrete, pagamento
     explicacao.push({ texto: `Frete do extrato ${real(p.fretePago)}; com as cargas de hoje, o devido no período é ${real(devido)}`, valor: base });
   }
   if (Math.abs(difInformado) >= 0.01) {
-    explicacao.push({ texto: `Valor da nota ${real(p.liquidoPago)}, o calculado era ${real(esperado)} (erro de cálculo)`, valor: difInformado });
+    const preco = erroDePrecificacao(cargas, difInformado, taxas);
+    if (preco) explicacao.push(...preco.itens);
+    else explicacao.push({ texto: `Valor da nota ${real(p.liquidoPago)}, o calculado era ${real(esperado)} (erro de cálculo)`, valor: difInformado });
   }
   if (Math.abs(difTransferido) >= 0.01) {
     explicacao.push({ texto: `Transferido ${real(p.valorPago ?? 0)}, o combinado (nota fiscal) era ${real(p.liquidoPago)}`, valor: difTransferido });
@@ -341,14 +364,22 @@ export function explicacaoDoErro(d: DadosFrete, p: PagamentoFrete, pagamentos: P
   ];
   const out: string[] = [];
   out.push(`${pago ? 'COMO FOI PAGO' : 'COMO FOI INFORMADO'} (cargas de ${fmtData(p.periodo.de)} a ${fmtData(p.periodo.ate)})`);
-  out.push(p.valorPorTPago != null ? `Frete: ${ton(p.toneladasPagas)} × ${real(p.valorPorTPago)} (todos os talhões) = ${real(p.fretePago)}` : `Frete: ${real(p.fretePago)}`);
-  out.push(...descontos());
   const calculado = r2(p.fretePago - p.diesel + totalAjustes(ajustes) - totalAcertos);
-  if (Math.abs(r2(p.liquidoPago - calculado)) >= 0.01) {
-    out.push(`= Resultado da conta: ${real(calculado)}`);
-    const e = r2(p.liquidoPago - calculado);
-    out.push(`Valor da nota informado: ${real(p.liquidoPago)} (${real(Math.abs(e))} ${e > 0 ? 'a mais' : 'a menos'} que a própria conta: erro ao passar o valor)`);
+  const erroInformado = r2(p.liquidoPago - calculado);
+  const preco = p.valorPorTPago == null ? erroDePrecificacao(cargasDoPagamento(d, p, taxas), erroInformado, taxas) : null;
+  if (preco) {
+    // a nota saiu com a maior tarifa em todos os talhões: é assim que o valor informado foi calculado
+    out.push(`Frete: ${ton(preco.toneladas)} × ${real(preco.tarifa)} (a mesma tarifa em todos os talhões) = ${real(r2(p.fretePago + erroInformado))}`);
+    out.push(...descontos());
+    out.push(`= Valor da nota informado: ${real(p.liquidoPago)}`);
   } else {
+    out.push(p.valorPorTPago != null ? `Frete: ${ton(p.toneladasPagas)} × ${real(p.valorPorTPago)} (todos os talhões) = ${real(p.fretePago)}` : `Frete: ${real(p.fretePago)}`);
+    out.push(...descontos());
+  }
+  if (!preco && Math.abs(erroInformado) >= 0.01) {
+    out.push(`= Resultado da conta: ${real(calculado)}`);
+    out.push(`Valor da nota informado: ${real(p.liquidoPago)} (${real(Math.abs(erroInformado))} ${erroInformado > 0 ? 'a mais' : 'a menos'} que a própria conta: erro ao passar o valor)`);
+  } else if (!preco) {
     out.push(`= Valor da nota: ${real(p.liquidoPago)}`);
   }
   if (pago && Math.abs(valor - p.liquidoPago) >= 0.01) out.push(`Transferido: ${real(valor)}`);
@@ -362,6 +393,10 @@ export function explicacaoDoErro(d: DadosFrete, p: PagamentoFrete, pagamentos: P
   out.push(`= Valor certo: ${real(certo)}`);
   out.push('');
   out.push(`DIFERENÇA: ${real(valor)} − ${real(certo)} = ${real(Math.abs(dif))} ${dif > 0 ? (pago ? 'pagos a mais' : 'a mais na nota') : pago ? 'pagos a menos' : 'a menos na nota'}`);
+  const soPreco = x.explicacao.length > 0 && x.explicacao.every((e) => e.texto.startsWith('Precificação') || e.texto.startsWith('Arredondamento') || /: pago a R\$/.test(e.texto));
+  if (preco || soPreco) {
+    out.push(`O erro de cálculo é proveniente da diferença na precificação dos fretes: talhão a até 10 km das trincheiras calculado com a tarifa de mais de 10 km.`);
+  }
   if (x.explicacao.length) {
     out.push('DE ONDE VEM A DIFERENÇA');
     for (const e of x.explicacao) out.push(`• ${e.texto} = ${real(Math.abs(e.valor))}${e.valor < 0 ? ' a menos' : ' a mais'}`);
@@ -704,7 +739,9 @@ export function contaCorrente(
           ref,
           nota || 'aguardando nota fiscal',
           p.aPagarEm && Math.abs(valor - p.liquidoPago) >= 0.01 ? `valor da nota ${real(p.liquidoPago)}` : '',
-          erroNota(p) >= 0.01 ? `inclui ${real(erroNota(p))} a mais por cálculo errado no valor da nota (vira débito quando o pagamento for comprovado)` : '',
+          erroNota(p) >= 0.01
+            ? `inclui ${real(erroNota(p))} a mais por cálculo errado no valor da nota${erroDePrecificacao(cargasDoPagamento(d, p, taxas), erroNota(p), taxas) ? ', proveniente da diferença na precificação dos fretes' : ''} (vira débito quando o pagamento for comprovado)`
+            : '',
         ].filter(Boolean).join(' · '),
         credito: 0,
         debito: 0,
