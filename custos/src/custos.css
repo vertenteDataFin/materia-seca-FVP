@@ -12,7 +12,8 @@
 }
 * { box-sizing: border-box; }
 body { margin: 0; }
-main { margin: 0 auto; padding: 1rem 1.5rem; }
+/* mesma largura do app de amostragem */
+main { max-width: 1200px; margin: 0 auto; padding: 1rem; }
 h1, h2, h3, h4 { margin: 0 0 0.5rem; }
 .mudo { color: var(--mudo); }
 .erro { color: var(--vermelho); }
