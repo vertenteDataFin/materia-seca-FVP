@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { cargasPorFechamento, contaCorrente, corrigirValorInformado, fechamentoDaConta, lancamentoDaConta, diferencaDoPagamento, lancamentoDoExtrato, montarExtrato, motoristasDoPeriodo, type PagamentoFrete } from './extratoFrete';
+import { cargasPorFechamento, contaCorrente, explicacaoDoErro, corrigirValorInformado, fechamentoDaConta, lancamentoDaConta, diferencaDoPagamento, lancamentoDoExtrato, montarExtrato, motoristasDoPeriodo, type PagamentoFrete } from './extratoFrete';
 import { lerPagamentosDaPlanilha } from './pagamentosPlanilha';
 import type { Carga, Talhao, Veiculo } from './tipos';
 
@@ -137,6 +137,30 @@ describe('extrato de frete por motorista', () => {
     const f2 = fechamentoDaConta(d, 'Sebastião David', [pago], [diesel], '2026-12-31');
     expect([f2.saldo, f2.valorNota, f2.abertos.length]).toEqual([100, 100, 0]);
     expect(diferencaDoPagamento(d, pago, [pago]).diferenca).toBe(0);
+  });
+
+  it('explicação do erro de cálculo: como foi pago, como deveria ser, a diferença e de onde vem', () => {
+    const ex = explicacaoDoErro(d, pagoNov, [pagoNov]).join('\n');
+    expect(ex).toMatch(/COMO FOI PAGO \(cargas de 17\/11\/2026 a 30\/11\/2026\)/);
+    expect(ex).toMatch(/Frete: 28,0 t × R\$\s?17,00 \(todos os talhões\) = R\$\s?476,00/);
+    expect(ex).toMatch(/\(−\) Diesel: R\$\s?100,00/);
+    expect(ex).toMatch(/= Valor da nota: R\$\s?376,00/);
+    expect(ex).toMatch(/TL 18A - PD: 8,0 t × R\$\s?13,00 .* = R\$\s?104,00/);
+    expect(ex).toMatch(/Frete devido: 18,0 t = R\$\s?274,00/);
+    expect(ex).toMatch(/= Valor certo: R\$\s?174,00/);
+    expect(ex).toMatch(/DIFERENÇA: R\$\s?376,00 − R\$\s?174,00 = R\$\s?202,00 pagos a mais/);
+    expect(ex).toMatch(/• TL 18A - PD: pago a R\$\s?17,00\/t/);
+    // valor informado acima da própria conta (erro ao passar o valor), ainda não pago
+    const e = montarExtrato(d, 'Sebastião David', dez, []);
+    const inf: PagamentoFrete = { ...lancamentoDoExtrato(e, '2026-12-05'), id: 'i1', liquidoPago: 150 };
+    const ex2 = explicacaoDoErro(d, inf, [inf]).join('\n');
+    expect(ex2).toMatch(/COMO FOI INFORMADO/);
+    expect(ex2).toMatch(/Valor da nota informado: R\$\s?150,00 \(R\$\s?20,00 a mais que a própria conta/);
+    expect(ex2).toMatch(/DIFERENÇA: R\$\s?150,00 − R\$\s?130,00 = R\$\s?20,00 a mais na nota/);
+    expect(explicacaoDoErro(d, { ...inf, liquidoPago: 130 }, [])).toEqual([]);
+    // na conta corrente, a linha do ajuste traz a explicação
+    const aj = contaCorrente(d, 'Sebastião David', [pagoNov]).find((l) => l.tipo === 'ajuste')!;
+    expect(aj.explicacao!.join('\n')).toBe(ex);
   });
 
   it('cargas por fechamento: cada carga no lançamento que a contempla; as sem fechamento no fim', () => {

@@ -246,5 +246,12 @@ button.marca.ativa { outline: 2px solid #e0a100; outline-offset: 1px; }
 .tabela.manuais td.data { white-space: nowrap; color: var(--mudo); }
 .tabela.manuais td.acrescimo { color: var(--verde); }
 @media (max-width: 760px) { .tabela.manuais th:nth-child(2), .tabela.manuais td:nth-child(2) { display: table-cell; } }
+.explicacao-erro { margin-top: 0.3rem; font-style: normal; }
+.explicacao-erro > summary { cursor: pointer; color: var(--vermelho); font-size: 0.82rem; font-weight: 600; }
+.explicacao-erro > div { margin-top: 0.3rem; background: #fffaf3; border: 1px solid #efd9b8; border-left: 4px solid #d98b2b; border-radius: 6px; padding: 0.5rem 0.7rem; font-size: 0.84rem; color: var(--texto, #1f2a1f); font-weight: 400; display: grid; gap: 0.1rem; }
+.explicacao-erro .titulo { font-weight: 700; font-size: 0.78rem; letter-spacing: 0.03em; color: #8a5a00; margin-top: 0.1rem; }
+.explicacao-erro .resultado { font-weight: 700; }
+.explicacao-erro .motivo { padding-left: 0.6rem; }
+.explicacao-erro .espaco { height: 0.35rem; }
 .tabela.livro button.excluir { margin-left: 0.4rem; font-size: 1.1rem; line-height: 1; text-decoration: none; }
 .tabela.contas td .situacao { margin: 0.1rem 0.2rem 0.1rem 0; }

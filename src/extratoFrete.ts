@@ -320,6 +320,56 @@ export function motivoDoAcerto(x: DiferencaPagamento): string {
 }
 
 /**
+ * Explicação detalhada do erro de cálculo de um lançamento, linha a linha, para o motorista entender:
+ * como foi pago (ou informado), como deveria ser (cargas pesadas, talhão por talhão, com a tarifa certa),
+ * a diferença e de onde ela vem. Vazia quando não há diferença.
+ */
+export function explicacaoDoErro(d: DadosFrete, p: PagamentoFrete, pagamentos: PagamentoFrete[], taxas: TaxasFrete = TAXAS_PADRAO): string[] {
+  if (p.contaCorrente) return [];
+  const pago = estaPago(p);
+  const x = diferencaDoPagamento(d, p, pagamentos, taxas);
+  const valor = r2(pago ? (p.valorPago ?? p.liquidoPago) : p.liquidoPago);
+  const ajustes = p.ajustes ?? [];
+  const totalAcertos = r2(p.acertos.reduce((s, a) => s + a.valor, 0));
+  const certo = r2(x.devido - p.diesel + totalAjustes(ajustes) - totalAcertos);
+  const dif = r2(valor - certo);
+  if (Math.abs(dif) < 0.01) return [];
+  const descontos = (): string[] => [
+    ...(p.diesel > 0 ? [`(−) Diesel: ${real(p.diesel)}`] : []),
+    ...ajustes.map((a) => `(${a.tipo === 'desconto' ? '−' : '+'}) ${a.tipo === 'desconto' ? 'Desconto' : 'Acréscimo'}${a.obs ? ` (${a.obs})` : ''}: ${real(a.valor)}`),
+    ...p.acertos.map((a) => `(${a.valor > 0 ? '−' : '+'}) Acerto de pagamento anterior: ${real(Math.abs(a.valor))}`),
+  ];
+  const out: string[] = [];
+  out.push(`${pago ? 'COMO FOI PAGO' : 'COMO FOI INFORMADO'} (cargas de ${fmtData(p.periodo.de)} a ${fmtData(p.periodo.ate)})`);
+  out.push(p.valorPorTPago != null ? `Frete: ${ton(p.toneladasPagas)} × ${real(p.valorPorTPago)} (todos os talhões) = ${real(p.fretePago)}` : `Frete: ${real(p.fretePago)}`);
+  out.push(...descontos());
+  const calculado = r2(p.fretePago - p.diesel + totalAjustes(ajustes) - totalAcertos);
+  if (Math.abs(r2(p.liquidoPago - calculado)) >= 0.01) {
+    out.push(`= Resultado da conta: ${real(calculado)}`);
+    const e = r2(p.liquidoPago - calculado);
+    out.push(`Valor da nota informado: ${real(p.liquidoPago)} (${real(Math.abs(e))} ${e > 0 ? 'a mais' : 'a menos'} que a própria conta: erro ao passar o valor)`);
+  } else {
+    out.push(`= Valor da nota: ${real(p.liquidoPago)}`);
+  }
+  if (pago && Math.abs(valor - p.liquidoPago) >= 0.01) out.push(`Transferido: ${real(valor)}`);
+  out.push('');
+  out.push('COMO DEVERIA SER (cargas pesadas na balança, tarifa de cada talhão)');
+  for (const l of porTalhao(cargasDoPagamento(d, p, taxas))) {
+    out.push(`${l.talhao}: ${ton(l.toneladas)} × ${real(l.valorPorT)} (${l.trecho} das trincheiras) = ${real(l.valor)}`);
+  }
+  out.push(`Frete devido: ${ton(x.toneladasReais)} = ${real(x.devido)}`);
+  out.push(...descontos());
+  out.push(`= Valor certo: ${real(certo)}`);
+  out.push('');
+  out.push(`DIFERENÇA: ${real(valor)} − ${real(certo)} = ${real(Math.abs(dif))} ${dif > 0 ? (pago ? 'pagos a mais' : 'a mais na nota') : pago ? 'pagos a menos' : 'a menos na nota'}`);
+  if (x.explicacao.length) {
+    out.push('DE ONDE VEM A DIFERENÇA');
+    for (const e of x.explicacao) out.push(`• ${e.texto} = ${real(Math.abs(e.valor))}${e.valor < 0 ? ' a menos' : ' a mais'}`);
+  }
+  return out;
+}
+
+/**
  * Extrato do motorista no período: cargas, frete devido, diesel (só no primeiro pagamento) e os acertos
  * pendentes de pagamentos anteriores dele.
  */
@@ -467,6 +517,8 @@ export interface LinhaConta {
   cobertura?: { pagamentos: PagamentoFrete[]; aFechar: number };
   /** Linha de um lançamento (nota informada, a pagar, pagamento). */
   pagamentoId?: string;
+  /** Explicação detalhada do erro de cálculo (ver explicacaoDoErro), uma linha por item. */
+  explicacao?: string[];
 }
 
 /** Lançamentos do caminhão (os antigos por motorista vão para o titular), os de extrato antes dos de conta. */
@@ -634,9 +686,11 @@ export function contaCorrente(
             data,
             tipo: 'ajuste',
             descricao: `Ajuste: cálculo errado no valor da nota (pago a mais)${quem}`,
-            detalhe: x.explicacao.filter((i) => i.valor > 0).map((i) => `• ${i.texto} = ${real(i.valor)}`).join('\n') || `no pagamento das ${ref}`,
+            detalhe: `no pagamento das ${ref}: pago ${real(pago)}, o certo era ${real(r2(pago - aMais))}`,
             credito: 0,
             debito: aMais,
+            pagamentoId: p.id,
+            explicacao: explicacaoDoErro(d, p, pagamentos, taxas),
           });
         }
       }
@@ -656,6 +710,7 @@ export function contaCorrente(
         debito: 0,
         informativa: true,
         pagamentoId: p.id,
+        ...(erroNota(p) >= 0.01 ? { explicacao: explicacaoDoErro(d, p, pagamentos, taxas) } : {}),
       });
     }
   }
@@ -683,6 +738,8 @@ export interface FechamentoConta {
   abertos: PagamentoFrete[];
   /** Valor da nota deste fechamento = saldo − notas em aberto. */
   valorNota: number;
+  /** Explicação do erro de cálculo das notas em aberto que têm erro (por id do lançamento). */
+  explicacoes: Record<string, string[]>;
 }
 
 export function fechamentoDaConta(
@@ -711,6 +768,7 @@ export function fechamentoDaConta(
     saldo,
     abertos,
     valorNota: r2(saldo - abertos.reduce((s, p) => s + p.liquidoPago, 0)),
+    explicacoes: Object.fromEntries(abertos.map((p) => [p.id, explicacaoDoErro(d, p, pagamentos, taxas)]).filter(([, e]) => e.length)),
   };
 }
 

@@ -1119,6 +1119,10 @@ function ContaDoCaminhao({ dados, titular, placas, linhas, abertos, usuario, mod
       {abertos.map((l) => (
         <div key={l.id} className="nota-aberta">
           <h4><MarcaFechamento p={l} n={marcas.get(l.id)} /> Nota em aberto · cargas de {fmtData(l.periodo.de).slice(0, 5)} a {fmtData(l.periodo.ate)} · {real(l.liquidoPago)}</h4>
+          {(() => {
+            const ex = linhas.find((x) => x.pagamentoId === l.id && x.explicacao?.length)?.explicacao;
+            return ex ? <ExplicacaoErro linhas={ex} /> : null;
+          })()}
           <AcoesLancamento l={l} />
         </div>
       ))}
@@ -1179,10 +1183,13 @@ function NovoFechamento({ dados, titular, placas, usuario }: { dados: DadosCusto
       </div>
       <div><span>Saldo da conta em {fmtData(ate)}</span><strong><TextoSaldo v={f.saldo} /></strong></div>
       {f.abertos.map((p) => (
-        <div key={p.id} className="mudo">
-          <span>(−) Nota em aberto: cargas de {fmtData(p.periodo.de).slice(0, 5)} a {fmtData(p.periodo.ate).slice(0, 5)}</span>
-          <strong>− {real(p.liquidoPago)}</strong>
-        </div>
+        <Fragment key={p.id}>
+          <div className="mudo">
+            <span>(−) Nota em aberto: cargas de {fmtData(p.periodo.de).slice(0, 5)} a {fmtData(p.periodo.ate).slice(0, 5)}</span>
+            <strong>− {real(p.liquidoPago)}</strong>
+          </div>
+          {f.explicacoes[p.id] && <ExplicacaoErro linhas={f.explicacoes[p.id]} />}
+        </Fragment>
       ))}
       <div className="total"><span>Valor da nota (calculado)</span><strong>{f.valorNota < 0 ? `− ${real(-f.valorNota)}` : real(f.valorNota)}</strong></div>
       {f.valorNota <= 0 ? (
@@ -1300,6 +1307,22 @@ function CargasPorFechamento({ dados, titular, marcas, destaque, aoDestacar }: {
   );
 }
 
+/** Explicação do erro de cálculo: como foi, como deveria ser, a diferença e de onde vem. */
+function ExplicacaoErro({ linhas }: { linhas: string[] }) {
+  return (
+    <details className="explicacao-erro" onClick={(e) => e.stopPropagation()}>
+      <summary>explicação do erro de cálculo</summary>
+      <div>
+        {linhas.map((t, i) =>
+          !t ? <div key={i} className="espaco" /> : (
+            <div key={i} className={/^[A-ZÇÃÉ ]{6,}/.test(t) ? 'titulo' : t.startsWith('=') ? 'resultado' : t.startsWith('•') ? 'motivo' : ''}>{t}</div>
+          ),
+        )}
+      </div>
+    </details>
+  );
+}
+
 function LivroConta({ linhas, aoExcluir, pagamentos, marcas, destaque, aoDestacar }: {
   linhas: LinhaConta[];
   aoExcluir?: (id: string) => void;
@@ -1333,6 +1356,7 @@ function LivroConta({ linhas, aoExcluir, pagamentos, marcas, destaque, aoDestaca
                   <button className="link perigo excluir" title="Excluir este lançamento" onClick={() => aoExcluir(l.manualId!)}>×</button>
                 )}
                 {l.detalhe && <div className="mudo"><small>{l.detalhe}</small></div>}
+                {l.explicacao && l.explicacao.length > 0 && <ExplicacaoErro linhas={l.explicacao} />}
               </td>
               <td className="n acrescimo">{l.credito ? real(l.credito) : ''}</td>
               <td className="n desconto">{l.debito ? `− ${real(l.debito)}` : ''}</td>

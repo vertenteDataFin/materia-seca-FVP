@@ -25,6 +25,41 @@ function texto(ctx: Ctx, t: string, x: number, y: number, tam: number, cor: stri
   ctx.fillStyle = cor;
   ctx.textAlign = alinhar;
   ctx.textBaseline = 'alphabetic';
+  const linhas = quebrar(ctx, t, largura);
+  const alt = tam * 1.35;
+  linhas.forEach((l, i) => ctx.fillText(l, x, y + i * alt));
+  return linhas.length * alt;
+}
+
+/** Explicação do erro de cálculo num quadro (como foi, como deveria ser, a diferença e de onde vem). */
+function quadroExplicacao(ctx: Ctx, linhas: string[], x: number, y: number, largura: number): number {
+  const pad = 22;
+  const estilo = (t: string): [number, number, string] =>
+    /^[A-ZÇÃÉ ]{6,}/.test(t) ? [19, 700, '#8a5a00'] : t.startsWith('=') ? [21, 700, COR.texto] : [21, 400, COR.texto];
+  const alturas = linhas.map((t) => {
+    if (!t) return 10;
+    const [tam, peso] = estilo(t);
+    fonte(ctx, tam, peso);
+    return quebrar(ctx, t, largura - 2 * pad).length * tam * 1.35;
+  });
+  const titulo = 34;
+  const total = titulo + alturas.reduce((s, h) => s + h, 0) + 2 * pad;
+  retangulo(ctx, x, y, largura, total, 12, '#fffaf3', '#efd9b8');
+  ctx.fillStyle = '#d98b2b';
+  ctx.fillRect(x, y + 6, 6, total - 12);
+  texto(ctx, 'Explicação do erro de cálculo', x + pad, y + pad + 22, 23, COR.vermelho, 700);
+  let yy = y + pad + titulo + 20;
+  linhas.forEach((t, i) => {
+    if (t) {
+      const [tam, peso, cor] = estilo(t);
+      texto(ctx, t, x + pad + (t.startsWith('•') ? 12 : 0), yy, tam, cor, peso, 'left', largura - 2 * pad - (t.startsWith('•') ? 12 : 0));
+    }
+    yy += alturas[i];
+  });
+  return total;
+}
+
+function quebrar(ctx: Ctx, t: string, largura: number): string[] {
   const linhas: string[] = [];
   for (const paragrafo of t.split('\n')) {
     let atual = '';
@@ -37,9 +72,7 @@ function texto(ctx: Ctx, t: string, x: number, y: number, tam: number, cor: stri
     }
     linhas.push(atual);
   }
-  const alt = tam * 1.35;
-  linhas.forEach((l, i) => ctx.fillText(l, x, y + i * alt));
-  return linhas.length * alt;
+  return linhas;
 }
 
 function retangulo(ctx: Ctx, x: number, y: number, w: number, h: number, r: number, fundo: string, borda?: string) {
@@ -276,6 +309,7 @@ function desenharConta(ctx: Ctx, f: FechamentoConta, caminhao: string, valorNota
     texto(ctx, valor, cValor, y, 26, l.credito ? COR.verde : COR.vermelho, 600, 'right');
     y += h;
     if (l.detalhe) y += texto(ctx, l.detalhe, M + 96, y - 2, 20, COR.mudo, 400, 'left', interno - 350);
+    if (l.explicacao?.length) y += 6 + quadroExplicacao(ctx, l.explicacao, M + 96, y + 6, interno - 96) + 10;
     y += 14;
   }
   ctx.fillStyle = COR.borda;
@@ -288,6 +322,8 @@ function desenharConta(ctx: Ctx, f: FechamentoConta, caminhao: string, valorNota
       `− ${real(p.liquidoPago)}`,
       COR.mudo,
     );
+    const ex = f.explicacoes?.[p.id];
+    if (ex?.length) y += quadroExplicacao(ctx, ex, M + 40, y - 10, interno - 40) + 14;
   }
   const ajuste = Math.round((valorNota - f.valorNota) * 100) / 100;
   if (Math.abs(ajuste) >= 0.01) linha(ajuste > 0 ? '(+) Ajuste no valor da nota' : '(−) Ajuste no valor da nota', ajuste > 0 ? `+ ${real(ajuste)}` : `− ${real(-ajuste)}`, ajuste > 0 ? COR.azul : COR.vermelho);
