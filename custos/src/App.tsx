@@ -1070,18 +1070,15 @@ function ContaDoCaminhao({ dados, titular, placas, linhas, abertos, usuario, mod
             <button className="link" onClick={() => setDestaque(null)}>tirar destaque</button>
           </p>
         )}
-        <section className="secao-conta">
-          <h3><span className="num">1</span>Extrato corrido</h3>
+        <SecaoConta chave="extrato" num={1} titulo="Extrato corrido" resumo={resumoExtrato(linhas)}>
           <LivroConta linhas={linhas} pagamentos={dados.pagamentos} marcas={marcas} destaque={destaque} aoDestacar={setDestaque} />
-        </section>
-        <section className="secao-conta">
-          <h3><span className="num">2</span>Fechamentos <small className="mudo">cargas contempladas em cada um</small></h3>
+        </SecaoConta>
+        <SecaoConta chave="fechamentos" num={2} titulo="Fechamentos" resumo="cargas contempladas em cada um">
           <CargasPorFechamento dados={dados} titular={titular} marcas={marcas} destaque={destaque} aoDestacar={setDestaque} quais="fechados" />
-        </section>
-        <section className="secao-conta">
-          <h3><span className="num">3</span>Saldos em aberto</h3>
+        </SecaoConta>
+        <SecaoConta chave="aberto" num={3} titulo="Saldos em aberto">
           <EmAberto dados={dados} titular={titular} linhas={linhas} abertos={abertos} marcas={marcas} destaque={destaque} aoDestacar={setDestaque} />
-        </section>
+        </SecaoConta>
       </div>
     );
   }
@@ -1266,6 +1263,39 @@ function linhaDoDestaque(l: LinhaConta, destaque: string | null | undefined): bo
  * Acompanhamento das cargas: de cada fechamento (F1, F2…), quais cargas de quais dias ele contempla e a
  * situação (informado, nota, agendado, pago); por último, as cargas que ainda não entraram em nenhum.
  */
+/** "23 lançamentos · saldo R$ 6.017,50 a pagar": para o título do extrato recolhido. */
+function resumoExtrato(linhas: LinhaConta[]): string {
+  const contabeis = linhas.filter((l) => !l.informativa);
+  const saldo = contabeis.length ? contabeis[contabeis.length - 1].saldo : 0;
+  const txt = Math.abs(saldo) < 0.005 ? 'zerado' : saldo > 0 ? `${real(saldo)} a pagar` : `− ${real(-saldo)} recebeu a mais`;
+  return `${linhas.length} lançamento${linhas.length === 1 ? '' : 's'} · saldo ${txt}`;
+}
+
+/** Seção recolhível da conta do caminhão; lembra (neste navegador) se estava aberta ou recolhida. */
+function SecaoConta({ chave, num, titulo, resumo, children }: { chave: string; num: number; titulo: string; resumo?: string; children: React.ReactNode }) {
+  const k = `custos.secao.${chave}`;
+  const [aberta, setAberta] = useState(() => localStorage.getItem(k) !== 'recolhida');
+  return (
+    <details
+      className="secao-conta"
+      open={aberta}
+      onToggle={(e) => {
+        const v = (e.currentTarget as HTMLDetailsElement).open;
+        setAberta(v);
+        localStorage.setItem(k, v ? 'aberta' : 'recolhida');
+      }}
+    >
+      <summary>
+        <span className="num">{num}</span>
+        {titulo}
+        {resumo && <small className="mudo">{resumo}</small>}
+        <span className="seta" aria-hidden>{aberta ? '▾ recolher' : '▸ mostrar'}</span>
+      </summary>
+      {aberta && children}
+    </details>
+  );
+}
+
 /**
  * O que está em aberto no caminhão: o saldo da conta, as notas informadas e ainda não pagas (agendadas ou não),
  * o que sobra para o próximo fechamento e as cargas que ainda não entraram em nenhum.
