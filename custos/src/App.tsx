@@ -1064,19 +1064,24 @@ function ContaDoCaminhao({ dados, titular, placas, linhas, abertos, usuario, mod
   if (modo === 'acompanhamento') {
     return (
       <div className="conta-caminhao">
-        <div className="paralelo">
-          <div>
-            <h4>Extrato corrido</h4>
-            <LivroConta linhas={linhas} pagamentos={dados.pagamentos} marcas={marcas} destaque={destaque} aoDestacar={setDestaque} />
-          </div>
-          <CargasPorFechamento dados={dados} titular={titular} marcas={marcas} destaque={destaque} aoDestacar={setDestaque} />
-        </div>
         {destaque && (
-          <p className="dica">
+          <p className="dica destaque-fixo">
             Destacado: {destaque === 'a-fechar' ? 'cargas ainda sem fechamento' : `fechamento F${marcas.get(destaque) ?? '?'}`}.{' '}
             <button className="link" onClick={() => setDestaque(null)}>tirar destaque</button>
           </p>
         )}
+        <section className="secao-conta">
+          <h3><span className="num">1</span>Extrato corrido</h3>
+          <LivroConta linhas={linhas} pagamentos={dados.pagamentos} marcas={marcas} destaque={destaque} aoDestacar={setDestaque} />
+        </section>
+        <section className="secao-conta">
+          <h3><span className="num">2</span>Fechamentos <small className="mudo">cargas contempladas em cada um</small></h3>
+          <CargasPorFechamento dados={dados} titular={titular} marcas={marcas} destaque={destaque} aoDestacar={setDestaque} quais="fechados" />
+        </section>
+        <section className="secao-conta">
+          <h3><span className="num">3</span>Saldos em aberto</h3>
+          <EmAberto dados={dados} titular={titular} linhas={linhas} abertos={abertos} marcas={marcas} destaque={destaque} aoDestacar={setDestaque} />
+        </section>
       </div>
     );
   }
@@ -1261,14 +1266,59 @@ function linhaDoDestaque(l: LinhaConta, destaque: string | null | undefined): bo
  * Acompanhamento das cargas: de cada fechamento (F1, F2…), quais cargas de quais dias ele contempla e a
  * situação (informado, nota, agendado, pago); por último, as cargas que ainda não entraram em nenhum.
  */
-function CargasPorFechamento({ dados, titular, marcas, destaque, aoDestacar }: {
-  dados: DadosCustos; titular: string; marcas: Map<string, number>; destaque: string | null; aoDestacar: (id: string | null) => void;
+/**
+ * O que está em aberto no caminhão: o saldo da conta, as notas informadas e ainda não pagas (agendadas ou não),
+ * o que sobra para o próximo fechamento e as cargas que ainda não entraram em nenhum.
+ */
+function EmAberto({ dados, titular, linhas, abertos, marcas, destaque, aoDestacar }: {
+  dados: DadosCustos; titular: string; linhas: LinhaConta[]; abertos: PagamentoFrete[]; marcas: Map<string, number>; destaque: string | null; aoDestacar: (id: string | null) => void;
 }) {
-  const grupos = useMemo(() => cargasPorFechamento(dados, titular, dados.pagamentos), [dados, titular]);
-  if (!grupos.length) return <p className="vazio">Nenhuma carga.</p>;
+  const contabeis = linhas.filter((l) => !l.informativa);
+  const saldo = contabeis.length ? contabeis[contabeis.length - 1].saldo : 0;
+  const totalAbertos = Math.round(abertos.reduce((s, p) => s + p.liquidoPago, 0) * 100) / 100;
+  const aFechar = Math.round((saldo - totalAbertos) * 100) / 100;
+  return (
+    <div className="em-aberto">
+      <div className="conta resumo-aberto">
+        <div><span>Saldo da conta</span><strong><TextoSaldo v={saldo} /></strong></div>
+        {abertos.map((p) => (
+          <div key={p.id} className="nota-em-aberto">
+            <span>
+              <MarcaFechamento p={p} n={marcas.get(p.id)} destaque={destaque} aoDestacar={aoDestacar} />
+              (−) Nota em aberto: cargas de {fmtData(p.periodo.de).slice(0, 5)} a {fmtData(p.periodo.ate)}
+              <small className="mudo"> · {textoSituacao(p).texto}</small>
+            </span>
+            <strong>− {real(p.liquidoPago)}</strong>
+          </div>
+        ))}
+        <div className="total">
+          <span>Ainda sem fechamento</span>
+          <strong>{aFechar < 0 ? `− ${real(-aFechar)}` : real(aFechar)}</strong>
+        </div>
+        <p className="mudo"><small>
+          {aFechar > 0
+            ? 'É o que entra no próximo fechamento (aba Operações).'
+            : aFechar < 0
+              ? 'Negativo: o motorista recebeu (ou vai receber) a mais; o próximo frete desconta.'
+              : 'Nada a fechar agora.'}
+        </small></p>
+      </div>
+      <h4>Cargas ainda sem fechamento</h4>
+      <CargasPorFechamento dados={dados} titular={titular} marcas={marcas} destaque={destaque} aoDestacar={aoDestacar} quais="aFechar" />
+    </div>
+  );
+}
+
+function CargasPorFechamento({ dados, titular, marcas, destaque, aoDestacar, quais }: {
+  dados: DadosCustos; titular: string; marcas: Map<string, number>; destaque: string | null; aoDestacar: (id: string | null) => void;
+  /** fechados: os grupos de cada fechamento; aFechar: só as cargas ainda sem fechamento. */
+  quais: 'fechados' | 'aFechar';
+}) {
+  const todos = useMemo(() => cargasPorFechamento(dados, titular, dados.pagamentos), [dados, titular]);
+  const grupos = todos.filter((g) => (quais === 'fechados' ? !!g.pagamento : !g.pagamento));
+  if (!grupos.length) return <p className="vazio">{quais === 'fechados' ? 'Nenhum fechamento ainda.' : 'Nenhuma carga sem fechamento.'}</p>;
   return (
     <div className="cargas-fechamento">
-      <h4>Cargas contempladas por fechamento</h4>
       {grupos.map((g) => {
         const p = g.pagamento;
         const id = p?.id ?? 'a-fechar';
