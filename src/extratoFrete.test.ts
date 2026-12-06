@@ -107,8 +107,8 @@ describe('extrato de frete por motorista', () => {
     expect(c.map((l) => [l.data, l.tipo, l.credito, l.debito, l.saldo])).toEqual([
       ['2026-11-20', 'frete', 170, 0, 170],
       ['2026-11-29', 'frete', 104, 0, 274],
-      ['2026-12-02', 'frete', 130, 0, 404],
-      ['2026-12-02', 'diesel', 0, 100, 304],
+      ['2026-11-30', 'diesel', 0, 100, 174], // informado no fim do período (30/11)
+      ['2026-12-02', 'frete', 130, 0, 304],
       // pagou 376 (476 de frete − 100 de diesel) por 274 devidos: o pagamento se divide em 174 devidos e 202 de ajuste
       ['2026-12-02', 'pagamento', 0, 174, 130],
       ['2026-12-02', 'ajuste', 0, 202, -72],

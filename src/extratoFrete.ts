@@ -696,7 +696,10 @@ export function contaCorrente(
       }
       continue;
     }
-    if (p.diesel > 0) linhas.push({ data: dataLanc, tipo: 'diesel', descricao: `Diesel${quem}`, detalhe: `descontado no pagamento das ${ref}`, credito: 0, debito: r2(p.diesel) });
+    // diesel: informado no fim do período a que pertence (o de novembro, em 30/11)
+    if (p.diesel > 0) {
+      linhas.push({ data: p.periodo.ate, tipo: 'diesel', descricao: `Diesel${quem}`, detalhe: `informado em ${fmtData(p.periodo.ate)}, descontado no pagamento das ${ref}`, credito: 0, debito: r2(p.diesel), pagamentoId: p.id });
+    }
     for (const a of p.ajustes ?? []) {
       linhas.push({
         data: dataLanc,
