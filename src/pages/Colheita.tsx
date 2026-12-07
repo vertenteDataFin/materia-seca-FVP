@@ -30,6 +30,11 @@ import { Icone } from '../Icone';
 import { usePermissoes } from '../permissoes';
 import { fmt, fmtData, hoje, parseNum } from '../util';
 
+/** Dia da semana curto (seg, ter…) de uma data AAAA-MM-DD. */
+function diaDaSemana(d: string): string {
+  return new Date(`${d}T12:00:00`).toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '');
+}
+
 /**
  * Colheita: andamento por talhão e as cargas pesadas, que entram pelo relatório da balança.
  * A área colhida de cada talhão vem do peso das cargas ÷ estimativa da última amostragem (em MS).
@@ -45,6 +50,8 @@ export default function Colheita() {
   const [anteriores, setAnteriores] = useState(0);
   // filtro das cargas pesadas por caminhão (placa normalizada); '' = todos
   const [caminhao, setCaminhao] = useState('');
+  // filtro das cargas pesadas por dia (AAAA-MM-DD); '' = todos
+  const [dia, setDia] = useState('');
 
   const calc = useMemo(() => {
     if (!dados) return null;
@@ -90,13 +97,24 @@ export default function Colheita() {
     .sort((a, b) => (a.v?.numero ?? Infinity) - (b.v?.numero ?? Infinity) || a.placa.localeCompare(b.placa));
   // Com caminhão escolhido: todas as cargas dele (de todos os dias)
   const doCaminhao = caminhao ? calc.pesadas.filter((c) => normalizarPlaca(c.placa) === caminhao) : [];
-  const tDoCaminhao = doCaminhao.reduce((s, c) => s + (liquidoKg(c) ?? 0), 0) / 1000;
+  // Dias com carga (do caminhão escolhido, se houver), do mais recente ao mais antigo
+  const baseDias = caminhao ? doCaminhao : calc.pesadas;
+  const dias = [...new Set(baseDias.map((c) => c.saidaEm.slice(0, 10)))]
+    .sort((a, b) => b.localeCompare(a))
+    .map((d) => {
+      const cs = baseDias.filter((c) => c.saidaEm.startsWith(d));
+      return { dia: d, n: cs.length, t: cs.reduce((s, c) => s + (liquidoKg(c) ?? 0), 0) / 1000 };
+    });
+  // Cargas filtradas por caminhão e/ou dia
+  const filtradas = (caminhao ? doCaminhao : calc.pesadas).filter((c) => !dia || c.saidaEm.startsWith(dia));
+  const filtrando = !!caminhao || !!dia;
+  const tDoCaminhao = filtradas.reduce((s, c) => s + (liquidoKg(c) ?? 0), 0) / 1000;
   // Média do peso líquido por carga (t), só das cargas com líquido
   const mediaT = (cs: typeof calc.pesadas) => {
     const l = cs.map((c) => liquidoKg(c)).filter((x): x is number => x != null);
     return l.length ? l.reduce((s, x) => s + x, 0) / l.length / 1000 : null;
   };
-  const mediaCaminhao = caminhao ? mediaT(doCaminhao) : null;
+  const mediaCaminhao = filtrando ? mediaT(filtradas) : null;
   const mediaGeral = mediaT(calc.pesadas);
   const tGeral = calc.pesadas.reduce((s, c) => s + (liquidoKg(c) ?? 0), 0) / 1000;
   // Tabela por caminhão: cargas, total e média do líquido por carga
@@ -112,8 +130,8 @@ export default function Colheita() {
       .sort((a, b) => Number(b.titular) - Number(a.titular) || b.n - a.n);
     return { ...k, t: cs.reduce((s, c) => s + (liquidoKg(c) ?? 0), 0) / 1000, media: mediaT(cs), motoristas };
   });
-  const visiveis = caminhao ? doCaminhao : [...pesadasHoje, ...pesadasAntes.slice(0, anteriores)];
-  const faltam = caminhao ? 0 : Math.max(0, pesadasAntes.length - anteriores);
+  const visiveis = filtrando ? filtradas : [...pesadasHoje, ...pesadasAntes.slice(0, anteriores)];
+  const faltam = filtrando ? 0 : Math.max(0, pesadasAntes.length - anteriores);
 
   return (
     <>
@@ -223,21 +241,41 @@ export default function Colheita() {
               </select>
             </label>
           )}
-          <span className="mudo contagem-cargas">{pesadasHoje.length} hoje · {calc.pesadas.length} no total{mediaGeral != null && !caminhao ? ` · média ${fmt(mediaGeral, 1)} t` : ''}</span>
+          {calc.pesadas.length > 0 && (
+            <label className="filtro-caminhao filtro-dia">
+              <span>Dia</span>
+              <select value={dia} onChange={(e) => setDia(e.target.value)}>
+                <option value="">Todos</option>
+                {dia && !dias.some((d) => d.dia === dia) && <option value={dia}>{fmtData(dia).slice(0, 5)} (0)</option>}
+                {dias.map((d) => (
+                  <option key={d.dia} value={d.dia}>
+                    {d.dia === diaHoje ? 'Hoje, ' : ''}{fmtData(d.dia).slice(0, 5)} {diaDaSemana(d.dia)} ({d.n} · {fmt(d.t, 0)} t)
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <span className="mudo contagem-cargas">{pesadasHoje.length} hoje · {calc.pesadas.length} no total{mediaGeral != null && !filtrando ? ` · média ${fmt(mediaGeral, 1)} t` : ''}</span>
         </div>
-        {caminhao && (
+        {filtrando && (
           <p className="dica resumo-caminhao">
-            {doCaminhao.length} carga{doCaminhao.length === 1 ? '' : 's'} deste caminhão · {fmt(tDoCaminhao, 1)} t
+            {filtradas.length} carga{filtradas.length === 1 ? '' : 's'}
+            {caminhao ? ' deste caminhão' : ''}
+            {dia ? ` em ${fmtData(dia)}` : ''} · {fmt(tDoCaminhao, 1)} t
             {mediaCaminhao != null && <> · média <strong>{fmt(mediaCaminhao, 1)} t</strong>/carga</>}
             {mediaGeral != null && <span className="mudo"> (geral {fmt(mediaGeral, 1)} t)</span>}{' '}
-            <button type="button" className="link" onClick={() => setCaminhao('')}>limpar filtro</button>
+            <button type="button" className="link" onClick={() => { setCaminhao(''); setDia(''); }}>limpar filtro</button>
           </p>
         )}
         {!calc.pesadas.length ? (
           <p className="vazio">Nenhuma carga pesada ainda.</p>
         ) : (
           <>
-            {!visiveis.length && <p className="vazio">{caminhao ? 'Nenhuma carga deste caminhão.' : 'Nenhuma carga pesada hoje.'}</p>}
+            {!visiveis.length && (
+              <p className="vazio">
+                {filtrando ? `Nenhuma carga${caminhao ? ' deste caminhão' : ''}${dia ? ` em ${fmtData(dia)}` : ''}.` : 'Nenhuma carga pesada hoje.'}
+              </p>
+            )}
             {visiveis.length > 0 && (
               <div className="rolagem">
                 <table className="tabela-cartoes lista-compacta tabela-pesadas">
@@ -267,7 +305,7 @@ export default function Colheita() {
                 </table>
               </div>
             )}
-            {!caminhao && (faltam > 0 || anteriores > 0) && (
+            {!filtrando && (faltam > 0 || anteriores > 0) && (
               <div className="acoes">
                 {faltam > 0 && (
                   <button type="button" onClick={() => setAnteriores((n) => n + 60)}>
