@@ -1,4 +1,4 @@
-import type { Extrato, FechamentoConta } from '../../src/extratoFrete';
+import { valorEmAberto, type Extrato, type FechamentoConta } from '../../src/extratoFrete';
 import { fmtData, hoje } from '../../src/util';
 import type { DadosBancariosMotorista } from './dados';
 
@@ -318,8 +318,8 @@ function desenharConta(ctx: Ctx, f: FechamentoConta, caminhao: string, valorNota
   linha(`Saldo em ${fmtData(f.ate)}`, sinal(f.saldo), COR.texto, 700);
   for (const p of f.abertos) {
     linha(
-      `(−) Nota já emitida, ainda não paga: cargas de ${fmtData(p.periodo.de).slice(0, 5)} a ${fmtData(p.periodo.ate).slice(0, 5)}${p.notaFiscal?.numero ? ` · nota ${p.notaFiscal.numero}` : ''}`,
-      `− ${real(p.liquidoPago)}`,
+      `(−) Nota já emitida, ainda não paga: cargas de ${fmtData(p.periodo.de).slice(0, 5)} a ${fmtData(p.periodo.ate).slice(0, 5)}${p.notaFiscal?.numero ? ` · nota ${p.notaFiscal.numero}` : ''}${f.inteiradas?.[p.id] ? ` (sem os ${real(f.inteiradas[p.id].coberto)} que pagam cargas seguintes)` : ''}`,
+      `− ${real(valorEmAberto(p, f.inteiradas?.[p.id]))}`,
       COR.mudo,
     );
     const ex = f.explicacoes?.[p.id];

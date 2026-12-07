@@ -17,6 +17,8 @@ import {
   responsavelDaCarga,
   contaCorrente,
   cargasPorFechamento,
+  inteirarNotas,
+  valorEmAberto,
   type LinhaConta,
   totalAjustes,
   type AjusteManual,
@@ -1191,8 +1193,13 @@ function NovoFechamento({ dados, titular, placas, usuario }: { dados: DadosCusto
       {f.abertos.map((p) => (
         <Fragment key={p.id}>
           <div className="mudo">
-            <span>(−) Nota em aberto: cargas de {fmtData(p.periodo.de).slice(0, 5)} a {fmtData(p.periodo.ate).slice(0, 5)}</span>
-            <strong>− {real(p.liquidoPago)}</strong>
+            <span>
+              (−) Nota em aberto: cargas de {fmtData(p.periodo.de).slice(0, 5)} a {fmtData(p.periodo.ate).slice(0, 5)}
+              {f.inteiradas[p.id] && (
+                <small> · nota de {real(p.liquidoPago)}; {real(f.inteiradas[p.id].coberto)} dela pagam cargas seguintes (para inteirar), que já saíram do saldo</small>
+              )}
+            </span>
+            <strong>− {real(valorEmAberto(p, f.inteiradas[p.id]))}</strong>
           </div>
           {f.explicacoes[p.id] && <ExplicacaoErro linhas={f.explicacoes[p.id]} />}
         </Fragment>
@@ -1309,7 +1316,8 @@ function EmAberto({ dados, titular, linhas, abertos, marcas, destaque, aoDestaca
 }) {
   const contabeis = linhas.filter((l) => !l.informativa);
   const saldo = contabeis.length ? contabeis[contabeis.length - 1].saldo : 0;
-  const totalAbertos = Math.round(abertos.reduce((s, p) => s + p.liquidoPago, 0) * 100) / 100;
+  const inteiradas = useMemo(() => new Map(inteirarNotas(dados, titular, dados.pagamentos).map((i) => [i.pagamento.id, i])), [dados, titular]);
+  const totalAbertos = Math.round(abertos.reduce((s, p) => s + valorEmAberto(p, inteiradas.get(p.id)), 0) * 100) / 100;
   const aFechar = Math.round((saldo - totalAbertos) * 100) / 100;
   return (
     <div className="em-aberto">
@@ -1321,8 +1329,11 @@ function EmAberto({ dados, titular, linhas, abertos, marcas, destaque, aoDestaca
               <MarcaFechamento p={p} n={marcas.get(p.id)} destaque={destaque} aoDestacar={aoDestacar} />
               (−) Nota em aberto: cargas de {fmtData(p.periodo.de).slice(0, 5)} a {fmtData(p.periodo.ate)}
               <small className="mudo"> · {textoSituacao(p).texto}</small>
+              {!!inteiradas.get(p.id)?.coberto && (
+                <small className="mudo"> · nota de {real(p.liquidoPago)}; {real(inteiradas.get(p.id)!.coberto)} dela pagam cargas seguintes (para inteirar)</small>
+              )}
             </span>
-            <strong>− {real(p.liquidoPago)}</strong>
+            <strong>− {real(valorEmAberto(p, inteiradas.get(p.id)))}</strong>
           </div>
         ))}
         <div className="total">
@@ -1373,11 +1384,14 @@ function CargasPorFechamento({ dados, titular, marcas, destaque, aoDestacar, qua
               <tbody>
                 {g.dias.map((d) =>
                   d.cargas.map((c, i) => (
-                    <tr key={c.id} className={i === 0 ? 'inicio-dia' : ''}>
+                    <tr key={c.id} className={`${i === 0 ? 'inicio-dia' : ''}${c.inteirar ? ' inteirar' : ''}`}>
                       <td className="data">{i === 0 ? fmtData(d.data).slice(0, 5) : ''}</td>
-                      <td>{c.romaneio || '—'}{chaveMotorista(c.motorista) !== chaveMotorista(titular) ? <small className="mudo"> ({c.motorista})</small> : null}</td>
+                      <td>
+                        {c.romaneio || '—'}{chaveMotorista(c.motorista) !== chaveMotorista(titular) ? <small className="mudo"> ({c.motorista})</small> : null}
+                        {c.inteirar && <small className="tag-inteirar" title="Carga paga nesta nota para inteirar o valor dela; não entra no próximo fechamento"> para inteirar</small>}
+                      </td>
                       <td>{c.talhao}</td>
-                      <td className="n">{fmt(c.toneladas, 1)}</td>
+                      <td className="n">{fmt(c.toneladas, 1)}{c.toneladasTotal != null && <small className="mudo"> de {fmt(c.toneladasTotal, 1)}</small>}</td>
                       <td className="n">{real(c.valor)}</td>
                     </tr>
                   )),

@@ -255,6 +255,8 @@ button.marca.ativa { outline: 2px solid #e0a100; outline-offset: 1px; }
 .grupo-cargas table { margin-top: 0.4rem; font-size: 0.85rem; }
 .grupo-cargas tr.inicio-dia td { border-top: 1px solid var(--borda); }
 .grupo-cargas td.data { white-space: nowrap; color: var(--mudo); }
+.grupo-cargas tr.inteirar td { background: #fff6e0; }
+.tag-inteirar { color: #8a5d00; font-weight: 600; white-space: nowrap; }
 .conta-caminhao h4.titulo-operacao { margin: 0.4rem 0 -0.3rem; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--mudo); }
 .tabela.manuais { background: #fff; border-radius: 8px; max-width: 720px; }
 .tabela.manuais td.data { white-space: nowrap; color: var(--mudo); }

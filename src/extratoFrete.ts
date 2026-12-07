@@ -401,6 +401,15 @@ export function explicacaoDoErro(d: DadosFrete, p: PagamentoFrete, pagamentos: P
     out.push('DE ONDE VEM A DIFERENÇA');
     for (const e of x.explicacao) out.push(`• ${e.texto} = ${real(Math.abs(e.valor))}${e.valor < 0 ? ' a menos' : ' a mais'}`);
   }
+  const int = dif > 0 ? inteirarNotas(d, responsavelDoPagamento(d, p), pagamentos, taxas).find((i) => i.pagamento.id === p.id) : undefined;
+  if (int && int.coberto > 0) {
+    out.push('');
+    out.push('COMO FICA: EM VEZ DE DESCONTO, A NOTA INCLUI AS CARGAS SEGUINTES');
+    out.push(...textoInteirar(int));
+    out.push(`= Cargas incluídas: ${real(int.coberto)}`);
+    out.push('Essas cargas (ou a parte delas) já estão pagas nesta nota e não entram no próximo fechamento.');
+    if (int.falta >= 0.01) out.push(`Faltam ${real(int.falta)}: entram as próximas cargas transportadas.`);
+  }
   return out;
 }
 
@@ -433,10 +442,22 @@ export function montarExtrato(
   const freteDevido = r2(cargas.reduce((s, c) => s + c.valor, 0));
   // o desconto vai até zerar o pagamento; o que sobrar fica para o próximo
   let capacidade = r2(freteDevido - diesel + liquidoManuais);
+  // nota anterior com valor a mais: ela inclui cargas deste período para inteirar o valor (não é um desconto solto)
+  const inteiradas = pendentes.some((x) => x.pendente > 0) ? inteirarNotas(d, motorista, outros, taxas) : [];
   const acertos = pendentes.map((x) => {
     const aplicado = x.pendente < 0 ? x.pendente : r2(Math.min(x.pendente, Math.max(0, capacidade)));
     capacidade = r2(capacidade - aplicado);
-    return { ...x, aplicado, restante: r2(x.pendente - aplicado), motivo: motivoDoAcerto(x) };
+    const int = inteiradas.find((i) => i.pagamento.id === x.pagamento.id);
+    const aqui = int && { ...int, pedacos: int.pedacos.filter((c) => c.carga.saidaEm.slice(0, 10) >= periodo.de && c.carga.saidaEm.slice(0, 10) <= periodo.ate) };
+    const motivo =
+      aqui && aqui.pedacos.length
+        ? [
+            `Cargas já pagas: a nota de ${fmtData(x.pagamento.pagoEm || x.pagamento.informadoEm || x.pagamento.periodo.ate)} (cargas de ${fmtData(x.pagamento.periodo.de)} a ${fmtData(x.pagamento.periodo.ate)}) saiu com ${real(x.pendente)} a mais e inclui estas cargas para inteirar o valor:`,
+            ...textoInteirar(aqui),
+            ...x.explicacao.map((e) => `• Por que a mais: ${e.texto} = ${real(Math.abs(e.valor))}`),
+          ].join('\n')
+        : motivoDoAcerto(x);
+    return { ...x, aplicado, restante: r2(x.pendente - aplicado), motivo };
   });
   const totalAcertos = r2(acertos.reduce((s, a) => s + a.aplicado, 0));
   const saldoParaProximo = r2(acertos.reduce((s, a) => s + a.restante, 0));
@@ -570,9 +591,98 @@ function pagamentoDaCarga(c: CargaExtrato, doCaminhao: PagamentoFrete[]): Pagame
   return doCaminhao.find((p) => p.periodo.de <= dia && dia <= p.periodo.ate && (p.porCaminhao || chaveMotorista(p.motorista) === chaveMotorista(c.motorista)));
 }
 
+/** Pedaço de uma carga que entra numa nota para inteirar o valor dela (a carga toda ou só parte). */
+export interface PedacoCarga {
+  carga: CargaExtrato;
+  valor: number;
+  toneladas: number;
+  /** Só parte da carga (o resto fica para o fechamento seguinte). */
+  parcial: boolean;
+}
+
+/**
+ * Nota que saiu com valor a mais (erro de cálculo, transferido a mais): em vez de virar débito na conta,
+ * ela inclui as cargas seguintes do caminhão até inteirar o valor; a última pode entrar só em parte.
+ * Essas cargas (ou a parte delas) não entram no próximo fechamento.
+ */
+export interface Inteirar {
+  pagamento: PagamentoFrete;
+  /** Valor a mais da nota, a cobrir com cargas seguintes. */
+  excesso: number;
+  pedacos: PedacoCarga[];
+  /** Valor das cargas incluídas (até o excesso). */
+  coberto: number;
+  /** O que ainda falta inteirar (ainda não há cargas suficientes). */
+  falta: number;
+}
+
+/**
+ * Notas do caminhão com valor a mais e as cargas que as inteiram: as cargas depois do período da nota, em
+ * ordem, que não estão no período de outro extrato (os fechamentos pela conta corrente já descontavam o a mais).
+ */
+export function inteirarNotas(d: DadosFrete, titular: string, pagamentos: PagamentoFrete[], taxas: TaxasFrete = TAXAS_PADRAO): Inteirar[] {
+  const extratos = pagamentosDoCaminhao(d, titular, pagamentos).filter((p) => !p.contaCorrente);
+  const notas = extratos
+    .map((p) => ({ p, excesso: diferencaDoPagamento(d, p, pagamentos, taxas).pendente }))
+    .filter((x) => x.excesso >= LIMIAR_ACERTO)
+    .sort((a, b) => a.p.periodo.ate.localeCompare(b.p.periodo.ate) || a.p.periodo.de.localeCompare(b.p.periodo.de));
+  if (!notas.length) return [];
+  const livres = cargasDoMotorista(d, titular, { de: '0000-01-01', ate: '9999-12-31' }, taxas).filter((c) => !pagamentoDaCarga(c, extratos));
+  const usado = new Map<string, number>();
+  return notas.map(({ p, excesso }) => {
+    let falta = excesso;
+    const pedacos: PedacoCarga[] = [];
+    for (const c of livres) {
+      if (falta < 0.005) break;
+      if (c.saidaEm.slice(0, 10) <= p.periodo.ate) continue;
+      const total = r2(c.valor);
+      const livre = r2(total - (usado.get(c.id) ?? 0));
+      if (livre < 0.005) continue;
+      const v = r2(Math.min(livre, falta));
+      usado.set(c.id, r2((usado.get(c.id) ?? 0) + v));
+      pedacos.push({ carga: c, valor: v, toneladas: total > 0 ? t3((c.toneladas * v) / total) : 0, parcial: v < total - 0.005 });
+      falta = r2(falta - v);
+    }
+    const coberto = r2(pedacos.reduce((s, x) => s + x.valor, 0));
+    return { pagamento: p, excesso, pedacos, coberto, falta: r2(excesso - coberto) };
+  });
+}
+
+/** Pedaços de cada carga que inteiram notas anteriores (por id da carga), com a nota de cada um. */
+function pedacosPorCarga(xs: Inteirar[]): Map<string, (PedacoCarga & { pagamento: PagamentoFrete })[]> {
+  const m = new Map<string, (PedacoCarga & { pagamento: PagamentoFrete })[]>();
+  for (const i of xs) for (const x of i.pedacos) m.set(x.carga.id, [...(m.get(x.carga.id) ?? []), { ...x, pagamento: i.pagamento }]);
+  return m;
+}
+
+/** As cargas que inteiram a nota, por dia: "01/12: 2 cargas (20,6 t) = R$ 280,00", "02/12: parte de 1 carga (0,4 de 10,3 t) = R$ 5,58". */
+export function textoInteirar(i: Inteirar): string[] {
+  const dias = new Map<string, PedacoCarga[]>();
+  for (const x of i.pedacos) {
+    const dia = x.carga.saidaEm.slice(0, 10);
+    dias.set(dia, [...(dias.get(dia) ?? []), x]);
+  }
+  const out: string[] = [];
+  for (const [dia, xs] of dias) {
+    const inteiras = xs.filter((x) => !x.parcial);
+    const partes = xs.filter((x) => x.parcial);
+    const dd = fmtData(dia).slice(0, 5);
+    if (inteiras.length) {
+      out.push(`• ${dd}: ${inteiras.length} carga${inteiras.length > 1 ? 's' : ''} (${ton(inteiras.reduce((s, x) => s + x.toneladas, 0))}) = ${real(r2(inteiras.reduce((s, x) => s + x.valor, 0)))}`);
+    }
+    for (const x of partes) {
+      out.push(`• ${dd}: parte da carga ${x.carga.romaneio ? `romaneio ${x.carga.romaneio} ` : ''}(${ton(x.toneladas)} de ${ton(x.carga.toneladas)}) = ${real(x.valor)}`);
+    }
+  }
+  return out;
+}
+
+/** Cargas do dia num grupo (fechamento); inteirar: entra para inteirar a nota; toneladasTotal: só parte da carga. */
+export type CargaNoGrupo = CargaExtrato & { inteirar?: boolean; toneladasTotal?: number };
+
 export interface DiaCargas {
   data: string;
-  cargas: CargaExtrato[];
+  cargas: CargaNoGrupo[];
   toneladas: number;
   valor: number;
 }
@@ -589,12 +699,12 @@ export interface GrupoCargas {
 /** Cargas do caminhão agrupadas pelo fechamento que as contempla, dia a dia; as ainda não fechadas no fim. */
 export function cargasPorFechamento(d: DadosFrete, titular: string, pagamentos: PagamentoFrete[], ate = '9999-12-31', taxas: TaxasFrete = TAXAS_PADRAO): GrupoCargas[] {
   const doCaminhao = pagamentosDoCaminhao(d, titular, pagamentos);
+  const pedacos = pedacosPorCarga(inteirarNotas(d, titular, pagamentos, taxas));
   const grupos = new Map<string, GrupoCargas>();
-  for (const c of cargasDoMotorista(d, titular, { de: '0000-01-01', ate }, taxas)) {
-    const p = pagamentoDaCarga(c, doCaminhao);
+  const adicionar = (p: PagamentoFrete | null, c: CargaNoGrupo) => {
     const k = p?.id ?? '';
     let g = grupos.get(k);
-    if (!g) grupos.set(k, (g = { pagamento: p ?? null, dias: [], cargas: 0, toneladas: 0, valor: 0 }));
+    if (!g) grupos.set(k, (g = { pagamento: p, dias: [], cargas: 0, toneladas: 0, valor: 0 }));
     const data = c.saidaEm.slice(0, 10);
     let dia = g.dias.find((x) => x.data === data);
     if (!dia) g.dias.push((dia = { data, cargas: [], toneladas: 0, valor: 0 }));
@@ -604,6 +714,15 @@ export function cargasPorFechamento(d: DadosFrete, titular: string, pagamentos: 
     g.cargas++;
     g.toneladas = t3(g.toneladas + c.toneladas);
     g.valor = r2(g.valor + c.valor);
+  };
+  for (const c of cargasDoMotorista(d, titular, { de: '0000-01-01', ate }, taxas)) {
+    // a carga (ou parte dela) que inteira uma nota anterior fica com ela; o resto, com o fechamento do período
+    const ps = pedacos.get(c.id) ?? [];
+    for (const x of ps) adicionar(x.pagamento, { ...c, toneladas: x.toneladas, valor: x.valor, inteirar: true, ...(x.parcial ? { toneladasTotal: c.toneladas } : {}) });
+    const usado = r2(ps.reduce((s, x) => s + x.valor, 0));
+    const resto = r2(c.valor - usado);
+    if (resto < 0.005) continue;
+    adicionar(pagamentoDaCarga(c, doCaminhao) ?? null, usado ? { ...c, toneladas: t3(c.toneladas - ps.reduce((s, x) => s + x.toneladas, 0)), valor: resto, toneladasTotal: c.toneladas } : c);
   }
   return [...grupos.values()].sort((a, b) => {
     if (!a.pagamento || !b.pagamento) return Number(!a.pagamento) - Number(!b.pagamento);
@@ -654,18 +773,32 @@ export function contaCorrente(
     porDia.set(dia, [...(porDia.get(dia) ?? []), c]);
   }
   const doCaminhao = pagamentosDoCaminhao(d, titular, pagamentos);
+  // notas com valor a mais: inteiradas com as cargas seguintes (a parte delas já paga sai do frete do dia)
+  const inteiradas = inteirarNotas(d, titular, pagamentos, taxas);
+  const inteiradaDe = new Map(inteiradas.map((i) => [i.pagamento.id, i]));
+  const pedacos = pedacosPorCarga(inteiradas);
   for (const [dia, cs] of porDia) {
     const t = cs.reduce((s, c) => s + c.toneladas, 0);
+    const ps = cs.flatMap((c) => pedacos.get(c.id) ?? []);
+    const jaPago = r2(ps.reduce((s, x) => s + x.valor, 0));
+    // carga ainda a fechar: sem fechamento do período e não paga inteira por uma nota anterior
     const cobertos = cs.map((c) => pagamentoDaCarga(c, doCaminhao));
+    const aFechar = cs.filter((c, i) => !cobertos[i] && r2(c.valor - (pedacos.get(c.id) ?? []).reduce((s, x) => s + x.valor, 0)) >= 0.005).length;
     const outros = [...new Set(cs.map((c) => c.motorista))].filter((m) => chaveMotorista(m) !== chaveMotorista(titular));
+    const notasAnt = [...new Set(ps.map((x) => x.pagamento))];
     linhas.push({
       data: dia,
       tipo: 'frete',
       descricao: `Frete: ${cs.length} carga${cs.length > 1 ? 's' : ''}, ${ton(t)}${outros.length ? ` (${outros.join(', ')})` : ''}`,
-      detalhe: porTalhao(cs).map((l) => `${l.talhao}: ${ton(l.toneladas)} × ${real(l.valorPorT)}`).join(' · '),
-      credito: r2(cs.reduce((s, c) => s + c.valor, 0)),
+      detalhe: [
+        porTalhao(cs).map((l) => `${l.talhao}: ${ton(l.toneladas)} × ${real(l.valorPorT)}`).join(' · '),
+        jaPago
+          ? `${real(r2(cs.reduce((s, c) => s + c.valor, 0)))} de frete, ${real(jaPago)} já pagos na nota ${notasAnt.map((p) => `${p.notaFiscal?.numero ? `${p.notaFiscal.numero} ` : ''}(cargas de ${fmtData(p.periodo.de).slice(0, 5)} a ${fmtData(p.periodo.ate).slice(0, 5)})`).join(' e ')} para inteirar o valor dela`
+          : '',
+      ].filter(Boolean).join(' · '),
+      credito: r2(cs.reduce((s, c) => s + c.valor, 0) - jaPago),
       debito: 0,
-      cobertura: { pagamentos: [...new Set(cobertos.filter((p): p is PagamentoFrete => !!p))], aFechar: cobertos.filter((p) => !p).length },
+      cobertura: { pagamentos: [...new Set([...notasAnt, ...cobertos.filter((p): p is PagamentoFrete => !!p)])], aFechar },
     });
   }
   const chave = chaveMotorista(titular);
@@ -727,13 +860,24 @@ export function contaCorrente(
         const aMais = x.diferenca >= LIMIAR_ACERTO ? x.diferenca : 0;
         linhas.push({ data, tipo: 'pagamento', descricao: `Pagamento${quem}`, detalhe: [ref, nota, aMais ? `pago ${real(pago)}` : ''].filter(Boolean).join(' · '), credito: 0, debito: r2(pago - aMais), pagamentoId: p.id });
         if (aMais) {
+          // o a mais paga as cargas seguintes (que saem do frete delas); só o que não couber nelas fica de débito
+          const int = inteiradaDe.get(p.id);
+          const cob = int?.coberto ?? 0;
+          const resta = r2(aMais - cob);
           linhas.push({
             data,
             tipo: 'ajuste',
-            descricao: `Ajuste: cálculo errado no valor da nota (pago a mais)${quem}`,
-            detalhe: `no pagamento das ${ref}: pago ${real(pago)}, o certo era ${real(r2(pago - aMais))}`,
+            descricao: cob
+              ? `Nota com ${real(aMais)} a mais: inclui as cargas seguintes para inteirar o valor${quem}`
+              : `Ajuste: cálculo errado no valor da nota (pago a mais)${quem}`,
+            detalhe: [
+              `no pagamento das ${ref}: pago ${real(pago)}, o certo era ${real(r2(pago - aMais))}`,
+              cob ? `cargas incluídas: ${textoInteirar(int!).map((s) => s.replace(/^• /, '')).join('; ')}` : '',
+              int && int.falta >= 0.01 ? `faltam ${real(int.falta)}, inteirados com as próximas cargas` : '',
+              resta - (int?.falta ?? 0) >= 0.01 ? `${real(r2(resta - (int?.falta ?? 0)))} já descontados no pagamento seguinte` : '',
+            ].filter(Boolean).join(' · '),
             credito: 0,
-            debito: aMais,
+            debito: resta,
             pagamentoId: p.id,
             explicacao: explicacaoDoErro(d, p, pagamentos, taxas),
           });
@@ -752,7 +896,10 @@ export function contaCorrente(
           nota || 'aguardando nota fiscal',
           p.aPagarEm && Math.abs(valor - p.liquidoPago) >= 0.01 ? `valor da nota ${real(p.liquidoPago)}` : '',
           erroNota(p) >= 0.01
-            ? `inclui ${real(erroNota(p))} a mais por cálculo errado no valor da nota${erroDePrecificacao(cargasDoPagamento(d, p, taxas), erroNota(p), taxas) ? ', proveniente da diferença na precificação dos fretes' : ''} (vira débito quando o pagamento for comprovado)`
+            ? `inclui ${real(erroNota(p))} a mais por cálculo errado no valor da nota${erroDePrecificacao(cargasDoPagamento(d, p, taxas), erroNota(p), taxas) ? ', proveniente da diferença na precificação dos fretes' : ''}`
+            : '',
+          inteiradaDe.get(p.id)?.coberto
+            ? `inteirado com as cargas seguintes: ${textoInteirar(inteiradaDe.get(p.id)!).map((s) => s.replace(/^• /, '')).join('; ')}${inteiradaDe.get(p.id)!.falta >= 0.01 ? ` (faltam ${real(inteiradaDe.get(p.id)!.falta)}, inteirados com as próximas cargas)` : ''}`
             : '',
         ].filter(Boolean).join(' · '),
         credito: 0,
@@ -789,6 +936,16 @@ export interface FechamentoConta {
   valorNota: number;
   /** Explicação do erro de cálculo das notas em aberto que têm erro (por id do lançamento). */
   explicacoes: Record<string, string[]>;
+  /** Notas com valor a mais inteiradas com cargas seguintes (por id do lançamento). */
+  inteiradas: Record<string, Inteirar>;
+}
+
+/**
+ * Quanto da nota em aberto sai do saldo: o valor da nota menos a parte que paga cargas seguintes (para inteirar
+ * o valor); essa parte já saiu do frete dessas cargas na conta.
+ */
+export function valorEmAberto(p: PagamentoFrete, inteirada?: Inteirar): number {
+  return r2(p.liquidoPago - (inteirada?.coberto ?? 0));
 }
 
 export function fechamentoDaConta(
@@ -808,6 +965,7 @@ export function fechamentoDaConta(
   const saldoAnterior = antes.length ? antes[antes.length - 1].saldo : 0;
   const saldo = linhas.length ? linhas[linhas.length - 1].saldo : 0;
   const abertos = doCaminhao.filter((p) => !estaPago(p) && (p.informadoEm || p.periodo.ate) <= ate);
+  const inteiradas = Object.fromEntries(inteirarNotas(d, titular, pagamentos, taxas).filter((i) => i.coberto > 0).map((i) => [i.pagamento.id, i]));
   return {
     titular,
     desde,
@@ -816,7 +974,8 @@ export function fechamentoDaConta(
     movimentos: linhas.filter((l) => l.data >= desde),
     saldo,
     abertos,
-    valorNota: r2(saldo - abertos.reduce((s, p) => s + p.liquidoPago, 0)),
+    inteiradas,
+    valorNota: r2(saldo - abertos.reduce((s, p) => s + valorEmAberto(p, inteiradas[p.id]), 0)),
     explicacoes: Object.fromEntries(abertos.map((p) => [p.id, explicacaoDoErro(d, p, pagamentos, taxas)]).filter(([, e]) => e.length)),
   };
 }

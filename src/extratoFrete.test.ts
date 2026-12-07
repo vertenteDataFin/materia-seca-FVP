@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { cargasPorFechamento, contaCorrente, explicacaoDoErro, corrigirValorInformado, fechamentoDaConta, lancamentoDaConta, diferencaDoPagamento, lancamentoDoExtrato, montarExtrato, motoristasDoPeriodo, type PagamentoFrete } from './extratoFrete';
+import { cargasPorFechamento, contaCorrente, explicacaoDoErro, inteirarNotas, textoInteirar, corrigirValorInformado, fechamentoDaConta, lancamentoDaConta, diferencaDoPagamento, lancamentoDoExtrato, montarExtrato, motoristasDoPeriodo, type PagamentoFrete } from './extratoFrete';
 import { lerPagamentosDaPlanilha } from './pagamentosPlanilha';
 import type { Carga, Talhao, Veiculo } from './tipos';
 
@@ -47,7 +47,9 @@ describe('extrato de frete por motorista', () => {
     expect(e.acertos).toHaveLength(1);
     expect([e.acertos[0].pendente, e.acertos[0].aplicado, e.acertos[0].restante]).toEqual([202, 130, 72]);
     expect([e.totalAcertos, e.aPagar, e.saldoParaProximo]).toEqual([130, 0, 72]);
-    expect(e.acertos[0].motivo).toMatch(/^Desconto de R\$\s?202,00: no pagamento de 02\/12\/2026/);
+    // não é um desconto solto: a nota de novembro inclui a carga de dezembro para inteirar o valor
+    expect(e.acertos[0].motivo).toMatch(/^Cargas já pagas: a nota de 02\/12\/2026 \(cargas de 17\/11\/2026 a 30\/11\/2026\) saiu com R\$\s?202,00 a mais/);
+    expect(e.acertos[0].motivo).toMatch(/• 02\/12: 1 carga \(10,0 t\) = R\$\s?130,00/);
     // registrado o pagamento de dezembro, o próximo extrato desconta só o que faltou
     const pagoDez: PagamentoFrete = { ...lancamentoDoExtrato(e, '2027-01-02'), status: 'pago', pagoEm: '2027-01-05', id: 'p2' };
     expect(pagoDez.acertos).toEqual([{ pagamentoId: 'p1', valor: 130, motivo: e.acertos[0].motivo }]);
@@ -108,11 +110,15 @@ describe('extrato de frete por motorista', () => {
       ['2026-11-20', 'frete', 170, 0, 170],
       ['2026-11-29', 'frete', 104, 0, 274],
       ['2026-11-30', 'diesel', 0, 100, 174], // informado no fim do período (30/11)
-      ['2026-12-02', 'frete', 130, 0, 304],
-      // pagou 376 (476 de frete − 100 de diesel) por 274 devidos: o pagamento se divide em 174 devidos e 202 de ajuste
-      ['2026-12-02', 'pagamento', 0, 174, 130],
-      ['2026-12-02', 'ajuste', 0, 202, -72],
+      // a carga de 02/12 (R$ 130) já está paga na nota de novembro, que saiu R$ 202 a mais: inteira a nota
+      ['2026-12-02', 'frete', 0, 0, 174],
+      // pagou 376 (476 de frete − 100 de diesel) por 274 devidos: 174 devidos; dos 202 a mais, 130 pagam a carga de 02/12
+      ['2026-12-02', 'pagamento', 0, 174, 0],
+      ['2026-12-02', 'ajuste', 0, 72, -72], // faltam 72: as próximas cargas
     ]);
+    const aj = c[c.length - 1];
+    expect(aj.descricao).toMatch(/inclui as cargas seguintes para inteirar o valor/);
+    expect(aj.detalhe).toMatch(/faltam R\$\s?72,00, inteirados com as próximas cargas/);
     // programado: aparece, mas não mexe no saldo
     const e = montarExtrato(d, 'Sebastião David', dez, [pagoNov]);
     const prog: PagamentoFrete = { ...lancamentoDoExtrato(e, '2026-12-05'), id: 'p9', aPagarEm: '2026-12-10', valorAPagar: 0 };
@@ -189,21 +195,54 @@ describe('extrato de frete por motorista', () => {
     const extra = carga('5', '2027-01-03', 'pd', 5);
     const d2 = { ...d, cargas: [...cargas, extra] };
     const g = cargasPorFechamento(d2, 'Sebastião David', [prog, pagoNov]);
+    // dezembro já descontou 130 dos 202 a mais de novembro; os 72 que faltam inteiram com a carga de janeiro (R$ 65)
     expect(g.map((x) => [x.pagamento?.id ?? null, x.dias.map((y) => y.data), x.cargas, x.valor])).toEqual([
-      ['p1', ['2026-11-20', '2026-11-29'], 2, 274],
+      ['p1', ['2026-11-20', '2026-11-29', '2027-01-03'], 3, 339],
       ['p9', ['2026-12-02'], 1, 130],
-      [null, ['2027-01-03'], 1, 65],
     ]);
+    expect(g[0].dias[2].cargas[0].inteirar).toBe(true);
     // no extrato corrido, o frete de cada dia diz qual fechamento o contempla
     const c = contaCorrente(d2, 'Sebastião David', [pagoNov, prog]).filter((l) => l.tipo === 'frete');
     expect(c.map((l) => [l.data, l.cobertura!.pagamentos.map((p) => p.id), l.cobertura!.aFechar])).toEqual([
       ['2026-11-20', ['p1'], 0],
       ['2026-11-29', ['p1'], 0],
       ['2026-12-02', ['p9'], 0],
-      ['2027-01-03', [], 1],
+      ['2027-01-03', ['p1'], 0],
     ]);
     // a carga do substituto (José Cláudio) entra no caminhão 4, do Claudinei
     expect(cargasPorFechamento(d, 'Claudinei Marques', []).map((x) => [x.pagamento, x.cargas])).toEqual([[null, 1]]);
+  });
+
+  it('nota com valor a mais inclui as cargas seguintes até inteirar o valor; a última só em parte', () => {
+    // nota de novembro a R$ 17 em tudo: 18 t × 17 = 306 − 100 de diesel = 206; o certo era 174 (R$ 32 a mais)
+    const nota: PagamentoFrete = { ...pagoNov, toneladasPagas: 18, fretePago: 306, liquidoPago: 206 };
+    const [i] = inteirarNotas(d, 'Sebastião David', [nota]);
+    expect([i.excesso, i.coberto, i.falta]).toEqual([32, 32, 0]);
+    expect(i.pedacos.map((x) => [x.carga.id, x.valor, x.toneladas, x.parcial])).toEqual([['3', 32, 2.462, true]]);
+    expect(textoInteirar(i)).toEqual([expect.stringMatching(/^• 02\/12: parte da carga romaneio 3 \(2,5 t de 10,0 t\) = R\$\s?32,00$/)]);
+    // na conta: a carga de 02/12 entra só com o que falta pagar dela (98); nenhum débito fica
+    const c = contaCorrente(d, 'Sebastião David', [nota]);
+    expect(c.map((l) => [l.data, l.tipo, l.credito, l.debito, l.saldo])).toEqual([
+      ['2026-11-20', 'frete', 170, 0, 170],
+      ['2026-11-29', 'frete', 104, 0, 274],
+      ['2026-11-30', 'diesel', 0, 100, 174],
+      ['2026-12-02', 'frete', 98, 0, 272],
+      ['2026-12-02', 'pagamento', 0, 174, 98],
+      ['2026-12-02', 'ajuste', 0, 0, 98],
+    ]);
+    // a carga fica metade em cada fechamento: 2,5 t na nota de novembro, o resto no próximo
+    const g = cargasPorFechamento(d, 'Sebastião David', [nota]);
+    expect(g.map((x) => [x.pagamento?.id ?? null, x.cargas, x.toneladas, x.valor])).toEqual([
+      ['p1', 3, 20.462, 306],
+      [null, 1, 7.538, 98],
+    ]);
+    // o próximo fechamento cobra só o resto da carga
+    expect(fechamentoDaConta(d, 'Sebastião David', [nota], [], '2026-12-31').valorNota).toBe(98);
+    // ainda não paga: a nota em aberto sai do saldo sem a parte que paga a carga seguinte
+    const aberta: PagamentoFrete = { ...nota, status: 'informado', pagoEm: '' };
+    const f = fechamentoDaConta(d, 'Sebastião David', [aberta], [], '2026-12-31');
+    expect([f.saldo, f.inteiradas.p1.coberto, f.valorNota]).toEqual([272, 32, 98]);
+    expect(explicacaoDoErro(d, aberta, [aberta]).join('\n')).toMatch(/COMO FICA: EM VEZ DE DESCONTO, A NOTA INCLUI AS CARGAS SEGUINTES/);
   });
 
   it('valor informado corrigido: o desconto não aplicado volta a ficar pendente; o resto vira acerto', () => {
