@@ -174,6 +174,13 @@ describe('extrato de frete por motorista', () => {
     expect(ex).not.toMatch(/erro ao passar o valor/);
     const linha = contaCorrente(d, 'Sebastião David', [inf]).find((l) => l.pagamentoId === 'i2')!;
     expect(linha.detalhe).toMatch(/proveniente da diferença na precificação dos fretes/);
+    // agendado: na data do pagamento (10/12), com o dia do registro no detalhe
+    expect(linha.data).toBe('2026-12-10');
+    expect(linha.detalhe).toMatch(/^registrado em 05\/12\/2026/);
+    // desconto lançado no extrato (ex.: diesel): no fim do período, não no dia do registro
+    const comDiesel: PagamentoFrete = { ...inf, ajustes: [{ tipo: 'desconto', valor: 50, obs: 'Diesel' }] };
+    const desc = contaCorrente(d, 'Sebastião David', [comDiesel]).find((l) => l.tipo === 'desconto')!;
+    expect([desc.data, desc.descricao]).toEqual(['2026-12-31', 'Desconto: Diesel']);
   });
 
   it('cargas por fechamento: cada carga no lançamento que a contempla; as sem fechamento no fim', () => {

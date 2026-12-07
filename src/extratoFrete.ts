@@ -684,10 +684,15 @@ export function contaCorrente(
         if (data <= ate) linhas.push({ data, tipo: 'pagamento', descricao: `Pagamento${quem}`, detalhe: [fech, nota].filter(Boolean).join(' · '), credito: 0, debito: r2(p.valorPago ?? p.liquidoPago), pagamentoId: p.id });
       } else {
         linhas.push({
-          data: dataLanc,
+          // agendado: na data do pagamento; o dia em que foi registrado vai no detalhe
+          data: p.aPagarEm || dataLanc,
           tipo: 'programado',
           descricao: p.aPagarEm ? `A pagar ${real(p.valorAPagar ?? p.liquidoPago)} em ${fmtData(p.aPagarEm)}` : `Nota a emitir: ${real(p.liquidoPago)}`,
-          detalhe: [fech, nota ? `nota ${p.notaFiscal!.numero} de ${real(p.liquidoPago)}` : 'aguardando nota fiscal'].join(' · '),
+          detalhe: [
+            p.aPagarEm && p.informadoEm ? `registrado em ${fmtData(p.informadoEm)}` : '',
+            fech,
+            nota ? `nota ${p.notaFiscal!.numero} de ${real(p.liquidoPago)}` : 'aguardando nota fiscal',
+          ].filter(Boolean).join(' · '),
           credito: 0,
           debito: 0,
           informativa: true,
@@ -700,12 +705,14 @@ export function contaCorrente(
     if (p.diesel > 0) {
       linhas.push({ data: p.periodo.ate, tipo: 'diesel', descricao: `Diesel${quem}`, detalhe: `informado em ${fmtData(p.periodo.ate)}, descontado no pagamento das ${ref}`, credito: 0, debito: r2(p.diesel), pagamentoId: p.id });
     }
+    // descontos e acréscimos do extrato (ex.: diesel lançado como desconto): também no fim do período
     for (const a of p.ajustes ?? []) {
       linhas.push({
-        data: dataLanc,
+        data: p.periodo.ate,
         tipo: a.tipo,
         descricao: `${a.tipo === 'desconto' ? 'Desconto' : 'Acréscimo'}${a.obs ? `: ${a.obs}` : ''}${quem}`,
-        detalhe: `no pagamento das ${ref}`,
+        detalhe: `informado em ${fmtData(p.periodo.ate)}, descontado no pagamento das ${ref}`,
+        pagamentoId: p.id,
         credito: a.tipo === 'acrescimo' ? r2(a.valor) : 0,
         debito: a.tipo === 'desconto' ? r2(a.valor) : 0,
       });
@@ -735,10 +742,12 @@ export function contaCorrente(
     } else {
       const valor = p.valorAPagar ?? p.liquidoPago;
       linhas.push({
-        data: dataLanc,
+        // agendado: na data do pagamento; o dia em que foi registrado vai no detalhe
+        data: p.aPagarEm || dataLanc,
         tipo: 'programado',
         descricao: p.aPagarEm ? `A pagar ${real(valor)} em ${fmtData(p.aPagarEm)}${quem}` : `Informado ao motorista: ${real(p.liquidoPago)}${quem}`,
         detalhe: [
+          p.aPagarEm && p.informadoEm ? `registrado em ${fmtData(p.informadoEm)}` : '',
           ref,
           nota || 'aguardando nota fiscal',
           p.aPagarEm && Math.abs(valor - p.liquidoPago) >= 0.01 ? `valor da nota ${real(p.liquidoPago)}` : '',
