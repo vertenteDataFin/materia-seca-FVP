@@ -59,6 +59,19 @@ describe('evolução da MS', () => {
     expect(faixaDias(s)).toEqual([diaDe('2026-11-06'), diaDe('2026-11-17')]);
   });
 
+  it('fim da colheita: última carga do talhão finalizado; sem finalizar, null', () => {
+    const fin = talhoes.map((t) => (t.id === 't18' ? { ...t, colheitaFinalizadaEm: '2026-11-25' } : t));
+    const cargas = [
+      { id: 'g1', talhaoId: 't18', saidaEm: '2026-11-14T07:00' },
+      { id: 'g2', talhaoId: 't18', saidaEm: '2026-11-22T16:00' },
+      { id: 'g3', talhaoId: 't21', saidaEm: '2026-11-20T07:00' },
+    ] as Carga[];
+    const s = seriesMS(fin, coletas, amostras, { cargas });
+    expect(s.find((x) => x.talhao.id === 't18')!.fimColheita).toBe('2026-11-22');
+    expect(s.find((x) => x.talhao.id === 't21')!.fimColheita).toBeNull();
+    expect(faixaDias(s)[1]).toBe(diaDe('2026-11-22'));
+  });
+
   it('talhão só com amostras de caminhão também ganha série', () => {
     const k = { id: 'k1', codigo: 'k1', talhaoId: 't20', coletadaEm: '2026-11-15T08:00', placa: 'X', silo: '', pesoUmidoG: 100, pesoSecoG: 25 } as AmostraColheita;
     const s = seriesMS(talhoes, [], [], { amostrasColheita: [k] });

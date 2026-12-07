@@ -187,6 +187,12 @@ function PainelMS({ serie, faixa, p }: { serie: SerieMS; faixa: { dias: [number,
               </text>
             </g>
           )}
+          {serie.fimColheita && serie.fimColheita !== serie.inicioColheita && (
+            <g className="inicio-colheita">
+              <line x1={esc.x(diaDe(serie.fimColheita))} x2={esc.x(diaDe(serie.fimColheita))} y1={M.topo} y2={yBase} />
+              <text x={esc.x(diaDe(serie.fimColheita)) - 1.5} y={M.topo + 4} textAnchor="end">fim</text>
+            </g>
+          )}
           {caminho && <path className="linha" d={caminho} />}
           {ativo && <line className="cursor" x1={esc.x(diaDe(ativo.data))} x2={esc.x(diaDe(ativo.data))} y1={M.topo} y2={yBase} />}
           {pontos.map((pt) => {
@@ -256,18 +262,21 @@ export default function GraficoMS({ series, parametros }: { series: SerieMS[]; p
     });
   if (!series.length) return <p className="vazio">Nenhuma coleta ainda.</p>;
   const faixa = { dias: faixaDias(series), ms: faixaMS(series, parametros.msMin, parametros.msMax) };
-  const datas = [...new Set(series.flatMap((s) => s.pontos.map((pt) => pt.data)))].sort();
+  // Colunas: os dias com coleta e os dias de início e fim da colheita de cada talhão
+  const datas = [
+    ...new Set(series.flatMap((s) => [...s.pontos.map((pt) => pt.data), ...(s.inicioColheita ? [s.inicioColheita] : []), ...(s.fimColheita ? [s.fimColheita] : [])])),
+  ].sort();
 
   return (
     <>
       <p className="dica">
-        MS média de cada coleta, por talhão, ao longo do tempo: ● amostragem de campo, ■ amostras de caminhão na colheita (média do dia); a linha tracejada marca o início da colheita. A faixa verde é o ponto de ensilar ({fmt(parametros.msMin, 0)}–{fmt(parametros.msMax, 0)}%).
+        MS média de cada coleta, por talhão, ao longo do tempo: ● amostragem de campo, ■ amostras de caminhão na colheita (média do dia); as linhas tracejadas marcam o início e o fim da colheita (na tabela, o período da colheita fica destacado). A faixa verde é o ponto de ensilar ({fmt(parametros.msMin, 0)}–{fmt(parametros.msMax, 0)}%).
         Ponto vazio na base = coleta ainda sem MS (a aferir no laboratório). {tabela ? 'Toque no nome do talhão para ver o gráfico dele.' : ''} Toque num gráfico para ampliar; no ampliado, toque num ponto para abrir a coleta e ver os resultados.{' '}
         <button type="button" className="link" onClick={() => setTabela(!tabela)}>{tabela ? 'ver todos os gráficos' : 'ver tabela'}</button>
       </p>
       {tabela ? (
         <div className="rolagem">
-          <table className="tabela-cartoes tabela-simples">
+          <table className="tabela-cartoes tabela-simples tabela-ms">
             <thead>
               <tr>
                 <th>Talhão</th>
@@ -287,9 +296,19 @@ export default function GraficoMS({ series, parametros }: { series: SerieMS[]; p
                     const pt = s.pontos.find((x) => x.data === d);
                     // No celular (cartões) ficam só as 3 últimas amostras do talhão
                     const recente = [...new Set(s.pontos.map((x) => x.data))].slice(-3).includes(d);
+                    const inicio = d === s.inicioColheita;
+                    const fim = d === s.fimColheita;
+                    // período da colheita do talhão: do início ao fim (sem fim, até a última coluna)
+                    const colhendo = !!s.inicioColheita && d >= s.inicioColheita && (!s.fimColheita || d <= s.fimColheita);
+                    const cls = ['n', recente ? '' : 'oculta-cel', colhendo ? 'em-colheita' : '', inicio ? 'marco-inicio' : '', fim ? 'marco-fim' : ''].filter(Boolean).join(' ');
                     return (
-                      <td key={d} className={recente ? 'n' : 'n oculta-cel'} data-rotulo={dataCurta(d)}>
+                      <td key={d} className={cls} data-rotulo={dataCurta(d)}>
                         {!pt ? '—' : <Link to={pt.link}>{pt.msPct == null ? 'a aferir' : `${fmt(pt.msPct)}%`}</Link>}
+                        {(inicio || fim) && (
+                          <span className="marco-colheita" title={inicio && fim ? 'Início e fim da colheita' : inicio ? 'Início da colheita' : 'Fim da colheita'}>
+                            {inicio && fim ? 'início e fim' : inicio ? 'início colheita' : 'fim colheita'}
+                          </span>
+                        )}
                       </td>
                     );
                   })}

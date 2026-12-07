@@ -23,6 +23,8 @@ export interface SerieMS {
   pontos: PontoMS[]; // em ordem de data
   /** Dia da primeira carga ou amostra de caminhão do talhão (AAAA-MM-DD); null se a colheita não começou. */
   inicioColheita: string | null;
+  /** Fim da colheita: dia da última carga do talhão com a colheita finalizada (ou o dia em que foi marcada); null se não terminou. */
+  fimColheita: string | null;
 }
 
 /**
@@ -63,7 +65,12 @@ export function seriesMS(
     }
     dias.set(chave, g);
   }
-  for (const c of colheita.cargas ?? []) marcarInicio(c.talhaoId, c.saidaEm.slice(0, 10));
+  const ultimaCarga = new Map<string, string>();
+  for (const c of colheita.cargas ?? []) {
+    const dia = c.saidaEm.slice(0, 10);
+    marcarInicio(c.talhaoId, dia);
+    if (dia > (ultimaCarga.get(c.talhaoId) ?? '')) ultimaCarga.set(c.talhaoId, dia);
+  }
   for (const g of dias.values()) {
     if (!g.n) continue;
     add(g.talhaoId, {
@@ -84,6 +91,7 @@ export function seriesMS(
       talhao: t,
       pontos: porTalhao.get(t.id)!.sort((a, b) => a.data.localeCompare(b.data) || a.origem.localeCompare(b.origem) || a.coletaId.localeCompare(b.coletaId)),
       inicioColheita: inicio.get(t.id) ?? null,
+      fimColheita: t.colheitaFinalizadaEm ? (ultimaCarga.get(t.id) ?? t.colheitaFinalizadaEm.slice(0, 10)) : null,
     }));
 }
 
@@ -94,7 +102,11 @@ export function diaDe(iso: string): number {
 
 /** Faixa do eixo do tempo comum a todas as séries (inclui o início da colheita), com folga; um único dia vira uma janela de ±3 dias. */
 export function faixaDias(series: SerieMS[]): [number, number] {
-  const dias = series.flatMap((s) => [...s.pontos.map((p) => diaDe(p.data)), ...(s.inicioColheita ? [diaDe(s.inicioColheita)] : [])]);
+  const dias = series.flatMap((s) => [
+    ...s.pontos.map((p) => diaDe(p.data)),
+    ...(s.inicioColheita ? [diaDe(s.inicioColheita)] : []),
+    ...(s.fimColheita ? [diaDe(s.fimColheita)] : []),
+  ]);
   if (!dias.length) return [0, 1];
   const min = Math.min(...dias);
   const max = Math.max(...dias);

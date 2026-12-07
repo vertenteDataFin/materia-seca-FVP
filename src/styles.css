@@ -942,7 +942,22 @@ th.ordenavel.ativa .seta { opacity: 1; }
 tr.linha-grafico-ms > td { padding: 0.5rem 0.5rem 1rem; text-align: left; background: #fff; border-bottom: 2px solid var(--verde); }
 .linha-grafico-ms .grafico-ms figcaption { display: none; }
 .rolagem:has(tr.linha-grafico-ms) { overflow-x: auto; }
+/* coluna dos talhões fixa; só os dias rolam */
+.rolagem:has(.tabela-ms) { overflow-x: auto; }
+.tabela-ms th:first-child, .tabela-ms td.largo-cel { position: sticky; left: 0; z-index: 2; background: #fff; box-shadow: 1px 0 0 var(--borda); white-space: nowrap; }
+.tabela-ms tr.linha-sel td.largo-cel { background: var(--verde-claro); }
+/* gráfico aberto: fica na parte visível, sem rolar com os dias */
+.tabela-ms tr.linha-grafico-ms > td > * { position: sticky; left: 0.5rem; max-width: calc(min(100vw, 1200px) - 5.5rem); }
+/* período da colheita do talhão e os marcos de início e fim */
+.tabela-ms td.em-colheita { background: #fff6e0; }
+.tabela-ms td.marco-inicio { box-shadow: inset 2px 0 0 #c98a00; }
+.tabela-ms td.marco-fim { box-shadow: inset -2px 0 0 #c98a00; }
+.tabela-ms td.marco-inicio.marco-fim { box-shadow: inset 2px 0 0 #c98a00, inset -2px 0 0 #c98a00; }
+.marco-colheita { display: block; font-size: 0.66rem; color: #8a5d00; white-space: nowrap; font-weight: 600; }
 @media (max-width: 700px) {
+  .tabela-ms th:first-child, .tabela-ms td.largo-cel { position: static; box-shadow: none; background: none; }
+  .tabela-ms tr.linha-grafico-ms > td > * { position: static; max-width: none; }
+  .tabela-ms td.em-colheita, .tabela-ms td.marco-inicio, .tabela-ms td.marco-fim { background: none; box-shadow: none; }
   .tabela-cartoes tr.linha-grafico-ms { background: #fff; padding: 0.5rem 0.6rem 0.6rem; }
   .tabela-cartoes tr.linha-grafico-ms > td { border: none; padding: 0; }
 }
