@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type PointerEvent, type ReactNode } from 'react';
 import type { User } from 'firebase/auth';
 import { dadosAtuais, restaurarBackup, type Backup } from '../dados';
 import { PARAMETROS_PADRAO, producaoPonto, teorMS, teorUmidade, type Parametros } from '../calc';
@@ -307,6 +307,89 @@ function PedidosDeAcesso({ porQuem, aoMensagem }: { porQuem: string; aoMensagem:
   );
 }
 
+/** Largura do botão "Remover" que fica à mostra ao arrastar um pouco (px). */
+const LARGURA_REMOVER = 96;
+
+/**
+ * Uma pessoa da lista de acesso: nome, e-mail embaixo e o papel à direita. Arrastar para a esquerda mostra
+ * "Remover"; arrastar até mais da metade da linha já pede a confirmação. Sem aoRemover (a própria conta), não arrasta.
+ */
+export function LinhaPessoa({ nome, email, aoRemover, children }: { nome?: string; email: string; aoRemover?: () => void; children: ReactNode }) {
+  const [x, setX] = useState(0);
+  const [arrastando, setArrastando] = useState(false);
+  const inicio = useRef<{ px: number; py: number; x0: number; eixo: 'h' | 'v' | null; id: number } | null>(null);
+  const linha = useRef<HTMLLIElement>(null);
+  // o clique que vem logo depois de um arrasto não fecha a linha
+  const acabouDeArrastar = useRef(false);
+
+  function confirmar() {
+    if (aoRemover && confirm(`Remover o acesso de ${nome ? `${nome} (${email})` : email}?`)) aoRemover();
+    setX(0);
+  }
+
+  function aoDescer(e: PointerEvent) {
+    // no celular dá para arrastar começando em cima do papel (o toque sem arrasto abre a lista normalmente)
+    if (!aoRemover || (e.target as HTMLElement).closest(e.pointerType === 'touch' ? 'button, a, input' : 'select, button, a, input')) return;
+    inicio.current = { px: e.clientX, py: e.clientY, x0: x, eixo: null, id: e.pointerId };
+  }
+  function aoMover(e: PointerEvent) {
+    const s = inicio.current;
+    if (!s || s.id !== e.pointerId) return;
+    const dx = e.clientX - s.px;
+    const dy = e.clientY - s.py;
+    if (!s.eixo) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      // movimento mais vertical: é a rolagem da página, não o arrasto
+      s.eixo = Math.abs(dx) > Math.abs(dy) ? 'h' : 'v';
+      if (s.eixo === 'h') {
+        (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+        setArrastando(true);
+      }
+    }
+    if (s.eixo === 'h') setX(Math.min(0, s.x0 + dx));
+  }
+  function aoSoltar() {
+    const s = inicio.current;
+    inicio.current = null;
+    if (!s || s.eixo !== 'h') return;
+    setArrastando(false);
+    acabouDeArrastar.current = true;
+    setTimeout(() => (acabouDeArrastar.current = false), 300);
+    const largura = linha.current?.clientWidth ?? 300;
+    if (-x > largura * 0.5) {
+      setX(-largura);
+      requestAnimationFrame(() => setTimeout(confirmar, 180));
+    } else setX(-x > LARGURA_REMOVER * 0.5 ? -LARGURA_REMOVER : 0);
+  }
+
+  return (
+    <li ref={linha} className="pessoa">
+      {aoRemover && (
+        <div className="pessoa-fundo" aria-hidden={x === 0}>
+          <button type="button" className="pessoa-remover" tabIndex={x === 0 ? -1 : 0} onClick={confirmar}>
+            <Icone nome="excluir" /> Remover
+          </button>
+        </div>
+      )}
+      <div
+        className={`pessoa-frente${arrastando ? ' arrastando' : ''}`}
+        style={{ transform: x ? `translateX(${x}px)` : undefined }}
+        onPointerDown={aoDescer}
+        onPointerMove={aoMover}
+        onPointerUp={aoSoltar}
+        onPointerCancel={aoSoltar}
+        onClick={() => !acabouDeArrastar.current && x && setX(0)}
+      >
+        <div className="pessoa-id">
+          <strong>{nome || email.split('@')[0]}</strong>
+          <small className="mudo">{email}</small>
+        </div>
+        <div className="pessoa-papel">{children}</div>
+      </div>
+    </li>
+  );
+}
+
 /** Conta logada e, para administradores, a lista de pessoas com acesso. */
 function Conta({ usuario }: { usuario: User }) {
   const membros = useMembros();
@@ -350,16 +433,18 @@ function Conta({ usuario }: { usuario: User }) {
           {membros === undefined ? null : membros === null ? (
             <p className="mudo">Sem permissão para ver a lista.</p>
           ) : (
-            <ul className="lista-pontos">
+            <ul className="lista-pessoas">
               {membros.map((m) => {
                 const euMesmo = m.email === usuario.email?.toLowerCase();
                 return (
-                  <li key={m.email}>
-                    <strong>{m.email}</strong>
-                    <span className="mudo">{m.nome}</span>
-                    <span className="espaco" />
+                  <LinhaPessoa
+                    key={m.email}
+                    nome={m.nome}
+                    email={m.email}
+                    aoRemover={euMesmo ? undefined : () => removerMembro(m.email).then(() => setMsg(`Acesso de ${m.email} removido.`)).catch((e) => setMsg(e.message))}
+                  >
                     {euMesmo ? (
-                      <span className="mudo">{ROTULO_PAPEL[m.papel]?.split(' (')[0].toLowerCase() ?? m.papel} (você)</span>
+                      <span className="mudo papel-proprio">{ROTULO_PAPEL[m.papel]?.split(' (')[0] ?? m.papel} (você)</span>
                     ) : (
                       <select
                         value={m.papel}
@@ -380,17 +465,15 @@ function Conta({ usuario }: { usuario: User }) {
                         ))}
                       </select>
                     )}
-                    {!euMesmo && (
-                      <button className="perigo mini" aria-label={`Remover ${m.email}`} title="Remover acesso" onClick={() => confirm(`Remover o acesso de ${m.email}?`) && removerMembro(m.email).catch((e) => setMsg(e.message))}><Icone nome="excluir" /></button>
-                    )}
-                  </li>
+                  </LinhaPessoa>
                 );
               })}
-              {!membros.length && <li className="mudo">Só os administradores fixos têm acesso por enquanto.</li>}
+              {!membros.length && <li className="mudo vazio-pessoas">Só os administradores fixos têm acesso por enquanto.</li>}
             </ul>
           )}
           <p className="dica">
-            Para mudar o papel de alguém, escolha na lista ao lado do nome (ninguém muda o próprio papel). O caminho normal é a pessoa criar a
+            Para mudar o papel de alguém, escolha na lista ao lado do nome (ninguém muda o próprio papel). Para remover o acesso, arraste a
+            pessoa para a esquerda. O caminho normal é a pessoa criar a
             conta na tela de login e você liberar o pedido acima. O formulário abaixo serve para liberar um e-mail antes mesmo de a conta existir.
           </p>
           <form className="grade-form" onSubmit={incluir}>
