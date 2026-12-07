@@ -12,11 +12,14 @@ import type { Carga, Talhao, Veiculo } from '../../src/tipos';
  * (fazendas/<id>/pagamento/motoristas). Lançamentos e dados bancários: só os gestores de pagamento.
  */
 export interface DadosBancariosMotorista {
-  /** Nome do motorista como nas cargas. */
+  /** Nome do motorista (titular do caminhão) como nas cargas. */
   nome?: string;
-  /** Quem emite a nota fiscal (nome ou razão social). */
-  nomeNota: string;
-  cnpj: string;
+  /**
+   * Quem emitia a nota (cadastros antigos): agora o emitente fica em cada nota do fechamento (notaFiscal);
+   * estes campos só servem de sugestão para a primeira nota.
+   */
+  nomeNota?: string;
+  cnpj?: string;
   /** Titular da conta. */
   nomeConta: string;
   banco: string;
@@ -25,9 +28,8 @@ export interface DadosBancariosMotorista {
   pix: string;
 }
 
-export const CAMPOS_BANCO: { campo: keyof Omit<DadosBancariosMotorista, 'nome'>; rotulo: string }[] = [
-  { campo: 'nomeNota', rotulo: 'Nome na nota fiscal' },
-  { campo: 'cnpj', rotulo: 'CNPJ' },
+/** Dados bancários do titular do caminhão (o emitente e o CNPJ ficam em cada nota fiscal). */
+export const CAMPOS_BANCO: { campo: 'nomeConta' | 'banco' | 'agencia' | 'conta' | 'pix'; rotulo: string }[] = [
   { campo: 'nomeConta', rotulo: 'Titular da conta' },
   { campo: 'banco', rotulo: 'Banco' },
   { campo: 'agencia', rotulo: 'Agência' },

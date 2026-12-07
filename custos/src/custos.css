@@ -375,3 +375,27 @@ button.marca.ativa { outline: 2px solid #e0a100; outline-offset: 1px; }
 }
 .tabela.livro button.excluir { margin-left: 0.4rem; font-size: 1.1rem; line-height: 1; text-decoration: none; }
 .tabela.contas td .situacao { margin: 0.1rem 0.2rem 0.1rem 0; }
+/* Fechamento do período (todos os caminhões) e emitente da nota */
+.fechamento-geral .linha-ate { margin-bottom: 0.6rem; }
+.tabela.fechamentos-gerais tr.sem-fatura td { color: var(--mudo); }
+.tabela.fechamentos-gerais .acoes-linha { white-space: nowrap; }
+.tabela.fechamentos-gerais .acoes-linha .link + .link { margin-left: 0.6rem; }
+.campos-etapa label.largo { grid-column: span 2; }
+.emitente-nota { margin: 0.2rem 0 0.4rem; }
+@media (max-width: 700px) {
+  .tabela.fechamentos-gerais, .tabela.fechamentos-gerais > tbody, .tabela.fechamentos-gerais > tfoot { display: block; }
+  .tabela.fechamentos-gerais > thead { display: none; }
+  .tabela.fechamentos-gerais > tbody > tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.15rem 0.6rem; padding: 0.55rem 0.35rem; border-bottom: 1px solid var(--borda); }
+  .tabela.fechamentos-gerais > tbody > tr > td { display: block; border: none; padding: 0; white-space: normal; }
+  .tabela.fechamentos-gerais > tbody > tr > td:nth-child(1) { grid-area: 1 / 1; }
+  .tabela.fechamentos-gerais > tbody > tr > td:nth-child(2) { grid-area: 2 / 1; font-size: 0.82rem; color: var(--mudo); }
+  .tabela.fechamentos-gerais > tbody > tr > td:nth-child(3) { grid-area: 1 / 2; text-align: right; }
+  .tabela.fechamentos-gerais > tbody > tr > td:nth-child(4) { grid-area: 2 / 2; text-align: right; }
+  .tabela.fechamentos-gerais > tbody > tr > td:nth-child(5) { grid-area: 3 / 1 / 4 / 3; text-align: left; }
+  .tabela.fechamentos-gerais > tbody > tr > td:nth-child(5):empty { display: none; }
+  .tabela.fechamentos-gerais > tfoot > tr { display: flex; justify-content: space-between; padding: 0.55rem 0.35rem; }
+  .tabela.fechamentos-gerais > tfoot td { border: none; padding: 0; }
+  .tabela.fechamentos-gerais > tfoot td:empty { display: none; }
+  .campos-etapa label.largo { grid-column: 1 / -1; }
+}
+.fechamento-geral .linha-ate input { width: auto; max-width: 12rem; }

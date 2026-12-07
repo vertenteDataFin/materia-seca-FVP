@@ -201,8 +201,6 @@ function desenharBanco(ctx: Ctx, banco: Partial<DadosBancariosMotorista>, y: num
   const interno = LARGURA - 2 * M;
   y += 16;
   const campos: [string, string | undefined][] = [
-    ['Nome na nota fiscal', banco.nomeNota],
-    ['CNPJ', banco.cnpj],
     ['Titular da conta', banco.nomeConta],
     ['Banco', banco.banco],
     ['Agência', banco.agencia],
@@ -212,7 +210,7 @@ function desenharBanco(ctx: Ctx, banco: Partial<DadosBancariosMotorista>, y: num
   const preenchidos = campos.filter(([, v]) => v);
   const altBanco = 70 + Math.max(1, Math.ceil(preenchidos.length / 2)) * 74;
   retangulo(ctx, M, y, interno, altBanco, 18, '#f7f9f5', COR.borda);
-  texto(ctx, 'Dados para o pagamento', M + 28, y + 46, 28, COR.texto, 700);
+  texto(ctx, 'Dados bancários para o pagamento', M + 28, y + 46, 28, COR.texto, 700);
   if (!preenchidos.length) {
     texto(ctx, 'Dados bancários não cadastrados.', M + 28, y + 100, 26, COR.vermelho);
   } else {

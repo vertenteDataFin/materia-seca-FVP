@@ -120,7 +120,7 @@ function escreverExtrato(doc: Doc, autoTable: AutoTable, { e, banco, fechamentos
 
   // dados bancários
   const campos: [string, string | undefined][] = [
-    ['Nome na nota fiscal', banco.nomeNota], ['CNPJ', banco.cnpj], ['Titular da conta', banco.nomeConta],
+    ['Titular da conta', banco.nomeConta],
     ['Banco', banco.banco], ['Agência', banco.agencia], ['Conta', banco.conta], ['PIX', banco.pix],
   ];
   const preenchidos = campos.filter(([, v]) => v);

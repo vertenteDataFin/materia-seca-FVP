@@ -40,7 +40,8 @@ export interface PagamentoFrete {
   status?: 'informado' | 'nota' | 'pago';
   /** Dia em que o extrato foi passado ao motorista. */
   informadoEm?: string;
-  notaFiscal?: { numero: string; data?: string } | null;
+  /** Nota fiscal do fechamento: nº, data e quem emitiu (nome e CNPJ podem mudar de uma nota para outra). */
+  notaFiscal?: { numero: string; data?: string; emitente?: string; cnpj?: string } | null;
   /** Arquivo da nota fiscal anexado (o conteúdo fica em pagamento/nf-<id>-<n>; só o app de custos lê). */
   notaArquivo?: { nome: string; tipo: string; tamanho: number; partes: number; enviadoEm: string } | null;
   /** Pagamento programado (a pagar): data e valor previstos; o pago de fato é comprovado depois. */

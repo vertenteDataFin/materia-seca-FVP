@@ -156,7 +156,12 @@ function Principal({ usuario }: { usuario: User }) {
           <p className="carregando">Carregando os dados…</p>
         ) : aba === 'extratos' ? (
           <Extratos dados={dados} />
-        ) : aba === 'conta' || aba === 'operacoes' ? (
+        ) : aba === 'operacoes' ? (
+          <>
+            <FechamentoGeral dados={dados} usuario={usuario.email ?? ''} />
+            <ContaCorrente dados={dados} usuario={usuario.email ?? ''} modo="operacoes" aberto={caminhao} setAberto={setCaminhao} />
+          </>
+        ) : aba === 'conta' ? (
           <ContaCorrente dados={dados} usuario={usuario.email ?? ''} modo={aba === 'conta' ? 'acompanhamento' : 'operacoes'} aberto={caminhao} setAberto={setCaminhao} />
         ) : (
           <Pagamentos dados={dados} usuario={usuario.email ?? ''} />
@@ -205,7 +210,23 @@ function usePeriodo(dados: DadosCustos) {
   return { periodo, campos };
 }
 
-/** Dados bancários do motorista: os cadastrados; e, como sugestão, os do caminhão dele (planilha de novembro). */
+/**
+ * Quem emite a nota do lançamento: o gravado nela; senão o da nota mais recente do mesmo caminhão; senão o nome e o
+ * CNPJ do cadastro antigo do titular (planilha de novembro). de: de onde veio a sugestão.
+ */
+function emitenteDe(dados: DadosCustos, l: PagamentoFrete): { emitente: string; cnpj: string; de: string } {
+  if (l.notaFiscal?.emitente) return { emitente: l.notaFiscal.emitente, cnpj: l.notaFiscal.cnpj ?? '', de: '' };
+  const titular = chaveMotorista(responsavelDoPagamento(dados, l));
+  const anterior = dados.pagamentos
+    .filter((p) => p.id !== l.id && p.notaFiscal?.emitente && chaveMotorista(responsavelDoPagamento(dados, p)) === titular)
+    .sort((a, b) => b.periodo.ate.localeCompare(a.periodo.ate))[0];
+  if (anterior) return { emitente: anterior.notaFiscal!.emitente!, cnpj: anterior.notaFiscal!.cnpj ?? '', de: `o da nota ${anterior.notaFiscal!.numero} (cargas até ${fmtData(anterior.periodo.ate)})` };
+  const cad = dados.bancarios[titular];
+  if (cad?.nomeNota) return { emitente: cad.nomeNota, cnpj: cad.cnpj ?? '', de: 'o do cadastro antigo do caminhão' };
+  return { emitente: '', cnpj: '', de: '' };
+}
+
+/** Dados bancários do titular do caminhão: os cadastrados; e, como sugestão, os do caminhão dele (planilha de novembro). */
 function bancoDe(dados: DadosCustos, motorista: string) {
   const cad = dados.bancarios[chaveMotorista(motorista)];
   const veiculo = dados.veiculos.find((v) => chaveMotorista(v.motorista) === chaveMotorista(motorista));
@@ -509,7 +530,7 @@ function FormBanco({ dados, motorista }: { dados: DadosCustos; motorista: string
   }
   return (
     <form className="banco" onSubmit={salvar}>
-      <div className="cabecalho"><h4>Dados para o pagamento</h4>{!editando && <button type="button" className="link" onClick={() => setEditando(true)}>editar</button>}</div>
+      <div className="cabecalho"><h4>Dados bancários do titular</h4>{!editando && <button type="button" className="link" onClick={() => setEditando(true)}>editar</button>}</div>
       {!editando ? (
         <dl>
           {CAMPOS_BANCO.filter(({ campo }) => banco[campo]).map(({ campo, rotulo }) => (
@@ -608,8 +629,12 @@ function AnexoNota({ l }: { l: PagamentoFrete }) {
 }
 
 /** Passos de um lançamento: nota fiscal recebida → pagamento (quanto e quando); desfazer enquanto não pago. */
-function AcoesLancamento({ l }: { l: PagamentoFrete }) {
+function AcoesLancamento({ l, dados }: { l: PagamentoFrete; dados: DadosCustos }) {
   const [nf, setNf] = useState(l.notaFiscal?.numero ?? '');
+  // quem emite a nota pode mudar de um fechamento para outro: sugere o da nota anterior do caminhão
+  const sugerido = emitenteDe(dados, l);
+  const [emitente, setEmitente] = useState(sugerido.emitente);
+  const [cnpj, setCnpj] = useState(sugerido.cnpj);
   const [dataNf, setDataNf] = useState(l.notaFiscal?.data ?? hoje());
   const [valor, setValor] = useState((l.valorPago ?? l.valorAPagar ?? l.liquidoPago).toFixed(2).replace('.', ','));
   const [valorNota, setValorNota] = useState(l.liquidoPago.toFixed(2).replace('.', ','));
@@ -689,8 +714,14 @@ function AcoesLancamento({ l }: { l: PagamentoFrete }) {
             <span className="num">2</span><h5>Nota fiscal</h5>
             {temNota && <span className="situacao sit-nota">nº {l.notaFiscal!.numero}</span>}
           </header>
+          {temNota && l.notaFiscal!.emitente && (
+            <p className="mudo emitente-nota"><small>Emitida por <strong>{l.notaFiscal!.emitente}</strong>{l.notaFiscal!.cnpj ? ` · ${l.notaFiscal!.cnpj}` : ''}</small></p>
+          )}
+          {!temNota && sugerido.de && <p className="mudo emitente-nota"><small>Emitente sugerido: {sugerido.de}. Confira com a nota recebida.</small></p>}
           <div className="campos-etapa">
             <label>Nº da nota<input value={nf} onChange={(ev) => setNf(ev.target.value)} placeholder="ex.: 1234" /></label>
+            <label className="largo">Emitente (nome na nota)<input value={emitente} onChange={(ev) => setEmitente(ev.target.value)} autoComplete="off" /></label>
+            <label>CNPJ / CPF<input value={cnpj} onChange={(ev) => setCnpj(ev.target.value)} autoComplete="off" /></label>
             <label>Emitida em<input type="date" value={dataNf} onChange={(ev) => setDataNf(ev.target.value)} /></label>
             {l.origem === 'app' && <label>Valor da nota<input className="numero" inputMode="decimal" value={valorNota} onChange={(ev) => setValorNota(ev.target.value)} /></label>}
           </div>
@@ -703,7 +734,7 @@ function AcoesLancamento({ l }: { l: PagamentoFrete }) {
                 // valor da nota diferente do informado: os descontos que não entraram voltam para o próximo extrato
                 const valores = l.origem === 'app' && nota != null && Math.abs(nota - l.liquidoPago) >= 0.01 ? corrigirValorInformado(l, nota) : {};
                 const aPagar = nota != null && l.valorAPagar != null && Math.abs(l.valorAPagar - l.liquidoPago) < 0.01 ? { valorAPagar: nota } : {};
-                await atualizarPagamento(l.id, { notaFiscal: { numero: nf.trim(), data: dataNf }, ...valores, ...aPagar, ...(pago ? {} : { status: 'nota' as const }) });
+                await atualizarPagamento(l.id, { notaFiscal: { numero: nf.trim(), data: dataNf, emitente: emitente.trim(), cnpj: cnpj.trim() }, ...valores, ...aPagar, ...(pago ? {} : { status: 'nota' as const }) });
               }, 'Nota fiscal registrada.')}
             >
               {temNota ? 'Atualizar nota' : 'Registrar nota'}
@@ -884,7 +915,7 @@ export function Pagamentos({ dados, usuario }: { dados: DadosCustos; usuario: st
                         {x && x.explicacao.length > 0 && (
                           <div className="motivos"><p>{x.explicacao.map((i) => `• ${i.texto} = ${real(Math.abs(i.valor))}${i.valor < 0 ? ' a menos' : ' a mais'}`).join('\n')}</p></div>
                         )}
-                        <AcoesLancamento l={p} />
+                        <AcoesLancamento l={p} dados={dados} />
                         {p.origem === 'planilha' && (
                           <button className="link perigo" onClick={() => { if (confirm(`Excluir o pagamento importado de ${p.motorista}?`)) void excluirPagamento(p.id, p.notaArquivo); }}>excluir</button>
                         )}
@@ -982,7 +1013,7 @@ export function ContaCorrente({ dados, usuario, modo, aberto, setAberto }: {
       {operacoes ? (
         <p className="dica longa">
           Abra o caminhão para lançar <strong>descontos e acréscimos</strong>, acompanhar as <strong>notas em aberto</strong> (nota fiscal e pagamento), fazer o
-          <strong> novo fechamento</strong> e conferir os <strong>dados para o pagamento</strong>. O extrato e as cargas ficam na aba Conta corrente.
+          <strong> novo fechamento</strong> e conferir os <strong>dados bancários</strong> do titular. O extrato e as cargas ficam na aba Conta corrente.
         </p>
       ) : null}
       {!operacoes && <div className="campos-periodo">
@@ -1082,7 +1113,7 @@ function ContaDoCaminhao({ dados, titular, placas, linhas, abertos, usuario, mod
         <SecaoConta chave="aberto" num={3} titulo="Saldos em aberto">
           <EmAberto dados={dados} titular={titular} linhas={linhas} abertos={abertos} marcas={marcas} destaque={destaque} aoDestacar={setDestaque} />
         </SecaoConta>
-        <SecaoConta chave="banco" num={4} titulo="Dados para o pagamento" resumo={bancoDe(dados, titular).cadastrado ? undefined : 'não cadastrados'}>
+        <SecaoConta chave="banco" num={4} titulo="Dados bancários" resumo={bancoDe(dados, titular).cadastrado ? undefined : 'não cadastrados'}>
           <FormBanco key={titular} dados={dados} motorista={titular} />
         </SecaoConta>
       </div>
@@ -1131,7 +1162,7 @@ function ContaDoCaminhao({ dados, titular, placas, linhas, abertos, usuario, mod
             const ex = linhas.find((x) => x.pagamentoId === l.id && x.explicacao?.length)?.explicacao;
             return ex ? <ExplicacaoErro linhas={ex} /> : null;
           })()}
-          <AcoesLancamento l={l} />
+          <AcoesLancamento l={l} dados={dados} />
         </div>
       ))}
       <h4 className="titulo-operacao">Fechamento e pagamento</h4>
@@ -1140,6 +1171,106 @@ function ContaDoCaminhao({ dados, titular, placas, linhas, abertos, usuario, mod
         <FormBanco key={titular} dados={dados} motorista={titular} />
       </div>
     </div>
+  );
+}
+
+/** Titulares com conta (carga, lançamento ou desconto à mão) e as placas de cada um, na ordem do nº do caminhão. */
+function titularesDasContas(dados: DadosCustos): { m: string; placas: string[] }[] {
+  const titulares = motoristasDoPeriodo(dados, { de: INICIO_COLHEITA, ate: '9999-12-31' }, dados.pagamentos);
+  for (const l of dados.lancamentosConta) if (!titulares.some((t) => chaveMotorista(t) === chaveMotorista(l.motorista))) titulares.push(l.motorista);
+  return titulares
+    .map((m) => ({ m, placas: [...new Set(dados.cargas.filter((x) => chaveMotorista(responsavelDaCarga(dados, x)) === chaveMotorista(m)).map((x) => x.placa ?? ''))].filter(Boolean) }))
+    .sort((a, b) => numeroCaminhao(dados, a.placas) - numeroCaminhao(dados, b.placas) || a.m.localeCompare(b.m));
+}
+
+/**
+ * Fechamento do período para todos os caminhões de uma vez (como o relatório de pagamento da colheita): até a data
+ * escolhida, o valor da nota de cada caminhão; imagem para cada motorista e informar todos. Cada caminhão gera a sua nota.
+ */
+function FechamentoGeral({ dados, usuario }: { dados: DadosCustos; usuario: string }) {
+  const [ate, setAte] = useState(hoje());
+  const [msg, setMsg] = useState('');
+  const [ocupado, setOcupado] = useState('');
+  const linhas = useMemo(
+    () =>
+      titularesDasContas(dados).map(({ m, placas }) => {
+        const f = fechamentoDaConta(dados, m, dados.pagamentos, dados.lancamentosConta, ate);
+        const desde = f.desde === '0000-01-01' ? f.movimentos[0]?.data : f.desde;
+        return { m, placas, f, desde, banco: bancoDe(dados, m) };
+      }),
+    [dados, ate],
+  );
+  const aFaturar = linhas.filter((x) => x.f.valorNota > 0 && x.desde && x.desde <= ate);
+  const total = Math.round(aFaturar.reduce((s, x) => s + x.f.valorNota, 0) * 100) / 100;
+  async function imagens(quais: typeof linhas) {
+    setOcupado('Gerando imagens…');
+    try {
+      const arquivos = await Promise.all(
+        quais.map(async (x) => ({ blob: await gerarImagemConta(x.f, textoCaminhoes(dados, x.placas), x.f.valorNota, x.banco.banco), nome: `Fechamento ${x.m} ate ${ate}.png` })),
+      );
+      await compartilharOuBaixar(arquivos, `Fechamento até ${fmtData(ate)}`);
+    } finally {
+      setOcupado('');
+    }
+  }
+  async function informar(quais: typeof linhas) {
+    if (!quais.length) return;
+    const nomes = quais.map((x) => `${textoCaminhoes(dados, x.placas) || x.m}: ${real(x.f.valorNota)}`).join('\n');
+    if (!confirm(`Informar o fechamento até ${fmtData(ate)} a ${quais.length} caminhão(ões)?\n\n${nomes}`)) return;
+    setOcupado('Registrando…');
+    try {
+      for (const x of quais) await gravarPagamento(lancamentoDaConta(x.f, x.placas.join(', '), hoje()), usuario);
+      setMsg(`Fechamento até ${fmtData(ate)} informado a ${quais.length} caminhão(ões). A nota fiscal e o pagamento de cada um seguem em Notas em aberto.`);
+    } catch (err) {
+      setMsg(`Não foi possível registrar: ${(err as Error).message}`);
+    } finally {
+      setOcupado('');
+    }
+  }
+  return (
+    <section className="cartao fechamento-geral">
+      <div className="cabecalho"><h2>Fechamento do período</h2></div>
+      <p className="dica longa">
+        O mesmo período para todos os caminhões, como no relatório de pagamento da colheita: escolha até quando vão as cargas e confira o valor da nota de cada
+        caminhão. Cada caminhão emite a sua nota fiscal (o emitente e o CNPJ ficam registrados na nota); o pagamento vai para a conta do titular.
+      </p>
+      <div className="linha-ate">
+        <label>Cargas até<input type="date" value={ate} min={INICIO_COLHEITA} onChange={(e) => e.target.value && setAte(e.target.value)} /></label>
+      </div>
+      <table className="tabela fechamentos-gerais">
+        <thead><tr><th>Caminhão</th><th>Cargas</th><th className="n">Valor da nota</th><th>Banco</th><th></th></tr></thead>
+        <tbody>
+          {linhas.map((x) => {
+            const fatura = aFaturar.includes(x);
+            return (
+              <tr key={x.m} className={fatura ? '' : 'sem-fatura'}>
+                <td><strong>{textoCaminhoes(dados, x.placas) || '—'}</strong><div className="mudo"><small>{x.m}</small></div></td>
+                <td>{fatura ? `${fmtData(x.desde!).slice(0, 5)} a ${fmtData(ate).slice(0, 5)}` : <span className="mudo">sem cargas novas</span>}</td>
+                <td className="n">{fatura ? <strong>{real(x.f.valorNota)}</strong> : <span className="mudo">{x.f.valorNota < 0 ? `− ${real(-x.f.valorNota)}` : 'nada a faturar'}</span>}</td>
+                <td>{x.banco.cadastrado ? <span className="mudo"><small>{x.banco.banco.banco || 'cadastrado'}</small></span> : <span className="situacao sit-pendente">sem dados</span>}</td>
+                <td className="n acoes-linha">
+                  {fatura && (
+                    <>
+                      <button className="link" disabled={!!ocupado} onClick={() => imagens([x])}>imagem</button>
+                      <button className="link" disabled={!!ocupado} onClick={() => informar([x])}>informar</button>
+                    </>
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+        <tfoot>
+          <tr><td>{aFaturar.length} a faturar</td><td></td><td className="n"><strong>{real(total)}</strong></td><td></td><td></td></tr>
+        </tfoot>
+      </table>
+      <div className="acoes">
+        <button disabled={!aFaturar.length || !!ocupado} onClick={() => imagens(aFaturar)}>Imagens de todos</button>
+        <button className="primario" disabled={!aFaturar.length || !!ocupado} onClick={() => informar(aFaturar)}>Informar todos ({aFaturar.length})</button>
+        {ocupado && <span className="mudo">{ocupado}</span>}
+      </div>
+      {msg && <p className="mudo">{msg}</p>}
+    </section>
   );
 }
 
