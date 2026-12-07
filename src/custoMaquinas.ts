@@ -18,6 +18,8 @@ export const DIAS_PAGAMENTO = 10;
 export interface ConfigMaquinas {
   /** Forma de colher por talhão e dia (AAAA-MM-DD). */
   formas: Record<string, Record<string, FormaColher>>;
+  /** Dias em que o trator de compactação não trabalhou, por talhão (o padrão é trabalhar). */
+  semCompactacao?: Record<string, Record<string, true>>;
   /** Faturas pagas, por talhão. */
   pagas: Record<string, { data: string; valor: number; nota?: string }>;
 }
@@ -31,6 +33,8 @@ export interface DiaMaquinas {
   forma: FormaColher | null;
   /** Colheita do dia (ha × preço da forma); null sem a forma de colher. */
   colheita: number | null;
+  /** O trator de compactação trabalhou no dia (padrão). */
+  trator: boolean;
   compactacao: number;
 }
 
@@ -84,12 +88,14 @@ export function faturasMaquinas(
     for (const c of pesadas) porDia.set(c.saidaEm.slice(0, 10), (porDia.get(c.saidaEm.slice(0, 10)) ?? 0) + liquidoKg(c)! / 1000);
     const tTotal = [...porDia.values()].reduce((s, v) => s + v, 0);
     const formas = config.formas[t.id] ?? {};
+    const semTrator = config.semCompactacao?.[t.id] ?? {};
     const dias: DiaMaquinas[] = [...porDia.entries()]
       .sort((x, y) => x[0].localeCompare(y[0]))
       .map(([dia, tDia]) => {
         const ha = areaHa == null || !tTotal ? 0 : (areaHa * tDia) / tTotal;
         const forma = formas[dia] ?? null;
-        return { dia, t: tDia, ha, forma, colheita: forma ? ha * precoDaForma(forma) : null, compactacao: ha * COMPACTACAO_POR_HA };
+        const trator = !semTrator[dia];
+        return { dia, t: tDia, ha, forma, colheita: forma ? ha * precoDaForma(forma) : null, trator, compactacao: trator ? ha * COMPACTACAO_POR_HA : 0 };
       });
     const colheita = centavos(dias.reduce((s, d) => s + (d.colheita ?? 0), 0));
     const compactacao = centavos(dias.reduce((s, d) => s + d.compactacao, 0));

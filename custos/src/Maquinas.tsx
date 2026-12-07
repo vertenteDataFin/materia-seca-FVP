@@ -11,7 +11,7 @@ import {
   type FormaColher,
 } from '../../src/custoMaquinas';
 import { fmt, fmtData, hoje } from '../../src/util';
-import { salvarFaturaPaga, salvarFormasColher, type DadosCustos } from './dados';
+import { salvarFaturaPaga, salvarFormasColher, salvarTratorDia, type DadosCustos } from './dados';
 
 const real = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const numero = (s: string) => {
@@ -45,7 +45,7 @@ export function Maquinas({ dados, usuario }: { dados: DadosCustos; usuario: stri
       <p className="dica longa">
         Por hectare colhido, conforme a forma de colher de cada dia:{' '}
         {FORMAS_COLHER.map((x, i) => <Fragment key={x.forma}>{i ? '; ' : ''}<strong>{x.rotulo.toLowerCase()}</strong> {real(x.porHa)}/ha</Fragment>)}; mais a
-        <strong> compactação com trator</strong>, {real(COMPACTACAO_POR_HA)}/ha em toda a área. A fatura do talhão sai quando a colheita dele é finalizada e o
+        <strong> compactação com trator</strong>, {real(COMPACTACAO_POR_HA)}/ha nos dias em que o trator trabalhou (o padrão; desmarque no dia em que ele não trabalhou). A fatura do talhão sai quando a colheita dele é finalizada e o
         pagamento é {DIAS_PAGAMENTO} dias depois. A área de cada dia é a área colhida do talhão repartida pela massa verde pesada no dia.
       </p>
       <div className="totais-maquinas">
@@ -106,6 +106,14 @@ function FaturaTalhao({ f, usuario }: { f: FaturaMaquinas; usuario: string }) {
       setMsg(`Não foi possível gravar: ${(err as Error).message}`);
     }
   }
+  async function trator(dia: string, trabalhou: boolean) {
+    try {
+      await salvarTratorDia(f.talhao.id, dia, trabalhou);
+      setMsg('');
+    } catch (err) {
+      setMsg(`Não foi possível gravar: ${(err as Error).message}`);
+    }
+  }
   async function pagar() {
     const valor = numero(pg.valor);
     if (valor == null || valor <= 0 || !pg.data) return setMsg('Informe a data e o valor pago.');
@@ -131,7 +139,7 @@ function FaturaTalhao({ f, usuario }: { f: FaturaMaquinas; usuario: string }) {
         <p className="aviso-maquinas">Sem amostragem nem área colhida informada neste talhão: não há como estimar a área, e o valor fica zerado até finalizar a colheita ou informar a área.</p>
       )}
       <table className="tabela compacta dias-maquinas">
-        <thead><tr><th>Dia</th><th className="n">Massa verde</th><th className="n">Área</th><th>Forma de colher</th><th className="n">Colheita</th><th className="n">Compactação</th></tr></thead>
+        <thead><tr><th>Dia</th><th className="n">Massa verde</th><th className="n">Área</th><th>Forma de colher</th><th className="n">Colheita</th><th className="n"><span className="so-largo">Compactação</span><span className="so-estreito">Trator</span></th></tr></thead>
         <tbody>
           {f.dias.map((d) => (
             <tr key={d.dia} className={d.forma ? '' : 'sem-forma'}>
@@ -145,7 +153,12 @@ function FaturaTalhao({ f, usuario }: { f: FaturaMaquinas; usuario: string }) {
                 </select>
               </td>
               <td className="n">{d.colheita == null ? '—' : real(d.colheita)}</td>
-              <td className="n">{real(d.compactacao)}</td>
+              <td className="n">
+                <label className="trator" title="Desmarque se o trator de compactação não trabalhou neste dia">
+                  <input type="checkbox" checked={d.trator} onChange={(e) => trator(d.dia, e.target.checked)} />
+                  <span className="so-largo">{d.trator ? real(d.compactacao) : <span className="mudo">sem trator</span>}</span>
+                </label>
+              </td>
             </tr>
           ))}
         </tbody>

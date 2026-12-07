@@ -90,7 +90,7 @@ export function useDadosCustos(ativo: boolean): { dados: DadosCustos | null; err
       ),
       onSnapshot(
         doc(firestore, 'fazendas', FAZENDA_ID, 'pagamento', 'maquinas'),
-        (s) => setMaquinas({ formas: (s.get('formas') as ConfigMaquinas['formas']) ?? {}, pagas: (s.get('pagas') as ConfigMaquinas['pagas']) ?? {} }),
+        (s) => setMaquinas({ formas: (s.get('formas') as ConfigMaquinas['formas']) ?? {}, semCompactacao: (s.get('semCompactacao') as ConfigMaquinas['semCompactacao']) ?? {}, pagas: (s.get('pagas') as ConfigMaquinas['pagas']) ?? {} }),
         falha('custos das máquinas'),
       ),
     );
@@ -218,6 +218,14 @@ export async function salvarFormasColher(talhaoId: string, porDia: Record<string
   const ref = doc(firestore, 'fazendas', FAZENDA_ID, 'pagamento', 'maquinas');
   if (!(await getDoc(ref)).exists()) await setDoc(ref, { formas: {}, pagas: {} });
   await updateDoc(ref, campos);
+}
+
+/** Trator de compactação no dia: false = não trabalhou (o padrão é trabalhar). */
+export async function salvarTratorDia(talhaoId: string, dia: string, trabalhou: boolean): Promise<void> {
+  const { firestore } = obterFirebase();
+  const ref = doc(firestore, 'fazendas', FAZENDA_ID, 'pagamento', 'maquinas');
+  if (!(await getDoc(ref)).exists()) await setDoc(ref, { formas: {}, pagas: {} });
+  await updateDoc(ref, { [`semCompactacao.${talhaoId}.${dia}`]: trabalhou ? deleteField() : true, atualizadoEm: new Date().toISOString() });
 }
 
 /** Fatura das máquinas do talhão paga (null desfaz). */

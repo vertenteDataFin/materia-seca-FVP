@@ -46,6 +46,13 @@ describe('custo das máquinas (Cottica & Grisuk)', () => {
     expect(totaisMaquinas(pagas)).toMatchObject({ aPagar: 0, pago: 90000 });
   });
 
+  it('dia sem o trator de compactação não cobra a compactação', () => {
+    const [f] = faturasMaquinas([finalizado], cargas, [], new Map(), [], { ...config, semCompactacao: { t1: { '2026-11-15': true } } }, '2026-11-20');
+    expect(f.dias.map((d) => d.trator)).toEqual([true, false]);
+    expect(f.compactacao).toBe(50 * 150);
+    expect(f.total).toBe(75000 + 7500);
+  });
+
   it('soma dias atravessando o mês', () => {
     expect(somarDias('2026-11-25', 10)).toBe('2026-12-05');
   });
