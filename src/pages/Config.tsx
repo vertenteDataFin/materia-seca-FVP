@@ -276,33 +276,38 @@ function PedidosDeAcesso({ porQuem, aoMensagem }: { porQuem: string; aoMensagem:
       <h3>
         Pedidos de acesso <span className="selo selo-alto">{pedidos.length}</span>
       </h3>
-      <ul className="lista-pontos">
+      <ul className="lista-pessoas">
         {pedidos.map((s) => (
-          <li key={s.email} className="pedido">
-            <div>
-              <strong>{s.nome || s.email}</strong>
-              <div className="mudo"><small>{s.email} · pediu em {new Date(s.em).toLocaleDateString('pt-BR')}</small></div>
+          <LinhaPessoa
+            key={s.email}
+            nome={s.nome}
+            email={s.email}
+            detalhe={`pediu em ${new Date(s.em).toLocaleDateString('pt-BR')}`}
+            rotulo="Recusar"
+            pergunta="Recusar o pedido de"
+            aoRemover={() => recusarSolicitacao(s.email).then(() => aoMensagem(`Pedido de ${s.email} recusado.`)).catch((e) => aoMensagem(e.message))}
+          >
+            <div className="pedido-acoes">
+              <select value={papelDe(s.email)} onChange={(e) => setPapeis({ ...papeis, [s.email]: e.target.value as Papel })} aria-label={`Papel de ${s.email}`}>
+                {(Object.keys(ROTULO_PAPEL) as Papel[]).map((p) => (
+                  <option key={p} value={p}>{ROTULO_PAPEL[p].split(' (')[0]}</option>
+                ))}
+              </select>
+              <button
+                className="primario"
+                onClick={() =>
+                  liberarSolicitacao(s, papelDe(s.email), porQuem)
+                    .then(() => aoMensagem(`${s.email} liberado(a) como ${ROTULO_PAPEL[papelDe(s.email)].split(' (')[0].toLowerCase()}.`))
+                    .catch((e) => aoMensagem(e.message))
+                }
+              >
+                Liberar
+              </button>
             </div>
-            <span className="espaco" />
-            <select value={papelDe(s.email)} onChange={(e) => setPapeis({ ...papeis, [s.email]: e.target.value as Papel })} aria-label={`Papel de ${s.email}`}>
-              {(Object.keys(ROTULO_PAPEL) as Papel[]).map((p) => (
-                <option key={p} value={p}>{ROTULO_PAPEL[p].split(' (')[0]}</option>
-              ))}
-            </select>
-            <button
-              className="primario"
-              onClick={() =>
-                liberarSolicitacao(s, papelDe(s.email), porQuem)
-                  .then(() => aoMensagem(`${s.email} liberado(a) como ${ROTULO_PAPEL[papelDe(s.email)].split(' (')[0].toLowerCase()}.`))
-                  .catch((e) => aoMensagem(e.message))
-              }
-            >
-              Liberar
-            </button>
-            <button className="perigo mini" aria-label={`Recusar ${s.email}`} title="Recusar" onClick={() => confirm(`Recusar o pedido de ${s.email}?`) && recusarSolicitacao(s.email).catch((e) => aoMensagem(e.message))}><Icone nome="fechar" /></button>
-          </li>
+          </LinhaPessoa>
         ))}
       </ul>
+      <p className="dica">Escolha o papel e toque em Liberar. Para recusar o pedido, arraste a pessoa para a esquerda.</p>
     </>
   );
 }
@@ -314,7 +319,17 @@ const LARGURA_REMOVER = 96;
  * Uma pessoa da lista de acesso: nome, e-mail embaixo e o papel à direita. Arrastar para a esquerda mostra
  * "Remover"; arrastar até mais da metade da linha já pede a confirmação. Sem aoRemover (a própria conta), não arrasta.
  */
-export function LinhaPessoa({ nome, email, aoRemover, children }: { nome?: string; email: string; aoRemover?: () => void; children: ReactNode }) {
+export function LinhaPessoa({ nome, email, detalhe, aoRemover, rotulo = 'Remover', pergunta = 'Remover o acesso de', children }: {
+  nome?: string;
+  email: string;
+  /** Texto depois do e-mail (ex.: "pediu em 07/12/2026"). */
+  detalhe?: string;
+  aoRemover?: () => void;
+  /** Nome da ação ao arrastar (padrão "Remover") e começo da pergunta de confirmação. */
+  rotulo?: string;
+  pergunta?: string;
+  children: ReactNode;
+}) {
   const [x, setX] = useState(0);
   const [arrastando, setArrastando] = useState(false);
   const inicio = useRef<{ px: number; py: number; x0: number; eixo: 'h' | 'v' | null; id: number } | null>(null);
@@ -323,7 +338,7 @@ export function LinhaPessoa({ nome, email, aoRemover, children }: { nome?: strin
   const acabouDeArrastar = useRef(false);
 
   function confirmar() {
-    if (aoRemover && confirm(`Remover o acesso de ${nome ? `${nome} (${email})` : email}?`)) aoRemover();
+    if (aoRemover && confirm(`${pergunta} ${nome ? `${nome} (${email})` : email}?`)) aoRemover();
     setX(0);
   }
 
@@ -367,7 +382,7 @@ export function LinhaPessoa({ nome, email, aoRemover, children }: { nome?: strin
       {aoRemover && (
         <div className="pessoa-fundo" aria-hidden={x === 0}>
           <button type="button" className="pessoa-remover" tabIndex={x === 0 ? -1 : 0} onClick={confirmar}>
-            <Icone nome="excluir" /> Remover
+            <Icone nome="excluir" /> {rotulo}
           </button>
         </div>
       )}
@@ -383,6 +398,7 @@ export function LinhaPessoa({ nome, email, aoRemover, children }: { nome?: strin
         <div className="pessoa-id">
           <strong>{nome || email.split('@')[0]}</strong>
           <small className="mudo">{email}</small>
+          {detalhe && <small className="mudo">{detalhe}</small>}
         </div>
         <div className="pessoa-papel">{children}</div>
       </div>
