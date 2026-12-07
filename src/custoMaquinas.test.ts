@@ -53,6 +53,15 @@ describe('custo das máquinas (Cottica & Grisuk)', () => {
     expect(f.total).toBe(75000 + 7500);
   });
 
+  it('dia colhido das duas maneiras: % só com a colhedora, o resto com o conjunto (padrão 50%)', () => {
+    const ambas = { formas: { t1: { '2026-11-14': 'ambas' as const, '2026-11-15': 'ambas' as const } }, pctColhedora: { t1: { '2026-11-15': 30 } }, pagas: {} };
+    const [f] = faturasMaquinas([finalizado], cargas, [], new Map(), [], ambas, '2026-11-20');
+    expect(f.dias.map((d) => d.pctColhedora)).toEqual([50, 30]);
+    expect(f.dias[0].colheita).toBeCloseTo(25 * 650 + 25 * 850);
+    expect(f.dias[1].colheita).toBeCloseTo(15 * 650 + 35 * 850);
+    expect(f.semForma).toBe(0);
+  });
+
   it('soma dias atravessando o mês', () => {
     expect(somarDias('2026-11-25', 10)).toBe('2026-12-05');
   });

@@ -5,7 +5,7 @@ import { FAZENDA_ID } from '../../src/firebaseConfig';
 import { deDocumento } from '../../src/repositorioFirestore';
 import { chaveMotorista, type LancamentoConta, type PagamentoFrete } from '../../src/extratoFrete';
 import type { Amostra, AmostraColheita, Carga, Coleta, Talhao, Veiculo } from '../../src/tipos';
-import type { ConfigMaquinas, FormaColher } from '../../src/custoMaquinas';
+import type { ConfigMaquinas, FormaDia } from '../../src/custoMaquinas';
 
 /**
  * Dados do app de custos, direto do Firestore do Silagem MS: cargas, talhões e veículos (leitura), os
@@ -90,7 +90,7 @@ export function useDadosCustos(ativo: boolean): { dados: DadosCustos | null; err
       ),
       onSnapshot(
         doc(firestore, 'fazendas', FAZENDA_ID, 'pagamento', 'maquinas'),
-        (s) => setMaquinas({ formas: (s.get('formas') as ConfigMaquinas['formas']) ?? {}, semCompactacao: (s.get('semCompactacao') as ConfigMaquinas['semCompactacao']) ?? {}, pagas: (s.get('pagas') as ConfigMaquinas['pagas']) ?? {} }),
+        (s) => setMaquinas({ formas: (s.get('formas') as ConfigMaquinas['formas']) ?? {}, semCompactacao: (s.get('semCompactacao') as ConfigMaquinas['semCompactacao']) ?? {}, pctColhedora: (s.get('pctColhedora') as ConfigMaquinas['pctColhedora']) ?? {}, pagas: (s.get('pagas') as ConfigMaquinas['pagas']) ?? {} }),
         falha('custos das máquinas'),
       ),
     );
@@ -211,7 +211,7 @@ export async function excluirLancamentoConta(id: string): Promise<void> {
   await updateDoc(doc(firestore, 'fazendas', FAZENDA_ID, 'pagamento', 'conta'), { [`lancamentos.${id}`]: deleteField() });
 }
 /** Forma de colher do talhão em cada dia (null apaga). */
-export async function salvarFormasColher(talhaoId: string, porDia: Record<string, FormaColher | null>): Promise<void> {
+export async function salvarFormasColher(talhaoId: string, porDia: Record<string, FormaDia | null>): Promise<void> {
   const { firestore } = obterFirebase();
   const campos: Record<string, unknown> = { atualizadoEm: new Date().toISOString() };
   for (const [dia, f] of Object.entries(porDia)) campos[`formas.${talhaoId}.${dia}`] = f ?? deleteField();
@@ -226,6 +226,14 @@ export async function salvarTratorDia(talhaoId: string, dia: string, trabalhou: 
   const ref = doc(firestore, 'fazendas', FAZENDA_ID, 'pagamento', 'maquinas');
   if (!(await getDoc(ref)).exists()) await setDoc(ref, { formas: {}, pagas: {} });
   await updateDoc(ref, { [`semCompactacao.${talhaoId}.${dia}`]: trabalhou ? deleteField() : true, atualizadoEm: new Date().toISOString() });
+}
+
+/** Dia colhido das duas maneiras: % da área só com a colhedora. */
+export async function salvarPctColhedora(talhaoId: string, dia: string, pct: number): Promise<void> {
+  const { firestore } = obterFirebase();
+  const ref = doc(firestore, 'fazendas', FAZENDA_ID, 'pagamento', 'maquinas');
+  if (!(await getDoc(ref)).exists()) await setDoc(ref, { formas: {}, pagas: {} });
+  await updateDoc(ref, { [`pctColhedora.${talhaoId}.${dia}`]: pct, atualizadoEm: new Date().toISOString() });
 }
 
 /** Fatura das máquinas do talhão paga (null desfaz). */

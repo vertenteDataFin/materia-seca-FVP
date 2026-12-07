@@ -4,14 +4,17 @@ import {
   COMPACTACAO_POR_HA,
   DIAS_PAGAMENTO,
   FORMAS_COLHER,
+  PCT_COLHEDORA_PADRAO,
   PRESTADOR_MAQUINAS,
   faturasMaquinas,
   totaisMaquinas,
+  type DiaMaquinas,
   type FaturaMaquinas,
   type FormaColher,
+  type FormaDia,
 } from '../../src/custoMaquinas';
 import { fmt, fmtData, hoje } from '../../src/util';
-import { salvarFaturaPaga, salvarFormasColher, salvarTratorDia, type DadosCustos } from './dados';
+import { salvarFaturaPaga, salvarFormasColher, salvarPctColhedora, salvarTratorDia, type DadosCustos } from './dados';
 
 const real = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const numero = (s: string) => {
@@ -46,7 +49,7 @@ export function Maquinas({ dados, usuario }: { dados: DadosCustos; usuario: stri
         Por hectare colhido, conforme a forma de colher de cada dia:{' '}
         {FORMAS_COLHER.map((x, i) => <Fragment key={x.forma}>{i ? '; ' : ''}<strong>{x.rotulo.toLowerCase()}</strong> {real(x.porHa)}/ha</Fragment>)}; mais a
         <strong> compactação com trator</strong>, {real(COMPACTACAO_POR_HA)}/ha nos dias em que o trator trabalhou (o padrão; desmarque no dia em que ele não trabalhou). A fatura do talhão sai quando a colheita dele é finalizada e o
-        pagamento é {DIAS_PAGAMENTO} dias depois. A área de cada dia é a área colhida do talhão repartida pela massa verde pesada no dia.
+        pagamento é {DIAS_PAGAMENTO} dias depois. Dia colhido das duas maneiras: escolha “As duas maneiras” e informe a parte (%) só com a colhedora. A área de cada dia é a área colhida do talhão repartida pela massa verde pesada no dia.
       </p>
       <div className="totais-maquinas">
         <div><small>Área colhida</small><strong>{fmt(tot.areaHa, 1)} ha</strong></div>
@@ -94,11 +97,41 @@ export function Maquinas({ dados, usuario }: { dados: DadosCustos; usuario: stri
   );
 }
 
+/** Dia colhido das duas maneiras: quanto da área foi só com a colhedora (%); o resto foi com o conjunto. */
+function Divisao({ f, d, aoErro }: { f: FaturaMaquinas; d: DiaMaquinas; aoErro: (m: string) => void }) {
+  const [texto, setTexto] = useState(String(d.pctColhedora ?? PCT_COLHEDORA_PADRAO));
+  const pct = d.pctColhedora ?? PCT_COLHEDORA_PADRAO;
+  async function gravar() {
+    const v = numero(texto);
+    if (v == null || v < 0 || v > 100) {
+      setTexto(String(pct));
+      return aoErro('A parte só com a colhedora vai de 0 a 100%.');
+    }
+    if (v === pct) return;
+    try {
+      await salvarPctColhedora(f.talhao.id, d.dia, v);
+      aoErro('');
+    } catch (err) {
+      aoErro(`Não foi possível gravar: ${(err as Error).message}`);
+    }
+  }
+  return (
+    <div className="divisao-dia">
+      <label>
+        <input inputMode="decimal" value={texto} onChange={(e) => setTexto(e.target.value)} onBlur={gravar} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />% só colhedora
+      </label>
+      <small className="mudo">
+        {fmt((d.ha * pct) / 100, 2)} ha colhedora · {fmt((d.ha * (100 - pct)) / 100, 2)} ha colh. + cort. + enl.
+      </small>
+    </div>
+  );
+}
+
 function FaturaTalhao({ f, usuario }: { f: FaturaMaquinas; usuario: string }) {
   const [msg, setMsg] = useState('');
   const [todos, setTodos] = useState<FormaColher | ''>('');
   const [pg, setPg] = useState({ data: hoje(), valor: String(f.total).replace('.', ','), nota: '' });
-  async function gravar(porDia: Record<string, FormaColher | null>) {
+  async function gravar(porDia: Record<string, FormaDia | null>) {
     try {
       await salvarFormasColher(f.talhao.id, porDia);
       setMsg('');
@@ -143,14 +176,16 @@ function FaturaTalhao({ f, usuario }: { f: FaturaMaquinas; usuario: string }) {
         <tbody>
           {f.dias.map((d) => (
             <tr key={d.dia} className={d.forma ? '' : 'sem-forma'}>
-              <td className="data">{fmtData(d.dia).slice(0, 5)} {diaSemana(d.dia)}</td>
+              <td className="data">{fmtData(d.dia).slice(0, 5)}<span className="so-largo"> {diaSemana(d.dia)}</span></td>
               <td className="n">{fmt(d.t, 1)} t</td>
               <td className="n">{fmt(d.ha, 2)} ha</td>
               <td>
-                <select value={d.forma ?? ''} onChange={(e) => gravar({ [d.dia]: (e.target.value || null) as FormaColher | null })}>
+                <select value={d.forma ?? ''} onChange={(e) => gravar({ [d.dia]: (e.target.value || null) as FormaDia | null })}>
                   <option value="">a definir</option>
                   {FORMAS_COLHER.map((x) => <option key={x.forma} value={x.forma}>{x.curto} · {real(x.porHa)}/ha</option>)}
+                  <option value="ambas">As duas maneiras</option>
                 </select>
+                {d.forma === 'ambas' && <Divisao f={f} d={d} aoErro={setMsg} />}
               </td>
               <td className="n">{d.colheita == null ? '—' : real(d.colheita)}</td>
               <td className="n">

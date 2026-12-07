@@ -421,7 +421,7 @@ button.marca.ativa { outline: 2px solid #e0a100; outline-offset: 1px; }
   .fatura-talhao .tabela.dias-maquinas .so-largo { display: none; }
   .fatura-talhao .tabela.dias-maquinas .so-estreito { display: inline; }
   .fatura-talhao .tabela.dias-maquinas tfoot td:nth-child(6) { font-size: 0; }
-  .fatura-talhao .tabela.dias-maquinas select { max-width: 7rem; }
+  .fatura-talhao .tabela.dias-maquinas select { max-width: 6.8rem; }
   .tabela.faturas-maquinas > tbody > tr.detalhe > td { padding: 0.3rem 0.15rem; }
   .tabela.dias-maquinas select { max-width: 7.6rem; font-size: 0.8rem; padding: 0.3rem 0.2rem; }
   .tabela.dias-maquinas td, .tabela.dias-maquinas th { font-size: 0.8rem; padding: 0.3rem 0.2rem; }
@@ -440,4 +440,7 @@ button.marca.ativa { outline: 2px solid #e0a100; outline-offset: 1px; }
   .tabela.faturas-maquinas > tfoot td:empty { display: none; }
 }.tabela.dias-maquinas .so-estreito { display: none; }
 .tabela.dias-maquinas label.trator { display: inline-flex; align-items: center; gap: 0.35rem; justify-content: flex-end; font-weight: 400; cursor: pointer; }
-.tabela.dias-maquinas label.trator input { width: auto; margin: 0; }
+.tabela.dias-maquinas label.trator input { width: auto; margin: 0; }.divisao-dia { display: grid; gap: 0.1rem; margin-top: 0.25rem; }
+.divisao-dia label { display: inline-flex; align-items: center; gap: 0.3rem; font-weight: 400; font-size: 0.82rem; }
+.divisao-dia input { width: 3.6rem; padding: 0.2rem 0.3rem; text-align: right; }
+.divisao-dia small { font-size: 0.74rem; }

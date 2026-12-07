@@ -12,12 +12,17 @@ export const FORMAS_COLHER: { forma: FormaColher; rotulo: string; curto: string;
   { forma: 'colhedora', rotulo: 'Colhedora', curto: 'Colhedora', porHa: 650 },
   { forma: 'conjunto', rotulo: 'Colhedora, cortadeira e enleirador', curto: 'Colh. + cort. + enl.', porHa: 850 },
 ];
+/** No dia em que se colheu das duas maneiras: parte da área só com a colhedora, o resto com o conjunto. */
+export type FormaDia = FormaColher | 'ambas';
+export const PCT_COLHEDORA_PADRAO = 50;
 export const COMPACTACAO_POR_HA = 150;
 export const DIAS_PAGAMENTO = 10;
 
 export interface ConfigMaquinas {
   /** Forma de colher por talhão e dia (AAAA-MM-DD). */
-  formas: Record<string, Record<string, FormaColher>>;
+  formas: Record<string, Record<string, FormaDia>>;
+  /** Dias colhidos das duas maneiras: % da área do dia só com a colhedora (padrão 50%), por talhão e dia. */
+  pctColhedora?: Record<string, Record<string, number>>;
   /** Dias em que o trator de compactação não trabalhou, por talhão (o padrão é trabalhar). */
   semCompactacao?: Record<string, Record<string, true>>;
   /** Faturas pagas, por talhão. */
@@ -30,7 +35,9 @@ export interface DiaMaquinas {
   t: number;
   /** Área colhida no dia (ha): a área colhida do talhão repartida pela massa verde de cada dia. */
   ha: number;
-  forma: FormaColher | null;
+  forma: FormaDia | null;
+  /** Das duas maneiras: % da área do dia só com a colhedora; o resto com colhedora, cortadeira e enleirador. */
+  pctColhedora: number | null;
   /** Colheita do dia (ha × preço da forma); null sem a forma de colher. */
   colheita: number | null;
   /** O trator de compactação trabalhou no dia (padrão). */
@@ -89,13 +96,20 @@ export function faturasMaquinas(
     const tTotal = [...porDia.values()].reduce((s, v) => s + v, 0);
     const formas = config.formas[t.id] ?? {};
     const semTrator = config.semCompactacao?.[t.id] ?? {};
+    const pcts = config.pctColhedora?.[t.id] ?? {};
     const dias: DiaMaquinas[] = [...porDia.entries()]
       .sort((x, y) => x[0].localeCompare(y[0]))
       .map(([dia, tDia]) => {
         const ha = areaHa == null || !tTotal ? 0 : (areaHa * tDia) / tTotal;
         const forma = formas[dia] ?? null;
         const trator = !semTrator[dia];
-        return { dia, t: tDia, ha, forma, colheita: forma ? ha * precoDaForma(forma) : null, trator, compactacao: trator ? ha * COMPACTACAO_POR_HA : 0 };
+        const pctColhedora = forma === 'ambas' ? Math.min(100, Math.max(0, pcts[dia] ?? PCT_COLHEDORA_PADRAO)) : null;
+        const colheita = !forma
+          ? null
+          : forma === 'ambas'
+            ? ha * (pctColhedora! / 100) * precoDaForma('colhedora') + ha * (1 - pctColhedora! / 100) * precoDaForma('conjunto')
+            : ha * precoDaForma(forma);
+        return { dia, t: tDia, ha, forma, pctColhedora, colheita, trator, compactacao: trator ? ha * COMPACTACAO_POR_HA : 0 };
       });
     const colheita = centavos(dias.reduce((s, d) => s + (d.colheita ?? 0), 0));
     const compactacao = centavos(dias.reduce((s, d) => s + d.compactacao, 0));
