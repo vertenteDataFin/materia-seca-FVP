@@ -47,6 +47,7 @@ import {
 } from './dados';
 import { compartilharOuBaixar, gerarImagemConta, gerarImagemExtrato } from './imagemExtrato';
 import { baixarExtratosPdf } from './pdfExtrato';
+import { Maquinas } from './Maquinas';
 
 const real = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 /** Nº do caminhão (relação de veículos) das placas; sem número vai para o fim da lista. */
@@ -116,7 +117,7 @@ function Login() {
     <main className="login">
       <form className="cartao" onSubmit={entrar}>
         <h1>Custos da colheita</h1>
-        <p className="mudo">Fretes dos caminhões: extratos por motorista, notas fiscais e pagamentos. Entre com a conta do Silagem MS.</p>
+        <p className="mudo">Fretes dos caminhões (extratos, notas fiscais e pagamentos) e máquinas da colheita. Entre com a conta do Silagem MS.</p>
         <label>E-mail<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" required /></label>
         <label>Senha<input type="password" value={senha} onChange={(e) => setSenha(e.target.value)} autoComplete="current-password" required /></label>
         {erro && <p className="erro">{erro}</p>}
@@ -129,19 +130,20 @@ function Login() {
 function Principal({ usuario }: { usuario: User }) {
   const autorizado = ehGestorPagamento(usuario.email);
   const { dados, erro } = useDadosCustos(autorizado);
-  const [aba, setAba] = useState<'extratos' | 'conta' | 'operacoes' | 'pagamentos'>('conta');
+  const [aba, setAba] = useState<'extratos' | 'conta' | 'operacoes' | 'pagamentos' | 'maquinas'>('conta');
   // caminhão aberto: o mesmo na conta corrente e nas operações
   const [caminhao, setCaminhao] = useState<string | null>(null);
   return (
     <>
       <header className="topo">
-        <strong>Custos da colheita · Fretes</strong>
+        <strong>Custos da colheita</strong>
         <nav>
           {/* no celular as abas vão para o rodapé, com o nome curto */}
           <button className={aba === 'conta' ? 'ativa' : ''} onClick={() => setAba('conta')}><span className="icone" aria-hidden>≡</span><span>Conta<span className="longo"> corrente</span></span></button>
           <button className={aba === 'operacoes' ? 'ativa' : ''} onClick={() => setAba('operacoes')}><span className="icone" aria-hidden>✎</span><span>Operações</span></button>
           <button className={aba === 'extratos' ? 'ativa' : ''} onClick={() => setAba('extratos')}><span className="icone" aria-hidden>☰</span><span>Extratos<span className="longo"> (consulta)</span></span></button>
           <button className={aba === 'pagamentos' ? 'ativa' : ''} onClick={() => setAba('pagamentos')}><span className="icone" aria-hidden>$</span><span><span className="longo">Notas e p</span><span className="curto">P</span>agamentos</span></button>
+          <button className={aba === 'maquinas' ? 'ativa' : ''} onClick={() => setAba('maquinas')}><span className="icone" aria-hidden>⚙</span><span>Máquinas</span></button>
         </nav>
         <span className="mudo usuario">
           {usuario.email} · <button className="link" onClick={() => signOut(obterFirebase().auth)}>sair</button>
@@ -154,6 +156,8 @@ function Principal({ usuario }: { usuario: User }) {
           <p className="cartao erro">{erro}</p>
         ) : !dados ? (
           <p className="carregando">Carregando os dados…</p>
+        ) : aba === 'maquinas' ? (
+          <Maquinas dados={dados} usuario={usuario.email ?? ''} />
         ) : aba === 'extratos' ? (
           <Extratos dados={dados} />
         ) : aba === 'operacoes' ? (

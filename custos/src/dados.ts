@@ -4,7 +4,8 @@ import { obterFirebase } from '../../src/firebase';
 import { FAZENDA_ID } from '../../src/firebaseConfig';
 import { deDocumento } from '../../src/repositorioFirestore';
 import { chaveMotorista, type LancamentoConta, type PagamentoFrete } from '../../src/extratoFrete';
-import type { Carga, Talhao, Veiculo } from '../../src/tipos';
+import type { Amostra, AmostraColheita, Carga, Coleta, Talhao, Veiculo } from '../../src/tipos';
+import type { ConfigMaquinas, FormaColher } from '../../src/custoMaquinas';
 
 /**
  * Dados do app de custos, direto do Firestore do Silagem MS: cargas, talhões e veículos (leitura), os
@@ -48,15 +49,22 @@ export interface DadosCustos {
   porPlaca: Record<string, Partial<DadosBancariosMotorista>>;
   /** Descontos e acréscimos lançados à mão na conta corrente (fazendas/<id>/pagamento/conta). */
   lancamentosConta: LancamentoConta[];
+  /** Para a área colhida de cada talhão (máquinas). */
+  coletas: Coleta[];
+  amostras: Amostra[];
+  amostrasColheita: AmostraColheita[];
+  /** Forma de colher por dia e faturas pagas das máquinas (fazendas/<id>/pagamento/maquinas). */
+  maquinas: ConfigMaquinas;
 }
 
-const COLECOES = ['cargas', 'talhoes', 'veiculos', 'pagamentosFrete'] as const;
+const COLECOES = ['cargas', 'talhoes', 'veiculos', 'pagamentosFrete', 'coletas', 'amostras', 'amostrasColheita'] as const;
 
 export function useDadosCustos(ativo: boolean): { dados: DadosCustos | null; erro: string } {
   const [partes, setPartes] = useState<Partial<Record<(typeof COLECOES)[number], unknown[]>>>({});
   const [bancarios, setBancarios] = useState<DadosCustos['bancarios'] | null>(null);
   const [porPlaca, setPorPlaca] = useState<DadosCustos['porPlaca'] | null>(null);
   const [lancamentosConta, setLancamentosConta] = useState<LancamentoConta[] | null>(null);
+  const [maquinas, setMaquinas] = useState<ConfigMaquinas | null>(null);
   const [erro, setErro] = useState('');
   useEffect(() => {
     if (!ativo) return;
@@ -80,10 +88,15 @@ export function useDadosCustos(ativo: boolean): { dados: DadosCustos | null; err
         (s) => setLancamentosConta(Object.entries((s.get('lancamentos') as Record<string, Omit<LancamentoConta, 'id'>>) ?? {}).map(([id, l]) => ({ ...l, id }))),
         falha('lançamentos da conta'),
       ),
+      onSnapshot(
+        doc(firestore, 'fazendas', FAZENDA_ID, 'pagamento', 'maquinas'),
+        (s) => setMaquinas({ formas: (s.get('formas') as ConfigMaquinas['formas']) ?? {}, pagas: (s.get('pagas') as ConfigMaquinas['pagas']) ?? {} }),
+        falha('custos das máquinas'),
+      ),
     );
     return () => paradas.forEach((p) => p());
   }, [ativo]);
-  const completo = COLECOES.every((c) => partes[c]) && bancarios && porPlaca && lancamentosConta;
+  const completo = COLECOES.every((c) => partes[c]) && bancarios && porPlaca && lancamentosConta && maquinas;
   return {
     dados: completo
       ? {
@@ -94,6 +107,10 @@ export function useDadosCustos(ativo: boolean): { dados: DadosCustos | null; err
           bancarios: bancarios!,
           porPlaca: porPlaca!,
           lancamentosConta: lancamentosConta!,
+          coletas: partes.coletas as Coleta[],
+          amostras: partes.amostras as Amostra[],
+          amostrasColheita: partes.amostrasColheita as AmostraColheita[],
+          maquinas: maquinas!,
         }
       : null,
     erro,
@@ -192,4 +209,21 @@ export async function salvarLancamentoConta(l: Omit<LancamentoConta, 'id'>, quem
 export async function excluirLancamentoConta(id: string): Promise<void> {
   const { firestore } = obterFirebase();
   await updateDoc(doc(firestore, 'fazendas', FAZENDA_ID, 'pagamento', 'conta'), { [`lancamentos.${id}`]: deleteField() });
+}
+/** Forma de colher do talhão em cada dia (null apaga). */
+export async function salvarFormasColher(talhaoId: string, porDia: Record<string, FormaColher | null>): Promise<void> {
+  const { firestore } = obterFirebase();
+  const campos: Record<string, unknown> = { atualizadoEm: new Date().toISOString() };
+  for (const [dia, f] of Object.entries(porDia)) campos[`formas.${talhaoId}.${dia}`] = f ?? deleteField();
+  const ref = doc(firestore, 'fazendas', FAZENDA_ID, 'pagamento', 'maquinas');
+  if (!(await getDoc(ref)).exists()) await setDoc(ref, { formas: {}, pagas: {} });
+  await updateDoc(ref, campos);
+}
+
+/** Fatura das máquinas do talhão paga (null desfaz). */
+export async function salvarFaturaPaga(talhaoId: string, paga: ConfigMaquinas['pagas'][string] | null, quem: string): Promise<void> {
+  const { firestore } = obterFirebase();
+  const ref = doc(firestore, 'fazendas', FAZENDA_ID, 'pagamento', 'maquinas');
+  if (!(await getDoc(ref)).exists()) await setDoc(ref, { formas: {}, pagas: {} });
+  await updateDoc(ref, { [`pagas.${talhaoId}`]: paga ? { ...paga, registradoPor: quem, registradoEm: new Date().toISOString() } : deleteField() });
 }
