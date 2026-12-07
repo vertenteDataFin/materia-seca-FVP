@@ -1080,6 +1080,9 @@ function ContaDoCaminhao({ dados, titular, placas, linhas, abertos, usuario, mod
         <SecaoConta chave="aberto" num={3} titulo="Saldos em aberto">
           <EmAberto dados={dados} titular={titular} linhas={linhas} abertos={abertos} marcas={marcas} destaque={destaque} aoDestacar={setDestaque} />
         </SecaoConta>
+        <SecaoConta chave="banco" num={4} titulo="Dados para o pagamento" resumo={bancoDe(dados, titular).cadastrado ? undefined : 'não cadastrados'}>
+          <FormBanco key={titular} dados={dados} motorista={titular} />
+        </SecaoConta>
       </div>
     );
   }
