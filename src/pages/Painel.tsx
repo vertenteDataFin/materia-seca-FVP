@@ -5,7 +5,7 @@ import { amostrasPorColeta, ultimaColetaPorTalhao, useDados } from '../dados';
 import { estimativaTalhao, resumoColeta, statusMS, type ResumoColeta } from '../calc';
 import { compararNomes, type Coleta, type Talhao } from '../tipos';
 import { Bolinha, Indicador } from '../components';
-import { fmt, fmtData } from '../util';
+import { fmt, fmtData, hoje } from '../util';
 import { useParametros } from '../parametros';
 import { nomeComSigla } from '../MapaTalhoes';
 import { COR_SEMAFORO, semaforoDe, type Semaforo } from '../semaforo';
@@ -15,6 +15,7 @@ import {
   progressoColheita,
   resultadoColheita,
   resumoColheita,
+  previsaoFimColheita,
   textoProgresso,
   tituloProgresso,
   type AndamentoTalhao,
@@ -158,6 +159,7 @@ export default function Painel() {
   const volumeFazenda = silagemTHa == null ? null : volumeTotal + (silagemTHa * areaSemMV * 1000) / parametros.densidadeKgM3;
   const pctAmostrada = areaTotal > 0 ? (areaComMV / areaTotal) * 100 : null;
   const pctColhidoFazenda = areaTotal > 0 ? (colheita.areaColhidaHa / areaTotal) * 100 : null;
+  const previsao = previsaoFimColheita(areaTotal, colheita.areaColhidaHa, dados.cargas, hoje());
   const contagem: Record<Semaforo, number> = { verde: 0, amarelo: 0, vermelho: 0 };
   for (const l of linhas) contagem[semaforoDe(statusMS(l.r?.msPct ?? null, parametros))]++;
   const capins = [...new Set(dados.talhoes.map((t) => t.capim).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
@@ -324,6 +326,13 @@ export default function Painel() {
                 <Indicador rotulo="Colhido" valor={fmt(pctColhidoFazenda, pctColhidoFazenda != null && pctColhidoFazenda < 10 ? 1 : 0)} unidade="% da área" />
               </div>
               <div className="kpi-ha"><Indicador rotulo="Ritmo" valor={fmt(colheita.ritmoTdia, 0)} unidade="t/dia" /></div>
+              <div className="kpi-ha">
+                <Indicador
+                  rotulo="Término previsto"
+                  valor={previsao ? fmtData(previsao.data).slice(0, 5) : '—'}
+                  unidade={previsao ? `~${previsao.dias} dia${previsao.dias === 1 ? '' : 's'} · faltam ${fmt(previsao.faltamHa, 0)} ha` : pctColhidoFazenda != null && pctColhidoFazenda >= 99.9 ? 'colheita concluída' : ''}
+                />
+              </div>
               <Indicador rotulo="Matéria natural entregue" valor={fmt(colheita.tMV)} unidade="t" />
               <Indicador rotulo="Matéria seca entregue" valor={fmt(colheita.tMS)} unidade="t" />
               <Indicador rotulo="MS da colheita" valor={fmt(colheita.msColheitaPct)} unidade="% (caminhões)" />
@@ -335,6 +344,12 @@ export default function Painel() {
               {colheita.pendentes > 0 && <> · <strong>{colheita.pendentes} aguardando pesagem</strong></>}. A MS da colheita vem dos caminhões amostrados
               (média do talhão no dia da carga); só na falta deles, da amostragem de campo. A matéria natural por hectare vem sempre da amostragem de campo.
               Talhão com colheita finalizada conta a área toda.
+              {previsao && (
+                <>
+                  {' '}<strong>Término previsto em {fmtData(previsao.data)}</strong>: faltam {fmt(previsao.faltamHa, 1)} ha de {fmt(areaTotal, 1)} ha, no ritmo de{' '}
+                  {fmt(previsao.haPorDia, 1)} ha por dia corrido (área colhida ÷ dias desde a primeira carga, com os dias parados); muda conforme o ritmo.
+                </>
+              )}
               {colheita.semReferencia > 0 && <> {colheita.semReferencia} talhão(ões) com carga sem amostragem de campo ficam fora da área colhida.</>}
             </p>
           </>

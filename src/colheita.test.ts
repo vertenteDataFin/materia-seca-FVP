@@ -252,3 +252,18 @@ describe('colheita', () => {
     expect(sugestoes([carga('a', 'x', null, null, { placa: 'ABC' }), carga('b', 'x', null, null, { placa: 'XYZ' }), carga('c', 'x', null, null, { placa: 'XYZ' })], 'placa')).toEqual(['XYZ', 'ABC']);
   });
 });
+
+import { previsaoFimColheita } from './colheita';
+
+describe('previsão de término da colheita', () => {
+  const c = (dia: string) => ({ id: dia, talhaoId: 't', saidaEm: `${dia}T10:00`, pesoBrutoKg: 20000, taraKg: 10000 }) as Carga;
+  it('área que falta ÷ ha por dia corrido, a partir do último dia com carga (ou de hoje)', () => {
+    // 20 ha em 10 dias corridos (17 a 26/11) = 2 ha/dia; faltam 30 ha = 15 dias
+    const cargas = [c('2026-11-17'), c('2026-11-20'), c('2026-11-26')];
+    expect(previsaoFimColheita(50, 20, cargas, '2026-11-26')).toEqual({ data: '2026-12-11', dias: 15, haPorDia: 2, faltamHa: 30 });
+    // sem carga há dias: conta a partir de hoje
+    expect(previsaoFimColheita(50, 20, cargas, '2026-12-01')?.data).toBe('2026-12-16');
+    expect(previsaoFimColheita(50, 50, cargas, '2026-12-01')).toBeNull();
+    expect(previsaoFimColheita(50, 0, [], '2026-12-01')).toBeNull();
+  });
+});

@@ -486,6 +486,34 @@ export function resumoColheita(
   };
 }
 
+export interface PrevisaoFimColheita {
+  /** Data estimada para terminar a colheita (AAAA-MM-DD). */
+  data: string;
+  /** Dias corridos que faltam, contados do último dia com carga (ou de hoje, se já passou). */
+  dias: number;
+  /** Ritmo em hectares por dia corrido (domingos e dias parados entram na conta). */
+  haPorDia: number;
+  faltamHa: number;
+}
+
+/**
+ * Previsão de término da colheita da fazenda: área que falta ÷ ritmo em ha por dia corrido, do primeiro ao último dia
+ * com carga pesada (assim os dias parados já entram no ritmo). null sem colheita ou com tudo colhido.
+ */
+export function previsaoFimColheita(areaTotalHa: number, areaColhidaHa: number, cargas: Carga[], hojeIso: string): PrevisaoFimColheita | null {
+  const dias = [...new Set(cargas.filter(cargaPesada).map((c) => c.saidaEm.slice(0, 10)))].sort();
+  const faltamHa = areaTotalHa - areaColhidaHa;
+  if (!dias.length || !(areaColhidaHa > 0) || faltamHa <= 0.05) return null;
+  const corridos = Math.round((Date.parse(dias[dias.length - 1]) - Date.parse(dias[0])) / 86_400_000) + 1;
+  const haPorDia = areaColhidaHa / corridos;
+  const n = Math.ceil(faltamHa / haPorDia);
+  const base = dias[dias.length - 1] > hojeIso ? dias[dias.length - 1] : hojeIso;
+  const d = new Date(`${base}T12:00:00`);
+  d.setDate(d.getDate() + n);
+  const data = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  return { data, dias: n, haPorDia, faltamHa };
+}
+
 /** Placas e silos já usados (para sugerir ao digitar), do mais usado ao menos. */
 export function sugestoes(cargas: Carga[], campo: 'placa' | 'silo'): string[] {
   const n = new Map<string, number>();
