@@ -267,5 +267,109 @@ button.marca.ativa { outline: 2px solid #e0a100; outline-offset: 1px; }
 .explicacao-erro .resultado { font-weight: 700; }
 .explicacao-erro .motivo { padding-left: 0.6rem; }
 .explicacao-erro .espaco { height: 0.35rem; }
+/* nomes das abas: o curto só no celular */
+.topo nav .curto, .topo nav .icone { display: none; }
+
+/* ===================== celular ===================== */
+@media (max-width: 700px) {
+  main { padding: 0.5rem 0.5rem calc(4.6rem + env(safe-area-inset-bottom)); }
+  .topo { padding: 0.55rem 0.8rem; gap: 0.2rem 0.8rem; }
+  .topo > strong { font-size: 0.95rem; }
+  .topo .usuario { font-size: 0.72rem; }
+  /* abas no rodapé, como no app de amostragem */
+  .topo nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.2rem; background: var(--verde); padding: 0.3rem 0.3rem calc(0.3rem + env(safe-area-inset-bottom)); box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.18); }
+  .topo nav button { border: none; display: grid; justify-items: center; gap: 0.05rem; padding: 0.3rem 0.1rem; font-size: 0.74rem; line-height: 1.1; border-radius: 10px; }
+  .topo nav .icone { display: block; font-size: 1.15rem; line-height: 1; }
+  .topo nav .longo { display: none; }
+  .topo nav .curto { display: inline; }
+  .cartao { padding: 0.75rem 0.65rem; border-radius: 10px; }
+  .cartao h2 { font-size: 1.2rem; }
+  .dica.longa { display: none; }
+  input[type='date'] { min-width: 9.8rem; }
+  button { min-height: 2.4rem; }
+  button.link, button.marca { min-height: 0; }
+
+  /* listas viram cartões (sem cabeçalho de tabela) */
+  .tabela.contas, .tabela.extratos, .tabela.pagamentos, .tabela.livro,
+  .tabela.contas > tbody, .tabela.extratos > tbody, .tabela.pagamentos > tbody, .tabela.livro > tbody,
+  .tabela.contas > tfoot, .tabela.extratos > tfoot, .tabela.pagamentos > tfoot { display: block; }
+  .tabela.contas > thead, .tabela.extratos > thead, .tabela.pagamentos > thead, .tabela.livro > thead { display: none; }
+  .tabela.contas > tbody > tr.clicavel, .tabela.extratos > tbody > tr.clicavel, .tabela.pagamentos > tbody > tr.clicavel {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.15rem 0.7rem; align-items: center; padding: 0.6rem 0.35rem; border-bottom: 1px solid var(--borda);
+  }
+  .tabela.contas > tbody > tr.clicavel > td, .tabela.extratos > tbody > tr.clicavel > td, .tabela.pagamentos > tbody > tr.clicavel > td { display: block; border: none; padding: 0; white-space: normal; }
+  .tabela.contas > tbody > tr.clicavel::after, .tabela.extratos > tbody > tr.clicavel::after, .tabela.pagamentos > tbody > tr.clicavel::after { content: none; }
+  tr.detalhe { display: block; }
+  tr.detalhe > td { display: block; padding: 0.45rem 0.3rem 0.7rem; border-bottom: 2px solid var(--verde); }
+  .tabela.contas > tfoot > tr, .tabela.extratos > tfoot > tr { display: flex; justify-content: space-between; gap: 0.6rem; padding: 0.55rem 0.35rem; }
+  .tabela.contas > tfoot td, .tabela.extratos > tfoot td { border: none; padding: 0; }
+
+  /* conta corrente: motorista e caminhão à esquerda, saldo à direita, o que está em aberto embaixo */
+  .tabela.contas > tbody > tr.clicavel > td:nth-child(1) { grid-area: 1 / 1; }
+  .tabela.contas > tbody > tr.clicavel > td:nth-child(2) { display: block; grid-area: 2 / 1; font-size: 0.82rem; color: var(--mudo); }
+  .tabela.contas > tbody > tr.clicavel > td:nth-child(5) { grid-area: 1 / 2 / 3 / 3; text-align: right; }
+  .tabela.contas > tbody > tr.clicavel > td:nth-child(6) { grid-area: 3 / 1 / 4 / 3; }
+  .tabela.contas > tbody > tr.clicavel > td:nth-child(6) .mudo { display: none; }
+  .tabela.contas > tfoot td:nth-child(n + 2):not(:nth-child(5)) { display: none; }
+
+  /* extratos (consulta) */
+  .tabela.extratos > tbody > tr.clicavel > td:nth-child(1) { grid-area: 1 / 1; }
+  .tabela.extratos > tbody > tr.clicavel > td:nth-child(2) { display: block; grid-area: 2 / 1; font-size: 0.82rem; color: var(--mudo); }
+  .tabela.extratos > tbody > tr.clicavel > td:nth-child(3), .tabela.extratos > tbody > tr.clicavel > td:nth-child(4), .tabela.extratos > tbody > tr.clicavel > td:nth-child(5) { display: none; }
+  .tabela.extratos > tbody > tr.clicavel > td:nth-child(6) { grid-area: 1 / 2 / 3 / 3; text-align: right; }
+  .tabela.extratos > tbody > tr.clicavel > td:nth-child(7) { grid-area: 3 / 1 / 4 / 3; }
+  .tabela.extratos > tfoot td:nth-child(n + 2):not(:nth-child(6)) { display: none; }
+
+  /* notas e pagamentos */
+  .tabela.pagamentos > tbody > tr.clicavel > td:nth-child(1) { grid-area: 1 / 1; }
+  .tabela.pagamentos > tbody > tr.clicavel > td:nth-child(2) { display: block; grid-area: 2 / 1; font-size: 0.82rem; color: var(--mudo); }
+  .tabela.pagamentos > tbody > tr.clicavel > td:nth-child(2)::before { content: 'cargas de '; }
+  .tabela.pagamentos > tbody > tr.clicavel > td:nth-child(4) { grid-area: 1 / 2; text-align: right; font-weight: 600; }
+  .tabela.pagamentos > tbody > tr.clicavel > td:nth-child(5) { grid-area: 2 / 2; text-align: right; font-size: 0.82rem; color: var(--mudo); }
+  .tabela.pagamentos > tbody > tr.clicavel > td:nth-child(5)::before { content: 'pago '; }
+  .tabela.pagamentos > tbody > tr.clicavel > td:nth-child(3) { grid-area: 3 / 1 / 4 / 3; margin-top: 0.2rem; }
+  .tabela.pagamentos > tbody > tr.clicavel > td:nth-child(6) { grid-area: 4 / 1 / 5 / 3; text-align: left; font-size: 0.85rem; }
+  .tabela.pagamentos .situacao, .tabela.contas .situacao, .tabela.extratos .situacao { white-space: normal; }
+  /* cartão selecionado: fundo inteiro, sem manchas por célula */
+  tr.clicavel:hover td { background: transparent; }
+  .tabela > tbody > tr.clicavel:hover, .tabela > tbody > tr.clicavel:active { background: #f7faf3; }
+  /* nada do extrato aberto passa da tela: tabelas internas rolam para o lado */
+  .extrato { grid-template-columns: minmax(0, 1fr); }
+  .extrato .tabela.compacta { display: block; overflow-x: auto; }
+  .extrato > .tabela.compacta th:nth-child(4), .extrato > .tabela.compacta td:nth-child(4) { display: none; }
+  tr.detalhe > td > * { max-width: 100%; }
+  .resumo-aberto .nota-em-aberto { flex-wrap: wrap; }
+  .resumo-aberto .nota-em-aberto > span { flex-basis: 100%; }
+  .resumo-aberto .nota-em-aberto > strong { margin-left: auto; }
+
+  /* extrato corrido: cada lançamento um cartão (data | lançamento | valor, com o saldo embaixo do valor) */
+  .secao-conta { padding: 0.6rem 0.55rem; }
+  .livro-rolagem { overflow: visible; max-width: none; border: none !important; }
+  .tabela.livro > tbody > tr { display: grid; grid-template-columns: 2.7rem minmax(0, 1fr) auto; gap: 0.1rem 0.5rem; padding: 0.5rem 0.35rem; border-bottom: 1px solid var(--borda); }
+  .tabela.livro > tbody > tr > td { display: block; border: none; padding: 0; background: transparent !important; min-width: 0 !important; box-shadow: none !important; }
+  .tabela.livro > tbody > tr > td:nth-child(1) { grid-area: 1 / 1 / 3 / 2; font-size: 0.8rem; }
+  .tabela.livro > tbody > tr > td:nth-child(2) { grid-area: 1 / 2 / 3 / 3; font-size: 0.9rem; }
+  .tabela.livro > tbody > tr > td:nth-child(3), .tabela.livro > tbody > tr > td:nth-child(4) { grid-area: 1 / 3; font-weight: 600; }
+  .tabela.livro > tbody > tr > td:nth-child(3):empty, .tabela.livro > tbody > tr > td:nth-child(4):empty { display: none; }
+  .tabela.livro > tbody > tr > td:nth-child(5) { grid-area: 2 / 3; font-size: 0.75rem; color: var(--mudo); }
+  .tabela.livro > tbody > tr > td:nth-child(5):not(:empty)::before { content: 'saldo '; }
+  .tabela.livro .marcas { margin-left: 0.2rem; }
+  .tabela.livro tr.l-pagamento { background: #f3f8ef; }
+  .tabela.livro tr.informativa { background: #fafafa; }
+  .tabela.livro tr.l-ajuste { background: #fdf1ef; }
+  .tabela.livro tr.agendado { background: #eaf3ff; box-shadow: inset 4px 0 0 #2f7fd8; }
+  .tabela.livro tr.destacada { background: #fff6d6; }
+  .tabela.livro tr.agendado td:nth-child(2) { grid-column: 2 / 4; }
+
+  /* fechamentos e cargas */
+  .grupo-cargas { padding: 0.35rem 0.45rem; }
+  .grupo-cargas table { font-size: 0.8rem; }
+  .resumo-aberto, .conta { max-width: none; }
+  .nota-aberta h4 { font-size: 0.9rem; line-height: 1.5; }
+  .fluxo-pagamento { padding: 0.55rem; }
+  .etapa { padding: 0.6rem; }
+  .novo-lancamento > label { flex: 1 1 9rem; }
+  .novo-lancamento input.numero { width: 100%; }
+}
 .tabela.livro button.excluir { margin-left: 0.4rem; font-size: 1.1rem; line-height: 1; text-decoration: none; }
 .tabela.contas td .situacao { margin: 0.1rem 0.2rem 0.1rem 0; }

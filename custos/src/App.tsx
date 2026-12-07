@@ -135,10 +135,11 @@ function Principal({ usuario }: { usuario: User }) {
       <header className="topo">
         <strong>Custos da colheita · Fretes</strong>
         <nav>
-          <button className={aba === 'conta' ? 'ativa' : ''} onClick={() => setAba('conta')}>Conta corrente</button>
-          <button className={aba === 'operacoes' ? 'ativa' : ''} onClick={() => setAba('operacoes')}>Operações</button>
-          <button className={aba === 'extratos' ? 'ativa' : ''} onClick={() => setAba('extratos')}>Extratos (consulta)</button>
-          <button className={aba === 'pagamentos' ? 'ativa' : ''} onClick={() => setAba('pagamentos')}>Notas e pagamentos</button>
+          {/* no celular as abas vão para o rodapé, com o nome curto */}
+          <button className={aba === 'conta' ? 'ativa' : ''} onClick={() => setAba('conta')}><span className="icone" aria-hidden>≡</span><span>Conta<span className="longo"> corrente</span></span></button>
+          <button className={aba === 'operacoes' ? 'ativa' : ''} onClick={() => setAba('operacoes')}><span className="icone" aria-hidden>✎</span><span>Operações</span></button>
+          <button className={aba === 'extratos' ? 'ativa' : ''} onClick={() => setAba('extratos')}><span className="icone" aria-hidden>☰</span><span>Extratos<span className="longo"> (consulta)</span></span></button>
+          <button className={aba === 'pagamentos' ? 'ativa' : ''} onClick={() => setAba('pagamentos')}><span className="icone" aria-hidden>$</span><span><span className="longo">Notas e p</span><span className="curto">P</span>agamentos</span></button>
         </nav>
         <span className="mudo usuario">
           {usuario.email} · <button className="link" onClick={() => signOut(obterFirebase().auth)}>sair</button>
@@ -302,7 +303,7 @@ export function Extratos({ dados: todos }: { dados: DadosCustos }) {
         {extratos.length > 0 && <button onClick={pdfDeTodos} disabled={gerando}>{gerando ? 'Gerando…' : 'PDF de todos'}</button>}
       </div>
       {campos}
-      <p className="dica">
+      <p className="dica longa">
         Frete por tonelada pelo trecho do talhão até as trincheiras: até 10 km {real(TAXAS_PADRAO.ate10km)}; mais de 10 km {real(TAXAS_PADRAO.acima10km)}. Só consulta do
         período: o fechamento, a nota fiscal e o pagamento são feitos na aba <strong>Conta corrente</strong>.
       </p>
@@ -849,7 +850,7 @@ export function Pagamentos({ dados, usuario }: { dados: DadosCustos; usuario: st
   return (
     <section className="cartao">
       <div className="cabecalho"><h2>Notas e pagamentos</h2></div>
-      <p className="dica">
+      <p className="dica longa">
         Cada extrato informado aguarda a nota fiscal do motorista e depois o pagamento. Depois de pago, a diferença é recalculada com os dados de hoje (faixa certa de cada
         talhão e cargas corrigidas): o que foi pago a mais é descontado no próximo extrato, com o motivo.
         {aguardando > 0 && <strong> {aguardando} aguardando nota ou pagamento.</strong>}
@@ -857,7 +858,7 @@ export function Pagamentos({ dados, usuario }: { dados: DadosCustos; usuario: st
       {!lista.length ? (
         <p className="vazio">Nenhum lançamento ainda.</p>
       ) : (
-        <table className="tabela">
+        <table className="tabela pagamentos">
           <thead><tr><th>Motorista</th><th>Cargas de</th><th>Situação</th><th className="n">Combinado (nota)</th><th className="n">Pago</th><th className="n">Diferença</th></tr></thead>
           <tbody>
             {lista.map(({ p, x }) => {
@@ -977,7 +978,7 @@ export function ContaCorrente({ dados, usuario, modo, aberto, setAberto }: {
     <section className="cartao">
       <div className="cabecalho"><h2>{operacoes ? 'Operações por caminhão' : 'Conta corrente por caminhão'}</h2></div>
       {operacoes ? (
-        <p className="dica">
+        <p className="dica longa">
           Abra o caminhão para lançar <strong>descontos e acréscimos</strong>, acompanhar as <strong>notas em aberto</strong> (nota fiscal e pagamento), fazer o
           <strong> novo fechamento</strong> e conferir os <strong>dados para o pagamento</strong>. O extrato e as cargas ficam na aba Conta corrente.
         </p>
@@ -987,7 +988,7 @@ export function ContaCorrente({ dados, usuario, modo, aberto, setAberto }: {
         {ateEscolhido && <button className="link" onClick={() => setAte('')}>ver tudo</button>}
         <span className="dica">Desde o início da colheita ({fmtData(INICIO_COLHEITA)}){ateEscolhido ? ` até ${fmtData(ateEscolhido)}` : ', com o que já está programado'}.</span>
       </div>}
-      {!operacoes && <p className="dica">
+      {!operacoes && <p className="dica longa">
         Como um extrato de banco: o frete das cargas (com a faixa certa de cada talhão) entra como <strong>crédito</strong>; diesel, descontos e pagamentos feitos saem como
         <strong> débito</strong>. Saldo positivo é o que falta pagar; negativo, o que o motorista recebeu a mais. Abra o caminhão para ver o extrato corrido e quais
         cargas cada fechamento contempla; os lançamentos e o fechamento ficam na aba <strong>Operações</strong>.
