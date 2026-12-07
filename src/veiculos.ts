@@ -25,6 +25,12 @@ export const VEICULOS_INICIAIS: Omit<Veiculo, 'id'>[] = [
 export { PLACAS_CORRIGIDAS, placaCorrigida, veiculoDaPlaca } from './placas';
 import { PLACAS_CORRIGIDAS, placaCorrigida, veiculoDaPlaca } from './placas';
 
+/** Nome do caminhão para mostrar: "Caminhão 1" pelo nº do cadastro; sem nº (placa fora da relação), a placa. */
+export function nomeCaminhao(veiculos: Veiculo[], placa?: string): string {
+  const n = veiculoDaPlaca(veiculos, placa ?? '')?.numero;
+  return n != null ? `Caminhão ${n}` : placa || 'sem placa';
+}
+
 /**
  * Caminhão da carga: pela placa; se a balança não registrou uma placa válida (vazia, "SEM PLACA"),
  * pelo "MOTORISTA N" da observação, que é o nº de cadastro na relação de veículos.

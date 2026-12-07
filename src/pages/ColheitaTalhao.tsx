@@ -17,7 +17,7 @@ import { fmt } from '../util';
 import type { Talhao } from '../tipos';
 import { peFdnDaAmostra, rotuloPeFdn, textoPeFdn, useConfigFdn } from '../fdn';
 import { PercentuaisPenn } from '../PennState';
-import { veiculoDaPlaca } from '../veiculos';
+import { nomeCaminhao, veiculoDaPlaca } from '../veiculos';
 
 const MAX_CARGAS = 10;
 
@@ -119,10 +119,10 @@ export default function ColheitaTalhao({ talhao: t }: { talhao: Talhao }) {
                   return (
                     <tr key={x.id}>
                       <td className="nome-talhao largo-cel">
-                        <strong className="sem-quebra">{x.codigo ?? x.placa}</strong>
+                        <strong className="sem-quebra">{x.codigo ?? nomeCaminhao(dados?.veiculos ?? [], x.placa)}</strong>
                         <div className="mudo">
                           <small>
-                            {fmtSaida(x.coletadaEm)} · {x.placa}
+                            {fmtSaida(x.coletadaEm)}{x.codigo ? ` · ${nomeCaminhao(dados?.veiculos ?? [], x.placa)}` : ''}
                             {x.motorista && <span className="oculta-cel"> · {x.motorista}</span>}
                           </small>
                         </div>

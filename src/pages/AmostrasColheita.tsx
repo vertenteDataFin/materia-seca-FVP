@@ -11,7 +11,7 @@ import type { AmostraColheita } from '../tipos';
 import { faltaPeFdn, peFdnDaAmostra, rotuloPeFdn, textoFonteFdn, textoPeFdn, useConfigFdn } from '../fdn';
 import { LegendaPenn, PctPeneira, PercentuaisPenn } from '../PennState';
 import { compartilharOuBaixarImagem, gerarImagemAmostra } from '../imagemAmostraColheita';
-import { veiculoDaPlaca } from '../veiculos';
+import { nomeCaminhao, veiculoDaPlaca } from '../veiculos';
 import { nomeComSigla } from '../nomes';
 import { BotaoFoto, MAX_FOTOS, MiniaturasFotos } from '../FotosAmostraMilho';
 import { DIAS_FOTO, excluirFotosDaAmostra, imagemDaFoto, useFotosMilho } from '../fotosMilho';
@@ -34,6 +34,8 @@ export default function AmostrasColheitaCard({ destaque }: { destaque: string | 
   // nome curto, como no mapa ("TL 21 - Conf"), para a linha do celular caber
   const curtos = new Map(dados.talhoes.map((t) => [t.id, nomeComSigla(t.nome, t.fazenda)]));
   const nomeCurtoTalhao = (id: string) => curtos.get(id) ?? 'talhão removido';
+  // o caminhão pelo nº do cadastro ("Caminhão 1"), não pela placa
+  const caminhao = (placa: string) => nomeCaminhao(dados.veiculos, placa);
   // Um dia por vez: o escolhido; senão o da amostra em destaque; senão o mais recente.
   const porDia = new Map<string, number>();
   for (const a of dados.amostrasColheita) porDia.set(a.coletadaEm.slice(0, 10), (porDia.get(a.coletadaEm.slice(0, 10)) ?? 0) + 1);
@@ -86,8 +88,8 @@ export default function AmostrasColheitaCard({ destaque }: { destaque: string | 
                     onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); alternar(); } }}
                   >
                     <td className="nome-talhao largo-cel">
-                      <strong>{a.codigo ?? a.placa}</strong> <span className="mudo"><small>{fmtSaida(a.coletadaEm)}</small></span>
-                      <div className="mudo linha-detalhe"><small>{a.codigo ? a.placa : ''}<span className="so-cel-inline">{a.codigo ? ' · ' : ''}{nomeCurtoTalhao(a.talhaoId)} → {a.silo}</span></small></div>
+                      <strong>{a.codigo ?? caminhao(a.placa)}</strong> <span className="mudo"><small>{fmtSaida(a.coletadaEm)}</small></span>
+                      <div className="mudo linha-detalhe"><small>{a.codigo ? caminhao(a.placa) : ''}<span className="so-cel-inline">{a.codigo ? ' · ' : ''}{nomeCurtoTalhao(a.talhaoId)} → {a.silo}</span></small></div>
                       {ps && (
                         <div className="so-cel linha-penn">
                           <small className="mudo">Penn </small>
@@ -141,7 +143,7 @@ function EdicaoAmostra({ a, talhao, podeExcluir, capim }: { a: AmostraColheita; 
       const imagens = await Promise.all(fotos.slice(0, MAX_FOTOS).map((f) => imagemDaFoto(f.dataUrl)));
       const blob = await gerarImagemAmostra({ amostra: a, talhao, capim, pe, pef: cfgFdn.pef, numeroCaminhao: veiculoDaPlaca(dados?.veiculos ?? [], a.placa)?.numero ?? null }, imagens);
       const nome = `coleta-${(a.codigo ?? a.placa).replace(/[^\w-]+/g, '_')}.png`;
-      await compartilharOuBaixarImagem(blob, nome, `Amostra ${a.codigo ?? a.placa}`);
+      await compartilharOuBaixarImagem(blob, nome, `Amostra ${a.codigo ?? nomeCaminhao(dados?.veiculos ?? [], a.placa)}`);
     } catch (e) {
       alert(`Não deu para gerar a imagem: ${(e as Error).message}`);
     } finally {
@@ -152,7 +154,7 @@ function EdicaoAmostra({ a, talhao, podeExcluir, capim }: { a: AmostraColheita; 
     <div className="edicao-amostra-colheita">
       <p className="mudo">
         <small>
-          {talhao} → {a.silo} · {a.placa}
+          {talhao} → {a.silo} · {nomeCaminhao(dados?.veiculos ?? [], a.placa)}
           {a.motorista ? ` (${a.motorista})` : ''}
           {a.responsavel ? ` · amostrada por ${a.responsavel}` : ''}
           {a.observacoes ? ` · ${a.observacoes}` : ''}
@@ -214,7 +216,7 @@ function EdicaoAmostra({ a, talhao, podeExcluir, capim }: { a: AmostraColheita; 
           <button
             type="button"
             className="perigo"
-            onClick={() => confirm(`Excluir a amostra ${a.codigo ?? ''} do caminhão ${a.placa} (${fmtSaida(a.coletadaEm)})?`) && (excluirFotosDaAmostra(a.id), excluirAmostraColheita(a.id))}
+            onClick={() => confirm(`Excluir a amostra ${a.codigo ?? ''} do ${nomeCaminhao(dados?.veiculos ?? [], a.placa)} (${fmtSaida(a.coletadaEm)})?`) && (excluirFotosDaAmostra(a.id), excluirAmostraColheita(a.id))}
           >
             Excluir amostra
           </button>

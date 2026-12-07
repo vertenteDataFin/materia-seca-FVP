@@ -10,7 +10,7 @@ import { lancarSeco, resumoColeta, teorMS, UMIDO_PADRAO_G } from '../calc';
 import { CampoNumero } from '../components';
 import { codigoAmostra, pendenteLab, statusColeta } from '../fluxo';
 import { fmt, fmtData } from '../util';
-import { veiculoDaPlaca } from '../veiculos';
+import { nomeCaminhao } from '../veiculos';
 
 interface Grupo {
   c: Coleta;
@@ -138,16 +138,13 @@ export function FilaMS({ destaque, destaqueColheita }: { destaque: string | null
               <div key={a.id} id={`ac-${a.id}`} className={`lab-linha pendente${a.id === destaqueColheita ? ' destaque' : ''}`}>
                 <span>
                   {a.codigo && <><code className="codigo">{a.codigo}</code> </>}
-                  {(() => {
-                    const n = veiculoDaPlaca(dados?.veiculos ?? [], a.placa)?.numero;
-                    return <strong>{n != null ? `Caminhão ${n} · ` : ''}{a.placa}</strong>;
-                  })()}{' '}
+                  <strong>{nomeCaminhao(dados?.veiculos ?? [], a.placa)}</strong>{' '}
                   <span className="mudo"><small>{nomeTalhao(a.talhaoId)} · {fmtSaida(a.coletadaEm)}</small></span>
                 </span>
                 <span className="mv" data-rotulo="Silo">{a.silo}</span>
                 <CampoNumero
                   valor={a.pesoSecoG}
-                  ariaLabel={`Peso seco da amostra do caminhão ${a.placa}`}
+                  ariaLabel={`Peso seco da amostra do ${nomeCaminhao(dados?.veiculos ?? [], a.placa)}`}
                   placeholder="seco (g)"
                   aoSalvar={(v) => atualizarAmostraColheita(a.id, lancarSeco(a, v))}
                 />

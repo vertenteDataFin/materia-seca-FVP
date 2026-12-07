@@ -72,7 +72,7 @@ function desenhar(ctx: CanvasRenderingContext2D, d: DadosImagemAmostra): number 
   // Cabeçalho
   retangulo(ctx, 0, 0, total, 170, 0, COR.verde);
   texto(ctx, 'COLETA DE COLHEITA', MARGEM, 58, 26, '#cfe6cc', 600);
-  texto(ctx, a.codigo ?? a.placa, MARGEM, 128, 60, '#ffffff', 700);
+  texto(ctx, a.codigo ?? (d.numeroCaminhao != null ? `Caminhão ${d.numeroCaminhao}` : a.placa), MARGEM, 128, 60, '#ffffff', 700);
   texto(ctx, 'Silagem MS', total - MARGEM, 58, 26, '#cfe6cc', 600, 'right');
   texto(ctx, fmtSaida(a.coletadaEm), total - MARGEM, 128, 32, '#ffffff', 600, 'right');
 
@@ -85,7 +85,7 @@ function desenhar(ctx: CanvasRenderingContext2D, d: DadosImagemAmostra): number 
     ['Talhão', d.talhao],
     ['Capim', d.capim || '—'],
     ['Silo de destino', a.silo || '—'],
-    [d.numeroCaminhao != null ? 'Caminhão (nº · placa)' : 'Caminhão (placa)', d.numeroCaminhao != null ? `${d.numeroCaminhao} · ${a.placa || '—'}` : a.placa || '—'],
+    ['Caminhão', d.numeroCaminhao != null ? `Caminhão ${d.numeroCaminhao}` : a.placa || '—'],
     ['Motorista', a.motorista || '—'],
     ['Amostrado por', a.responsavel || '—'],
   ];
