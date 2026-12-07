@@ -334,7 +334,6 @@ export default function Painel() {
                 />
               </div>
               <Indicador rotulo="Matéria natural entregue" valor={fmt(colheita.tMV)} unidade="t" />
-              <Indicador rotulo="Matéria seca entregue" valor={fmt(colheita.tMS)} unidade="t" />
               <Indicador rotulo="MS da colheita" valor={fmt(colheita.msColheitaPct)} unidade="% (caminhões)" />
             </div>
             <p className="dica">
