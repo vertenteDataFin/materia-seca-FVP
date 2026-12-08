@@ -188,6 +188,12 @@ export interface LinhaHistoricoArea extends AreaInformada {
   haPeriodo: number | null;
   tPeriodo: number | null;
   tMVhaPeriodo: number | null;
+  /** Matéria seca entregue até o fim do dia (t MS, pela MS de cada carga: caminhões amostrados ou, na falta, o campo); null se faltar MS. */
+  tMSate: number | null;
+  /** Produtividade em matéria seca: MS entregue até a data ÷ área informada (t MS/ha). */
+  tMSha: number | null;
+  /** MS média do que entrou até a data (%), ponderada pelo peso. */
+  msPctAte: number | null;
 }
 
 /** Áreas informadas do talhão, uma por data, em ordem de data (inclui a atual, se for de antes do histórico). */
@@ -234,9 +240,20 @@ export function andamentoTalhao(
   // Área colhida informada pelo setor agrícola: a produtividade real (entregue até aquela data ÷ ha)
   // estende a área com o que entrou depois e refaz a estimativa de produção do talhão.
   const entregueAte = (data: string) => pesadas.filter((c) => c.saidaEm.slice(0, 10) <= data).reduce((s, c) => s + liquidoKg(c)! / 1000, 0);
+  const msEntregueAte = (data: string): number | null => {
+    let s = 0;
+    for (const c of pesadas) {
+      if (c.saidaEm.slice(0, 10) > data) continue;
+      const ms = msDaCarga(c, msColheita, ref);
+      if (ms == null) return null;
+      s += (liquidoKg(c)! / 1000) * (ms / 100);
+    }
+    return s;
+  };
   const historicoArea: LinhaHistoricoArea[] = [];
   for (const a of areasInformadas(talhao)) {
     const tMVate = entregueAte(a.data);
+    const tMSate = tMVate > 0 ? msEntregueAte(a.data) : null;
     const ant = historicoArea[historicoArea.length - 1];
     const haPeriodo = ant ? a.ha - ant.ha : null;
     const tPeriodo = ant ? tMVate - ant.tMVate : null;
@@ -247,6 +264,9 @@ export function andamentoTalhao(
       haPeriodo,
       tPeriodo,
       tMVhaPeriodo: haPeriodo && haPeriodo > 0 && tPeriodo != null ? tPeriodo / haPeriodo : null,
+      tMSate,
+      tMSha: tMSate != null ? tMSate / a.ha : null,
+      msPctAte: tMSate != null && tMVate > 0 ? (tMSate / tMVate) * 100 : null,
     });
   }
   const inf = historicoArea.length ? historicoArea[historicoArea.length - 1] : null;

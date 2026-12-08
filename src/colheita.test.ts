@@ -211,6 +211,18 @@ describe('colheita', () => {
     expect(a.pctColhida).toBeCloseTo(3.5);
     expect(a.producaoEstimadaT).toBeCloseTo(2000); // 20 t/ha × 100 ha
     expect(a.producaoAmostragemT).toBeCloseTo(4000);
+    // MS até a data (sem caminhão amostrado: a do campo, 25%) = 12,5 t MS ÷ 2,5 ha
+    expect(a.historicoArea[0].tMSate).toBeCloseTo(12.5);
+    expect(a.historicoArea[0].tMSha).toBeCloseTo(5);
+    expect(a.historicoArea[0].msPctAte).toBeCloseTo(25);
+    // com caminhão amostrado no dia, vale a MS dele
+    const comCaminhao = andamentoTalhao(
+      { ...talhao, areaColhidaInformada: { ha: 2.5, data: '2026-11-15' } },
+      cargas,
+      ref,
+      msColheitaPorTalhao([{ id: 'm', talhaoId: 't1', coletadaEm: '2026-11-14T08:00', placa: 'X', silo: '', peneira19G: null, peneira8G: null, peneira4G: null, fundoG: null, pesoUmidoG: 100, pesoSecoG: 30 }]).get('t1'),
+    );
+    expect(comCaminhao.historicoArea[0].tMSha).toBeCloseTo(6); // 50 t × 30% ÷ 2,5 ha
 
     // sem amostragem também funciona com a área informada
     const semRef = andamentoTalhao({ ...talhao, areaColhidaInformada: { ha: 2.5, data: '2026-11-15' } }, cargas, null);

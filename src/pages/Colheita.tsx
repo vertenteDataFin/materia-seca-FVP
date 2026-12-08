@@ -568,6 +568,13 @@ function CartaoAndamento({ a, opcoes }: { a: AndamentoTalhao; opcoes: OpcaoRefer
                             <span>
                               <strong>{fmtData(h.data).slice(0, 5)}</strong> · {fmt(h.ha, 1)} ha · {fmt(h.tMVate, 0)} t
                               {h.tMVha != null ? ` = ${fmt(h.tMVha, 1)} t/ha` : ' · sem carga pesada até a data'}
+                              {h.tMSate != null && h.tMSha != null && (
+                                <>
+                                  <br />
+                                  {fmt(h.tMSate, 0)} t MS{h.msPctAte != null ? ` (MS ${fmt(h.msPctAte, 1)}%)` : ''} = <strong>{fmt(h.tMSha, 1)} t MS/ha</strong>
+                                  {a.ref?.tMSha ? <small className="mudo"> · campo {fmt(a.ref.tMSha, 1)}</small> : null}
+                                </>
+                              )}
                               {h.haPeriodo != null && (
                                 <small className="mudo">
                                   <br />
