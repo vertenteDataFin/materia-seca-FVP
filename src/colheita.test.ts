@@ -134,10 +134,14 @@ describe('colheita', () => {
     expect(msDaCarga({ saidaEm: '2026-11-16T07:00' }, msCol, ref)).toBeCloseTo(34); // dia sem caminhão amostrado
     expect(msDaCarga({ saidaEm: '2026-11-16T07:00' }, null, ref)).toBeCloseTo(25); // sem amostragem de colheita
     expect(msDaCarga({ saidaEm: '2026-11-14T07:00', msPct: 40 }, msCol, ref)).toBe(40); // informada na carga
-    // 25 t no dia 14 (32%) + 30 t no dia 15 (38%) = 8 + 11,4 = 19,4 t MS; área = 19,4 ÷ 10 t MS/ha (campo)
+    // 25 t no dia 14 (32%) + 30 t no dia 15 (38%) = 8 + 11,4 = 19,4 t MS;
+    // estimativa: 40 t MN/ha (campo) × 34% (MS dos caminhões) = 13,6 t MS/ha; área = 19,4 ÷ 13,6
     const a = andamentoTalhao(talhao, [carga('k1', '2026-11-14T07:00', 40000, 15000), carga('k2', '2026-11-15T07:00', 45000, 15000)], ref, msCol);
     expect(a.tMS).toBeCloseTo(19.4);
-    expect(a.areaColhidaHa).toBeCloseTo(1.94);
+    expect(a.estimativa).toEqual({ tMVha: 40, msPct: 34, tMSha: 13.6, fonteMS: 'caminhoes' });
+    expect(a.areaColhidaHa).toBeCloseTo(19.4 / 13.6);
+    // sem amostra de caminhão: MS do campo (25% → 10 t MS/ha)
+    expect(andamentoTalhao(talhao, [carga('k1', '2026-11-14T07:00', 40000, 15000)], ref).estimativa).toMatchObject({ msPct: 25, tMSha: 10, fonteMS: 'campo' });
     expect(a.tMVcomMSdoDia).toBeCloseTo(55);
     // dia 16 sem análise: entra com a média do talhão e não conta como "análise do dia"
     const b = andamentoTalhao(talhao, [carga('k1', '2026-11-14T07:00', 40000, 15000), carga('k3', '2026-11-16T07:00', 35000, 15000)], ref, msCol);

@@ -550,7 +550,16 @@ function CartaoAndamento({ a, opcoes }: { a: AndamentoTalhao; opcoes: OpcaoRefer
                       <strong>Estimativa da amostragem de {fmtData(a.ref.data)}:</strong>
                       <br />
                       {fmt(a.ref.tMVha, 1)} t MN/ha
-                      {a.ref.msPct != null ? ` · MS ${fmt(a.ref.msPct, 1)}% (${fmt(a.ref.tMSha, 1)} t MS/ha)` : ' · sem MS aferida'}
+                      {a.estimativa?.fonteMS === 'caminhoes' ? (
+                        <>
+                          {' '}× MS dos caminhões {fmt(a.estimativa.msPct, 1)}% = <strong>{fmt(a.estimativa.tMSha, 1)} t MS/ha</strong>
+                          {a.ref.msPct != null && <small className="mudo"> (no campo: MS {fmt(a.ref.msPct, 1)}%, {fmt(a.ref.tMSha, 1)} t MS/ha)</small>}
+                        </>
+                      ) : a.ref.msPct != null ? (
+                        ` · MS ${fmt(a.ref.msPct, 1)}% (${fmt(a.ref.tMSha, 1)} t MS/ha)`
+                      ) : (
+                        ' · sem MS aferida'
+                      )}
                       {desvio != null && ` · real ${desvio >= 0 ? '+' : ''}${fmt(desvio, 0)}% em relação à estimativa`}
                       {escolhida && <><br /><small>Amostragem escolhida à mão (a automática seria a de {fmtData(automatica?.data ?? '')}).</small></>}
                     </p>
@@ -580,7 +589,7 @@ function CartaoAndamento({ a, opcoes }: { a: AndamentoTalhao; opcoes: OpcaoRefer
                                 <>
                                   <br />
                                   {fmt(h.tMSate, 0)} t MS{h.msPctAte != null ? ` (MS ${fmt(h.msPctAte, 1)}%)` : ''} = <strong>{fmt(h.tMSha, 1)} t MS/ha</strong>
-                                  {a.ref?.tMSha ? <small className="mudo"> · campo {fmt(a.ref.tMSha, 1)}</small> : null}
+                                  {a.estimativa?.tMSha ? <small className="mudo"> · estimativa {fmt(a.estimativa.tMSha, 1)}</small> : null}
                                 </>
                               )}
                               {h.haPeriodo != null && (

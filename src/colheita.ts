@@ -177,6 +177,11 @@ export interface AndamentoTalhao {
   producaoEstimadaT: number | null;
   /** Histórico das áreas informadas (em ordem de data), com a produtividade acumulada e a de cada período. */
   historicoArea: LinhaHistoricoArea[];
+  /**
+   * Estimativa usada para a área pela amostragem: t MN/ha do campo × MS dos caminhões amostrados na colheita
+   * (quando houver; senão a MS do campo). null sem amostragem de referência.
+   */
+  estimativa: { tMVha: number; msPct: number | null; tMSha: number | null; fonteMS: 'caminhoes' | 'campo' | null } | null;
 }
 
 export interface LinhaHistoricoArea extends AreaInformada {
@@ -275,11 +280,16 @@ export function andamentoTalhao(
 
   let areaColhidaHa: number | null = null;
   let fonteArea: AndamentoTalhao['fonteArea'] = null;
+  // MS da estimativa: a dos caminhões amostrados na colheita (o ponto real de corte); sem eles, a do campo
+  const msEst = msColheita ? msColheita.media : ref?.msPct ?? null;
+  const estimativa: AndamentoTalhao['estimativa'] = ref
+    ? { tMVha: ref.tMVha, msPct: msEst, tMSha: msEst != null ? (ref.tMVha * msEst) / 100 : null, fonteMS: msColheita ? 'caminhoes' : ref.msPct != null ? 'campo' : null }
+    : null;
   if (inf) {
     areaColhidaHa = inf.ha + (tMVhaColhido ? (tMV - (tMVateInformada ?? 0)) / tMVhaColhido : 0);
     fonteArea = 'informada';
   } else if (ref) {
-    areaColhidaHa = pesadas.length ? (tMS != null && ref.tMSha ? tMS / ref.tMSha : tMV / ref.tMVha) : 0;
+    areaColhidaHa = pesadas.length ? (tMS != null && estimativa?.tMSha ? tMS / estimativa.tMSha : tMV / ref.tMVha) : 0;
     fonteArea = 'amostragem';
   }
   const pctColhida = areaColhidaHa != null && talhao.areaHa > 0 ? (areaColhidaHa / talhao.areaHa) * 100 : null;
@@ -320,6 +330,7 @@ export function andamentoTalhao(
     finalizada,
     tMVhaReal: talhao.areaHa > 0 && pesadas.length ? tMV / talhao.areaHa : null,
     fonteArea,
+    estimativa,
     informada: inf ? { ha: inf.ha, data: inf.data } : null,
     historicoArea,
     tMVateInformada,
