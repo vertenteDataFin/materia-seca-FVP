@@ -1067,3 +1067,24 @@ tr.linha-grafico-ms > td { padding: 0.5rem 0.5rem 1rem; text-align: left; backgr
   .pedido-acoes { flex-direction: column; align-items: stretch; gap: 0.3rem; }
   .pedido-acoes select { min-width: 7.5rem; }
 }
+
+/* Formação dos silos */
+.links-cabecalho { display: flex; gap: 0.9rem; flex-wrap: wrap; }
+.pagina-silos .cartao.silo .cabecalho-cartao { align-items: baseline; }
+.alertas-silo { margin: 0.6rem 0 0.4rem; padding: 0.5rem 0.8rem 0.5rem 1.6rem; background: #fffaf3; border: 1px solid #efd9b8; border-left: 4px solid #d98b2b; border-radius: 6px; font-size: 0.88rem; }
+.alertas-silo li + li { margin-top: 0.2rem; }
+.ok-silo { color: var(--verde); font-weight: 600; margin: 0.6rem 0 0.4rem; }
+.acoes-silo { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.4rem; }
+.detalhe-silo { margin-top: 0.8rem; }
+.detalhe-silo h3 { font-size: 1rem; margin: 1rem 0 0.4rem; }
+.resumo-silo { padding-left: 1.2rem; font-size: 0.9rem; margin: 0; }
+.resumo-silo li + li { margin-top: 0.2rem; }
+.tabela-silo { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: 0.88rem; }
+.tabela-silo th { text-align: left; font-size: 0.72rem; text-transform: uppercase; color: var(--mudo); border-bottom: 1px solid #dde3d8; padding: 0.35rem 0.4rem; white-space: nowrap; }
+.tabela-silo td { border-bottom: 1px solid #eef1ea; padding: 0.35rem 0.4rem; vertical-align: top; }
+.tabela-silo .n { text-align: right; white-space: nowrap; }
+.tabela-silo td.talhoes { min-width: 9rem; }
+.tabela-silo td.penn { white-space: nowrap; }
+.tabela-silo td.penn span { display: inline-block; min-width: 1.7rem; text-align: center; border-radius: 4px; margin-right: 2px; }
+.tabela-silo tr.com-alerta td:first-child { box-shadow: inset 3px 0 0 #d98b2b; }
+.detalhe-silo .rolagem { overflow-x: auto; }

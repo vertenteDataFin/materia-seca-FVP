@@ -27,6 +27,7 @@ import ColetaRapida from './pages/ColetaRapida';
 import ColetaCampo from './pages/ColetaCampo';
 import ColetaPesos from './pages/ColetaPesos';
 import Colheita from './pages/Colheita';
+import Silos from './pages/Silos';
 import { Icone } from './Icone';
 import Config from './pages/Config';
 import Login from './pages/Login';
@@ -239,6 +240,7 @@ function Casca({ repo, usuario, permissoes }: { repo: Repositorio; usuario?: Use
             {/* o Laboratório virou o quadro "Aguardando MS" no topo de Amostragem */}
             <Route path="/laboratorio" element={<ParaAmostragem />} />
             <Route path="/colheita" element={<Colheita />} />
+            <Route path="/silos" element={<Silos />} />
             <Route path="/config" element={<Config usuario={usuario} />} />
           </Routes>
         </main>

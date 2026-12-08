@@ -85,6 +85,13 @@ export function ehGestorPagamento(email: string | null | undefined): boolean {
  */
 export const EDITORES_AMOSTRAS: string[] = ['marialauragcardoso@gmail.com'];
 
+/** Quem vê o relatório de formação dos silos (em teste: só a usuária que pediu). */
+export const LEITORES_SILOS: string[] = ['marialauragcardoso@gmail.com'];
+
+export function ehLeitorSilos(email: string | null | undefined): boolean {
+  return !!email && LEITORES_SILOS.includes(email.trim().toLowerCase());
+}
+
 export function ehEditorAmostras(email: string | null | undefined): boolean {
   return !!email && EDITORES_AMOSTRAS.includes(email.trim().toLowerCase());
 }

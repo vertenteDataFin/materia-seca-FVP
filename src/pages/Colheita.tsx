@@ -28,6 +28,7 @@ import FormRelatorioPagamento from '../FormRelatorioPagamento';
 import { CampoNumero } from '../components';
 import { Icone } from '../Icone';
 import { usePermissoes } from '../permissoes';
+import { Link } from 'react-router-dom';
 import { fmt, fmtData, hoje, parseNum } from '../util';
 
 /** Dia da semana curto (seg, ter…) de uma data AAAA-MM-DD. */
@@ -41,7 +42,7 @@ function diaDaSemana(d: string): string {
  */
 export default function Colheita() {
   const dados = useDados();
-  const { podePesar, podeExcluir, podeImportarBalanca, podeExcluirCargasPesadas, podeVerPagamento } = usePermissoes();
+  const { podePesar, podeExcluir, podeImportarBalanca, podeExcluirCargasPesadas, podeVerPagamento, podeVerSilos } = usePermissoes();
   const [relatorioPagamento, setRelatorioPagamento] = useState(false);
   const [editando, setEditando] = useState<string | null>(null);
   const [mostrarFinalizados, setMostrarFinalizados] = useState(false);
@@ -209,6 +210,7 @@ export default function Colheita() {
       <div className="cartao">
         <div className="cabecalho-cartao">
           <h2>Andamento por talhão</h2>
+          {podeVerSilos && <Link to="/silos">Formação dos silos →</Link>}
         </div>
         {!emColheita.length ? (
           <p className="vazio">Nenhum talhão em colheita. O talhão aparece aqui quando o relatório da balança trouxer a primeira carga dele.</p>

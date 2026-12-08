@@ -7,6 +7,7 @@ import { compararNomes, type Coleta, type Talhao } from '../tipos';
 import { Bolinha, Indicador } from '../components';
 import { fmt, fmtData, hoje } from '../util';
 import { useParametros } from '../parametros';
+import { usePermissoes } from '../permissoes';
 import { nomeComSigla } from '../MapaTalhoes';
 import { COR_SEMAFORO, semaforoDe, type Semaforo } from '../semaforo';
 import { seriesMS } from '../evolucaoMS';
@@ -89,6 +90,7 @@ function ProgressoColheita({ a }: { a?: AndamentoTalhao }) {
 export default function Painel() {
   const parametros = useParametros();
   const dados = useDados();
+  const { podeVerSilos } = usePermissoes();
   const FILTRO_VAZIO = { semaforo: '' as Semaforo | '', capim: '', busca: '', data: '' };
   const [filtro, setFiltro] = useState(FILTRO_VAZIO);
   const [ordem, setOrdem] = useState<{ col: Coluna; asc: boolean } | null>(null);
@@ -314,7 +316,10 @@ export default function Painel() {
       <div className="cartao">
         <div className="cabecalho-cartao">
           <h2>Resumo de colheita</h2>
-          <Link to="/colheita">Abrir colheita →</Link>
+          <span className="links-cabecalho">
+            {podeVerSilos && <Link to="/silos">Silos →</Link>}
+            <Link to="/colheita">Abrir colheita →</Link>
+          </span>
         </div>
         {!colheita.porTalhao.size && !colheita.nAmostrasColheita ? (
           <p className="vazio">Nenhuma carga nem amostra de caminhão ainda. A colheita aparece aqui com o relatório da balança e a amostragem de colheita.</p>
