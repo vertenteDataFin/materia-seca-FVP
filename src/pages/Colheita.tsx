@@ -19,7 +19,7 @@ import {
   type MSColheitaTalhao,
   type OpcaoReferencia,
 } from '../colheita';
-import type { Carga } from '../tipos';
+import type { Carga, Talhao } from '../tipos';
 import VeiculosCard from '../VeiculosCard';
 import { textoPeriodo, veiculoDaPlaca } from '../veiculos';
 import { SILOS } from '../silos';
@@ -42,7 +42,7 @@ function diaDaSemana(d: string): string {
  */
 export default function Colheita() {
   const dados = useDados();
-  const { podePesar, podeExcluir, podeImportarBalanca, podeExcluirCargasPesadas, podeVerPagamento, podeVerSilos } = usePermissoes();
+  const { podePesar, podeExcluir, podeImportarBalanca, podeExcluirCargasPesadas, podeVerPagamento, podeVerSilos, podeEditarTalhoes } = usePermissoes();
   const [relatorioPagamento, setRelatorioPagamento] = useState(false);
   const [editando, setEditando] = useState<string | null>(null);
   const [mostrarFinalizados, setMostrarFinalizados] = useState(false);
@@ -269,6 +269,7 @@ export default function Colheita() {
             <button type="button" className="link" onClick={() => { setCaminhao(''); setDia(''); }}>limpar filtro</button>
           </p>
         )}
+        {dia && podeEditarTalhoes && filtradas.length > 0 && <TrocarTalhaoDia dia={dia} cargas={filtradas} talhoes={dados.talhoes} />}
         {!calc.pesadas.length ? (
           <p className="vazio">Nenhuma carga pesada ainda.</p>
         ) : (
@@ -296,6 +297,7 @@ export default function Colheita() {
                         key={c.id}
                         c={c}
                         nomeTalhao={nome(c.talhaoId)}
+                        talhoes={dados.talhoes}
                         aberta={editando === c.id}
                         alternar={() => setEditando(editando === c.id ? null : c.id)}
                         podePesar={podePesar}
@@ -761,9 +763,56 @@ function msAutomatica(c: Carga, a: AndamentoTalhao | undefined, msCol: MSColheit
   return { ms: null, fonte: 'sem MS' };
 }
 
+/**
+ * Corrige o talhão de todas as cargas de um dia (ex.: no dia só um talhão foi colhido, mas a balança registrou
+ * cargas em outros): grava o talhão escolhido nas cargas e tudo (colheita, silos, frete) passa a usar o novo.
+ */
+function TrocarTalhaoDia({ dia, cargas, talhoes }: { dia: string; cargas: Carga[]; talhoes: Talhao[] }) {
+  const porTalhao = [...new Set(cargas.map((c) => c.talhaoId))]
+    .map((id) => ({ id, nome: talhoes.find((t) => t.id === id)?.nome ?? 'talhão removido', n: cargas.filter((c) => c.talhaoId === id).length, t: cargas.filter((c) => c.talhaoId === id).reduce((s, c) => s + (liquidoKg(c) ?? 0), 0) / 1000 }))
+    .sort((a, b) => b.t - a.t);
+  const [destino, setDestino] = useState(porTalhao[0]?.id ?? '');
+  const [msg, setMsg] = useState('');
+  const mudar = cargas.filter((c) => c.talhaoId !== destino);
+  if (porTalhao.length < 2 && !msg) return null;
+  const aplicar = () => {
+    const t = talhoes.find((x) => x.id === destino);
+    if (!t || !mudar.length) return;
+    if (!confirm(`Passar ${mudar.length} carga(s) de ${fmtData(dia)} para ${t.nome}? Muda em todos os relatórios (colheita, silos, frete).`)) return;
+    for (const c of mudar) atualizarCarga(c.id, { talhaoId: t.id });
+    setMsg(`${mudar.length} carga(s) de ${fmtData(dia)} passaram para ${t.nome}.`);
+  };
+  return (
+    <div className="trocar-talhao-dia">
+      {msg ? (
+        <p className="ok">{msg}</p>
+      ) : (
+        <>
+          <p>
+            <strong>{porTalhao.length} talhões neste dia:</strong> {porTalhao.map((x) => `${x.nome} (${x.n} carga${x.n === 1 ? '' : 's'}, ${fmt(x.t, 0)} t)`).join(' · ')}.
+            Se no dia só um talhão foi colhido, corrija todas de uma vez:
+          </p>
+          <div className="linha-form">
+            <label>
+              Todas as cargas de {fmtData(dia).slice(0, 5)} são do
+              <select value={destino} onChange={(e) => setDestino(e.target.value)}>
+                {talhoes.map((t) => <option key={t.id} value={t.id}>{t.nome}</option>)}
+              </select>
+            </label>
+            <button type="button" className="primario" disabled={!mudar.length} onClick={aplicar}>
+              Corrigir {mudar.length} carga{mudar.length === 1 ? '' : 's'}
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
 function LinhaPesada({
   c,
   nomeTalhao,
+  talhoes,
   aberta,
   alternar,
   podePesar,
@@ -772,13 +821,14 @@ function LinhaPesada({
 }: {
   c: Carga;
   nomeTalhao: string;
+  talhoes: Talhao[];
   aberta: boolean;
   alternar: () => void;
   podePesar: boolean;
   podeExcluir: boolean;
   msAuto: { ms: number | null; fonte: string };
 }) {
-  const { podeRegistrar } = usePermissoes();
+  const { podeRegistrar, podeEditarTalhoes } = usePermissoes();
   return (
     <>
       <tr className="clicavel" tabIndex={0} aria-expanded={aberta} onClick={alternar} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); alternar(); } }}>
@@ -815,6 +865,21 @@ function LinhaPesada({
                   aoSalvar={(v) => atualizarCarga(c.id, { msPct: v })}
                 />
               </label>
+              {podeEditarTalhoes && (
+                <label>
+                  Talhão
+                  <select
+                    value={c.talhaoId}
+                    aria-label="Talhão da carga"
+                    onChange={(e) => {
+                      const t = talhoes.find((x) => x.id === e.target.value);
+                      if (t && confirm(`Passar esta carga para ${t.nome}? Muda em todos os relatórios (colheita, silos, frete).`)) atualizarCarga(c.id, { talhaoId: t.id });
+                    }}
+                  >
+                    {talhoes.map((t) => <option key={t.id} value={t.id}>{t.nome}</option>)}
+                  </select>
+                </label>
+              )}
               <label>
                 Silo
                 {podeRegistrar ? (
