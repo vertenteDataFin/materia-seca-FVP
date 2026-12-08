@@ -17,6 +17,8 @@ import {
   responsavelDaCarga,
   contaCorrente,
   cargasPorFechamento,
+  cargasDoMotorista,
+  type CargaExtrato,
   inteirarNotas,
   valorEmAberto,
   type LinhaConta,
@@ -48,6 +50,7 @@ import {
 import { compartilharOuBaixar, gerarImagemConta, gerarImagemExtrato } from './imagemExtrato';
 import { baixarExtratosPdf } from './pdfExtrato';
 import { Maquinas } from './Maquinas';
+import { somarDias } from '../../src/custoMaquinas';
 
 const real = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 /** Nº do caminhão (relação de veículos) das placas; sem número vai para o fim da lista. */
@@ -287,6 +290,27 @@ async function imagensDe(dados: DadosCustos, extratos: Extrato[]) {
 }
 
 /**
+ * Cargas do caminhão desde o início da colheita até o fim do período do extrato, cada uma com o fechamento que a
+ * contempla ("F1 · já paga"); as de antes do período só aparecem para conferência (não entram no valor).
+ */
+function cargasDesdeInicio(dados: DadosCustos, e: Extrato): { c: CargaExtrato; marca: string; anterior: boolean }[] {
+  const chave = chaveMotorista(e.motorista);
+  const nums = numerosDosFechamentos(dados, e.motorista);
+  const fechs = dados.pagamentos.filter((p) => chaveMotorista(responsavelDoPagamento(dados, p)) === chave);
+  const antes = e.periodo.de > INICIO_COLHEITA ? cargasDoMotorista(dados, e.motorista, { de: INICIO_COLHEITA, ate: somarDias(e.periodo.de, -1) }, TAXAS_PADRAO) : [];
+  const marca = (c: CargaExtrato, doPeriodo = false) => {
+    const dia = c.saidaEm.slice(0, 10);
+    const p = fechs.find((x) => dia >= x.periodo.de && dia <= x.periodo.ate);
+    if (!p) return doPeriodo ? 'neste extrato' : 'sem fechamento';
+    return `F${nums.get(p.id) ?? '?'} · ${estaPago(p) ? 'já paga' : situacaoCurta(p).texto}`;
+  };
+  return [
+    ...antes.map((c) => ({ c: { ...c, placa: textoCaminhoes(dados, [c.placa]) }, marca: marca(c), anterior: true })),
+    ...e.cargas.map((c) => ({ c: { ...c, placa: textoCaminhoes(dados, [c.placa]) }, marca: marca(c, true), anterior: false })),
+  ];
+}
+
+/**
  * Extratos por caminhão num período: só consulta (frete por talhão, o que foi lançado e pago). O fechamento,
  * a nota e o pagamento são feitos na conta corrente.
  */
@@ -315,7 +339,12 @@ export function Extratos({ dados: todos }: { dados: DadosCustos }) {
     setGerando(true);
     try {
       await baixarExtratosPdf(
-        extratos.map((e) => ({ e: comNumeroCaminhao(dados, e), banco: bancoDe(dados, e.motorista).banco, fechamentos: fechamentosDe(dados, e) })),
+        extratos.map((e) => ({
+          e: comNumeroCaminhao(dados, e),
+          banco: bancoDe(dados, e.motorista).banco,
+          fechamentos: fechamentosDe(dados, e),
+          cargasDesdeInicio: cargasDesdeInicio(todos, e),
+        })),
         `Extratos de frete ${periodo.de} a ${periodo.ate}.pdf`,
       );
     } finally {

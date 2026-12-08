@@ -1,5 +1,5 @@
 import { carregarModulo } from '../../src/carregarModulo';
-import type { DiferencaPagamento, Extrato } from '../../src/extratoFrete';
+import type { CargaExtrato, DiferencaPagamento, Extrato } from '../../src/extratoFrete';
 import type { DadosBancariosMotorista } from './dados';
 
 /** Um motorista no PDF: o extrato, os dados bancários e, se o período já foi pago, o fechamento registrado. */
@@ -8,6 +8,11 @@ export interface ItemPdf {
   banco: Partial<DadosBancariosMotorista>;
   /** Pagamentos já feitos do período (um por motorista nos antigos). */
   fechamentos: DiferencaPagamento[];
+  /**
+   * Lista de cargas desde o início da colheita: as de antes do período (já contempladas em fechamentos anteriores,
+   * só para conferência) e as do período, cada uma com o fechamento que a contempla (ex.: "F1 · já paga").
+   */
+  cargasDesdeInicio?: { c: CargaExtrato; marca: string; anterior: boolean }[];
 }
 import { fmtData, hoje } from '../../src/util';
 
@@ -20,7 +25,7 @@ type Doc = InstanceType<(typeof import('jspdf'))['jsPDF']>;
 type AutoTable = (typeof import('jspdf-autotable'))['default'];
 
 /** Escreve o extrato de um motorista a partir da página atual. */
-function escreverExtrato(doc: Doc, autoTable: AutoTable, { e, banco, fechamentos }: ItemPdf) {
+function escreverExtrato(doc: Doc, autoTable: AutoTable, { e, banco, fechamentos, cargasDesdeInicio }: ItemPdf) {
   const largura = doc.internal.pageSize.getWidth();
   let y = 16;
   doc.setFont('helvetica', 'bold');
@@ -137,13 +142,30 @@ function escreverExtrato(doc: Doc, autoTable: AutoTable, { e, banco, fechamentos
   y = fim() + 4;
 
   // cargas
+  const anteriores = (cargasDesdeInicio ?? []).filter((x) => x.anterior);
+  if (cargasDesdeInicio && anteriores.length) {
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.5);
+    doc.setTextColor(90);
+    const nota = doc.splitTextToSize(
+      `Cargas desde o início da colheita: as ${anteriores.length} de antes de ${fmtData(e.periodo.de)} (${ton(anteriores.reduce((s, x) => s + x.c.toneladas, 0), 1)} t) já foram contempladas em fechamentos anteriores (marca na última coluna) e não entram no valor deste extrato.`,
+      largura - 28,
+    ) as string[];
+    doc.text(nota, 14, y + 4);
+    doc.setTextColor(0);
+    y += nota.length * 4;
+  }
+  const lista = cargasDesdeInicio ?? e.cargas.map((c) => ({ c, marca: '', anterior: false }));
   autoTable(doc, {
     startY: y + 2,
-    head: [['Saída', 'Romaneio', 'Caminhão', 'Motorista', 'Talhão', 'Toneladas', 'R$/t', 'Frete']],
-    body: e.cargas.map((c) => [dataHora(c.saidaEm), c.romaneio || '—', c.placa, c.motorista, c.talhao, ton(c.toneladas), real(c.valorPorT), real(c.valor)]),
-    styles: { fontSize: 8.5, cellPadding: 1.2 },
+    head: [['Saída', 'Romaneio', 'Caminhão', 'Motorista', 'Talhão', 'Toneladas', 'R$/t', 'Frete', ...(cargasDesdeInicio ? ['Fechamento'] : [])]],
+    body: lista.map(({ c, marca }) => [dataHora(c.saidaEm), c.romaneio || '—', c.placa, c.motorista, c.talhao, ton(c.toneladas), real(c.valorPorT), real(c.valor), ...(cargasDesdeInicio ? [marca] : [])]),
+    styles: { fontSize: cargasDesdeInicio ? 8 : 8.5, cellPadding: 1.2 },
     headStyles: { fillColor: VERDE },
     columnStyles: { 5: { halign: 'right' }, 6: { halign: 'right' }, 7: { halign: 'right' } },
+    didParseCell: (h) => {
+      if (h.section === 'body' && lista[h.row.index]?.anterior) h.cell.styles.textColor = 120;
+    },
     margin: { left: 14, right: 14 },
   });
 }
