@@ -395,7 +395,7 @@ function LinhasMS({ series, faixa, p, abertos, alternar }: {
 
 /** Tabela de MS por talhão e data (padrão); tocar no talhão abre o gráfico dele logo abaixo. Alterna para todos os gráficos. */
 export default function GraficoMS({ series, parametros }: { series: SerieMS[]; parametros: Parametros }) {
-  const [tabela, setTabela] = useState(false);
+  const [tabela, setTabela] = useState(true);
   const [abertos, setAbertos] = useState<Set<string>>(new Set());
   const alternar = (id: string) =>
     setAbertos((a) => {
