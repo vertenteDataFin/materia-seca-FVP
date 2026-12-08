@@ -262,7 +262,17 @@ function useLargura<T extends HTMLElement>(): [React.RefObject<T | null>, number
   return [ref, w];
 }
 
-const ALT_LINHA = 30;
+/** Pontos de máximo (rótulo acima) e mínimo (rótulo abaixo) da série; um ponto só leva o rótulo acima. */
+function extremos(pts: PontoMS[]): { pt: PontoMS; acima: boolean }[] {
+  if (!pts.length) return [];
+  const max = pts.reduce((a, b) => (b.msPct! > a.msPct! ? b : a));
+  const min = pts.reduce((a, b) => (b.msPct! < a.msPct! ? b : a));
+  return max.msPct === min.msPct ? [{ pt: max, acima: true }] : [{ pt: max, acima: true }, { pt: min, acima: false }];
+}
+
+const ALT_LINHA = 46;
+/** Espaço acima e abaixo da linha para os rótulos dos extremos. */
+const ROTULO = 13;
 
 /**
  * Uma linha por talhão com a evolução da MS, todas na mesma escala de datas: pontos pequenos (da largura da
@@ -278,12 +288,23 @@ function LinhasMS({ series, faixa, p, abertos, alternar }: {
 }) {
   const [eixoRef, larg] = useLargura<HTMLDivElement>();
   const [sel, setSel] = useState<{ talhao: string; pt: PontoMS } | null>(null);
+  // ordenar pela última MS: sem ordem (nome) → maior primeiro → menor primeiro
+  const [ordem, setOrdem] = useState<'' | 'desc' | 'asc'>('');
+  const ultimaDe = (s: SerieMS) => [...s.pontos].reverse().find((x) => x.msPct != null)?.msPct ?? null;
+  const ordenadas = !ordem
+    ? series
+    : [...series].sort((a, b) => {
+        const va = ultimaDe(a);
+        const vb = ultimaDe(b);
+        if (va == null || vb == null) return va == null ? (vb == null ? 0 : 1) : -1;
+        return ordem === 'desc' ? vb - va : va - vb;
+      });
   const valores = series.flatMap((s) => s.pontos.map((x) => x.msPct)).filter((v): v is number => v != null);
   const ms: [number, number] = [Math.min(p.msMin, ...valores) - 1, Math.max(p.msMax, ...valores) + 1];
   const [d0, d1] = faixa.dias;
   const W = Math.max(60, larg);
   const X = (d: number) => 4 + ((d - d0) / Math.max(1, d1 - d0)) * (W - 8);
-  const Y = (v: number) => ALT_LINHA - 4 - ((Math.min(ms[1], Math.max(ms[0], v)) - ms[0]) / (ms[1] - ms[0])) * (ALT_LINHA - 8);
+  const Y = (v: number) => ALT_LINHA - ROTULO - ((Math.min(ms[1], Math.max(ms[0], v)) - ms[0]) / (ms[1] - ms[0])) * (ALT_LINHA - 2 * ROTULO);
   const fora = (v: number) => v < p.msMin || v > p.msMax;
   // datas do eixo sem se encostar (a última sempre aparece)
   const marcas = marcasTempo([d0, d1]).filter((d, i, l) => i === l.length - 1 || (X(l[l.length - 1]) - X(d) >= 46 && (i === 0 || X(d) - X(l[0]) >= 46)));
@@ -294,9 +315,11 @@ function LinhasMS({ series, faixa, p, abertos, alternar }: {
         <div className="eixo-ms" ref={eixoRef}>
           {larg > 0 && marcas.map((d) => <span key={d} style={{ left: X(d) }}>{dataCurta(dataDoDia(d))}</span>)}
         </div>
-        <span className="ultima-ms">última</span>
+        <button type="button" className="link ultima-ms ordenar-ms" title="Ordenar pela última MS" onClick={() => setOrdem(ordem === '' ? 'desc' : ordem === 'desc' ? 'asc' : '')}>
+          última {ordem === 'desc' ? '▼' : ordem === 'asc' ? '▲' : '⇅'}
+        </button>
       </div>
-      {series.map((s) => {
+      {ordenadas.map((s) => {
         const pts = s.pontos;
         const comMS = pts.filter((x) => x.msPct != null);
         const ult = comMS[comMS.length - 1]?.msPct ?? null;
@@ -317,6 +340,15 @@ function LinhasMS({ series, faixa, p, abertos, alternar }: {
                 {comMS.slice(1).map((b, i) => {
                   const a = comMS[i];
                   return <line key={b.coletaId} x1={X(diaDe(a.data))} y1={Y(a.msPct!)} x2={X(diaDe(b.data))} y2={Y(b.msPct!)} stroke="#4f8a5b" strokeWidth={2} strokeLinecap="round" />;
+                })}
+                {extremos(comMS).map(({ pt, acima }) => {
+                  const x = Math.min(W - 12, Math.max(12, X(diaDe(pt.data))));
+                  const y = Y(pt.msPct!) + (acima ? -5 : 11);
+                  return (
+                    <text key={`r${pt.coletaId}`} x={x} y={y} className="rotulo-spark" textAnchor="middle" fill={fora(pt.msPct!) ? '#c0392b' : '#2f6b3a'}>
+                      {fmt(pt.msPct!)}
+                    </text>
+                  );
                 })}
                 {pts.map((pt) => {
                   const x = X(diaDe(pt.data));

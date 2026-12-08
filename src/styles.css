@@ -1100,7 +1100,7 @@ tr.linha-grafico-ms > td { padding: 0.5rem 0.5rem 1rem; text-align: left; backgr
 .trocar-talhao-dia .ok { color: var(--verde); font-weight: 600; margin: 0; }
 /* Evolução da MS em linhas (uma por talhão) */
 .linhas-ms { display: grid; }
-.linha-ms { display: grid; grid-template-columns: minmax(7rem, 13rem) minmax(0, 1fr) 3.6rem; align-items: center; gap: 0.6rem; border-bottom: 1px solid #eef1ea; min-height: 34px; }
+.linha-ms { display: grid; grid-template-columns: minmax(7rem, 13rem) minmax(0, 1fr) 4.2rem; align-items: center; gap: 0.6rem; border-bottom: 1px solid #eef1ea; min-height: 48px; }
 .linha-ms:nth-child(odd):not(.cabecalho-linhas-ms) { background: #fafbf8; }
 .linha-ms.aberta { background: var(--verde-claro, #e8f3d6) !important; }
 .linha-ms .link-talhao-ms { text-align: left; padding: 0.2rem 0.4rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1123,3 +1123,6 @@ tr.linha-grafico-ms > td { padding: 0.5rem 0.5rem 1rem; text-align: left; backgr
   .ultima-ms { font-size: 0.8rem; padding-right: 0.2rem; }
 }
 .ponto-sel-ms .link, .ponto-sel-ms a { font-size: inherit; }
+.rotulo-spark { font-size: 10px; font-weight: 600; pointer-events: none; paint-order: stroke; stroke: #fff; stroke-width: 3px; }
+.cabecalho-linhas-ms .ordenar-ms { font-size: 0.72rem; font-weight: 600; color: var(--verde); text-decoration: none; justify-self: end; white-space: nowrap; }
+@media (max-width: 700px) { .linha-ms { grid-template-columns: 6.6rem minmax(0, 1fr) 3.3rem; } }
