@@ -187,7 +187,7 @@ export default function Colheita() {
               const v = veiculoDaPlaca(dados.veiculos, c.placa);
               return (
                 <li key={c.id}>
-                  <strong>{fmtSaida(c.saidaEm)}</strong> · romaneio {c.romaneio || '—'} · {v?.numero != null ? `${v.numero} – ` : ''}{c.placa || 'sem placa'}
+                  <strong>{fmtSaida(c.saidaEm)}</strong>{c.romaneio && <span className="romaneio-carga" title="Nº do romaneio da balança">rom. {c.romaneio}</span>} · romaneio {c.romaneio || '—'} · {v?.numero != null ? `${v.numero} – ` : ''}{c.placa || 'sem placa'}
                   {c.motorista ? ` (${c.motorista})` : ''} · {nome(c.talhaoId)} · bruto {fmt(c.pesoBrutoKg, 0)} kg, tara {fmt(c.taraKg, 0)} kg ={' '}
                   <strong className="erro-texto">{fmt((liquidoKg(c) ?? 0) / 1000, 1)} t</strong>{' '}
                   <button
@@ -839,7 +839,7 @@ function LinhaPesada({
     <>
       <tr className="clicavel" tabIndex={0} aria-expanded={aberta} onClick={alternar} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); alternar(); } }}>
         <td className="nome-talhao">
-          <strong>{fmtSaida(c.saidaEm)}</strong>
+          <strong>{fmtSaida(c.saidaEm)}</strong>{c.romaneio && <span className="romaneio-carga" title="Nº do romaneio da balança">rom. {c.romaneio}</span>}
           {c.placa && <span className="so-cel mudo"><small>{c.placa}</small></span>}
         </td>
         <td>{nomeTalhao}</td>
