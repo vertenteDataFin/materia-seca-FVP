@@ -1126,3 +1126,4 @@ tr.linha-grafico-ms > td { padding: 0.5rem 0.5rem 1rem; text-align: left; backgr
 .rotulo-spark { font-size: 10px; font-weight: 600; pointer-events: none; paint-order: stroke; stroke: #fff; stroke-width: 3px; }
 .cabecalho-linhas-ms .ordenar-ms { font-size: 0.72rem; font-weight: 600; color: var(--verde); text-decoration: none; justify-self: end; white-space: nowrap; }
 @media (max-width: 700px) { .linha-ms { grid-template-columns: 6.6rem minmax(0, 1fr) 3.3rem; } }
+.botao-exportar-cargas { margin-left: auto; font-size: 0.85rem; padding: 0.3rem 0.7rem; }

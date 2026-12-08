@@ -64,7 +64,8 @@ describe('colheita nos relatórios (MS dos caminhões)', () => {
     const pl = montarPlanilhas(comColheita, PARAMETROS_PADRAO);
     expect(pl.map((p) => p.nome)).toEqual(['Talhões', 'Coletas', 'Amostras', 'Amostras de colheita', 'Cargas', 'Colheita por talhão', 'Parâmetros']);
     const amostrasCol = pl.find((p) => p.nome === 'Amostras de colheita')!;
-    expect(amostrasCol.linhas[0].slice(0, 3)).toEqual(['X-a', new Date(2026, 10, 14, 8, 0), 'TL 18 - PD']);
+    // hora do relógio gravada como UTC: o Excel (sem fuso) mostra 08:00, não 11:00
+    expect(amostrasCol.linhas[0].slice(0, 3)).toEqual(['X-a', new Date(Date.UTC(2026, 10, 14, 8, 0)), 'TL 18 - PD']);
     expect(amostrasCol.linhas[0][11]).toBeCloseTo(10); // 20 g de 200 g na peneira de 19 mm
     const cargasPl = pl.find((p) => p.nome === 'Cargas')!;
     expect(cargasPl.linhas.map((l) => [l[0], l[8]])).toEqual([['101', 25000], ['102', 30000]]);

@@ -203,13 +203,44 @@ function dataHoraLocal(iso: string): Date | null {
   const dia = dataLocal(data);
   if (!dia) return null;
   const [h, m] = hora.split(':').map(Number);
-  dia.setHours(h || 0, m || 0);
-  return dia;
+  // o Excel não tem fuso: grava a hora do relógio local como se fosse UTC, senão aparece 3 h adiantada
+  return new Date(Date.UTC(dia.getFullYear(), dia.getMonth(), dia.getDate(), h || 0, m || 0));
 }
 
 /** Gera o .xlsx (ExcelJS carregado sob demanda) e dispara o download. */
 export async function exportarExcel() {
-  const planilhas = montarPlanilhas();
+  await baixarPlanilhas(montarPlanilhas(), `silagem-ms-${hoje()}.xlsx`);
+}
+
+/**
+ * Listagem de todas as cargas do app (pesadas e aguardando pesagem), uma por linha, para conferir com o
+ * relatório da balança: romaneio, dia, horários, talhão, caminhão, silo e pesos, com o id interno da carga.
+ */
+export function planilhaCargas(d: Pick<Dados, 'cargas' | 'talhoes'>): Planilha {
+  const talhao = new Map(d.talhoes.map((t) => [t.id, t.nome]));
+  const cargas = [...d.cargas].sort((a, b) => a.saidaEm.localeCompare(b.saidaEm) || (a.romaneio ?? '').localeCompare(b.romaneio ?? ''));
+  return {
+    nome: 'Cargas do app',
+    colunas: [
+      { titulo: 'Romaneio', largura: 11 }, { titulo: 'Dia', largura: 11 }, { titulo: 'Data e hora (saída)', largura: 16, formato: 'dd/mm/yyyy hh:mm' },
+      { titulo: 'Pesada em', largura: 20 }, { titulo: 'Situação', largura: 12 }, { titulo: 'Talhão', largura: 22 }, { titulo: 'Placa', largura: 10 },
+      { titulo: 'Motorista', largura: 22 }, { titulo: 'Silo', largura: 13 }, { titulo: 'Bruto (kg)', largura: 11, formato: '#,##0' },
+      { titulo: 'Tara (kg)', largura: 11, formato: '#,##0' }, { titulo: 'Líquido (kg)', largura: 11, formato: '#,##0' }, { titulo: 'MS informada (%)', largura: 10, formato: '0.0' },
+      { titulo: 'Registrada em', largura: 20 }, { titulo: 'Id no app', largura: 24 },
+    ],
+    linhas: cargas.map((c) => [
+      c.romaneio ?? '', c.saidaEm.slice(0, 10), dataHoraLocal(c.saidaEm), c.pesadoEm ? new Date(c.pesadoEm).toLocaleString('sv-SE').slice(0, 16) : '', liquidoKg(c) != null ? 'pesada' : 'aguardando pesagem',
+      talhao.get(c.talhaoId) ?? `(talhão removido: ${c.talhaoId})`, c.placa ?? '', c.motorista ?? '', c.silo ?? '',
+      n(c.pesoBrutoKg), n(c.taraKg), n(liquidoKg(c)), n(c.msPct), c.criadoEm ?? '', c.id,
+    ]),
+  };
+}
+
+export async function exportarCargas(d: Pick<Dados, 'cargas' | 'talhoes'>) {
+  await baixarPlanilhas([planilhaCargas(d)], `cargas-silagem-ms-${hoje()}.xlsx`);
+}
+
+async function baixarPlanilhas(planilhas: Planilha[], nomeArquivo: string) {
   const { Workbook } = (await carregarModulo(() => import('exceljs'))).default;
   const wb: ExcelJS.Workbook = new Workbook();
   wb.creator = 'Silagem MS';
@@ -240,7 +271,7 @@ export async function exportarExcel() {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `silagem-ms-${hoje()}.xlsx`;
+  a.download = nomeArquivo;
   a.click();
   URL.revokeObjectURL(url);
 }
