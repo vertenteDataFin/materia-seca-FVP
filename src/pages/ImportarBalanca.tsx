@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { atualizarCarga, importarCargas, useDados } from '../dados';
-import { cargaACorrigir, chavesImportadas, lerArquivoBalanca, romaneioJaImportado, sugerirTalhao, type LinhaBalanca } from '../relatorioBalanca';
+import { cargaACorrigir, chavesImportadas, lerArquivoBalanca, pesagemDuplicada, romaneioJaImportado, sugerirTalhao, type LinhaBalanca } from '../relatorioBalanca';
 import { fmtSaida, LIQUIDO_MAX_KG, normalizarPlaca, pesoSuspeito } from '../colheita';
 import { motoristaNaData, placaCorrigida, veiculoDaCarga, veiculoDaPlaca } from '../veiculos';
 import { nomeComSigla } from '../MapaTalhoes';
@@ -22,6 +22,7 @@ function origensLembradas(): Record<string, string> {
 
 const SEM_ORIGEM = '(sem talhão na observação)';
 const origemDe = (l: LinhaBalanca) => l.textoTalhao || SEM_ORIGEM;
+const chaveLinha = (l: LinhaBalanca) => `${l.romaneio}|${l.pesadoEm}`;
 
 /**
  * Importa o relatório da balança (listagem de cargas, .xlsx): cada romaneio completo vira uma carga pesada.
@@ -37,12 +38,16 @@ export default function ImportarBalanca({ aoFechar }: { aoFechar: () => void }) 
   const [erro, setErro] = useState('');
   const [lendo, setLendo] = useState(false);
   const [feito, setFeito] = useState('');
+  // pesagens duplicadas que a pessoa conferiu e decidiu não importar
+  const [pular, setPular] = useState<Set<string>>(new Set());
 
   // romaneio + dia: a balança reutiliza os números de romaneio
   const importadas = useMemo(() => chavesImportadas(dados?.cargas ?? []), [dados]);
 
   if (!dados) return null;
   const talhoes = dados.talhoes;
+  // mesmo caminhão, dia, peso cheio e tara de outro romaneio: entra (o Agro 1 costuma manter as duas), mas com aviso
+  const gemea = (l: LinhaBalanca) => pesagemDuplicada(l, linhas ?? [], dados.cargas);
   // peso impossível para um caminhão (erro de digitação na balança): não entra; espera o relatório corrigido
   const situacao = (l: LinhaBalanca) =>
     romaneioJaImportado(importadas, l)
@@ -56,7 +61,8 @@ export default function ImportarBalanca({ aoFechar }: { aoFechar: () => void }) 
             : 'nova';
   // romaneio já gravado em outro dia próximo (correção no Agro 1): corrige a carga existente
   const aCorrigir = (linhas ?? []).filter((l) => situacao(l) === 'corrigir');
-  const novas = (linhas ?? []).filter((l) => situacao(l) === 'nova');
+  const duplicadas = (linhas ?? []).filter((l) => situacao(l) === 'nova' && gemea(l));
+  const novas = (linhas ?? []).filter((l) => situacao(l) === 'nova' && !pular.has(chaveLinha(l)));
   const gruposNovos = [...new Set(novas.map(origemDe))];
   const aImportar = novas.filter((l) => origens[origemDe(l)]);
 
@@ -78,6 +84,7 @@ export default function ImportarBalanca({ aoFechar }: { aoFechar: () => void }) 
         else inicial[o] = (o !== SEM_ORIGEM && sugerirTalhao(o, talhoes)?.talhaoId) || NAO_IMPORTAR;
       }
       setOrigens(inicial);
+      setPular(new Set());
     } catch (e) {
       setLinhas(null);
       setErro(`Não foi possível ler o arquivo: ${(e as Error).message}`);
@@ -154,11 +161,14 @@ export default function ImportarBalanca({ aoFechar }: { aoFechar: () => void }) 
       {linhas && (
         <>
           <p className="resumo-importacao">
-            <strong>{nomeArquivo}</strong>: {linhas.length} romaneio(s) · <strong>{contagem('nova')} novo(s)</strong>
+            <strong>{nomeArquivo}</strong>: {linhas.length} romaneio(s) · <strong>{novas.length} novo(s)</strong>
             {contagem('importada') > 0 && <> · {contagem('importada')} já importado(s)</>}
             {contagem('incompleta') > 0 && <> · {contagem('incompleta')} sem peso cheio (caminhão ainda não voltou)</>}
             {contagem('corrigir') > 0 && (
               <> · <strong>{contagem('corrigir')} correção(ões)</strong>: romaneio já no app em outro dia (corrigido no Agro 1); a carga existente recebe a data e o peso deste relatório</>
+            )}
+            {duplicadas.length > 0 && (
+              <span className="erro"> · {duplicadas.length} possível(is) pesagem(ns) duplicada(s): mesmo caminhão, dia, peso cheio e tara de outro romaneio. Confira no papel da balança; se foi lançada duas vezes, marque não importar</span>
             )}
             {contagem('suspeita') > 0 && (
               <span className="erro"> · {contagem('suspeita')} com peso fora do normal (acima de {fmt(LIQUIDO_MAX_KG / 1000, 0)} t líquidas): não entram; confira o lançamento na balança e importe o relatório corrigido</span>
@@ -206,8 +216,10 @@ export default function ImportarBalanca({ aoFechar }: { aoFechar: () => void }) 
                 {linhas.map((l) => {
                   const s = situacao(l);
                   const talhao = talhoes.find((t) => t.id === origens[origemDe(l)]);
+                  const gem = s === 'nova' ? gemea(l) : null;
+                  const pulada = pular.has(chaveLinha(l));
                   return (
-                    <tr key={`${l.romaneio}|${l.pesadoEm}`}className={s !== 'nova' ? 'ignorada' : ''}>
+                    <tr key={chaveLinha(l)} className={s !== 'nova' || pulada ? 'ignorada' : ''}>
                       <td><strong>{l.romaneio}</strong></td>
                       <td>{l.pesadoEm ? fmtSaida(l.pesadoEm) : '—'}</td>
                       {(() => {
@@ -232,10 +244,32 @@ export default function ImportarBalanca({ aoFechar }: { aoFechar: () => void }) 
                           <span className="selo selo-baixo" title="Romaneio já no app em outro dia: a carga existente recebe a data e o peso deste relatório">corrige a carga existente</span>
                         ) : s === 'suspeita' ? (
                           <span className="selo selo-alto" title="Peso impossível para um caminhão: provável erro de digitação na balança">peso fora do normal</span>
+                        ) : pulada ? (
+                          <span className="selo">não importar</span>
                         ) : talhao ? (
                           <span className="selo selo-baixo">{nomeComSigla(talhao.nome, talhao.fazenda)}</span>
                         ) : (
                           <span className="selo selo-alto">sem talhão</span>
+                        )}
+                        {gem && (
+                          <div className="aviso-duplicada">
+                            <span className="selo selo-alto" title="Mesmo caminhão, dia, peso cheio e tara de outro romaneio: pode ser a mesma pesagem lançada duas vezes">
+                              igual ao {gem}
+                            </span>
+                            <label>
+                              <input
+                                type="checkbox"
+                                checked={pulada}
+                                onChange={() => {
+                                  const n = new Set(pular);
+                                  if (pulada) n.delete(chaveLinha(l));
+                                  else n.add(chaveLinha(l));
+                                  setPular(n);
+                                }}
+                              />{' '}
+                              não importar
+                            </label>
+                          </div>
                         )}
                       </td>
                     </tr>

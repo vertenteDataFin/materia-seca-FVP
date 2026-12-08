@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { cargaACorrigir, chavesImportadas, dataHoraDaCarga, lerLinhasBalanca, lerObs, lerXlsxBalanca, nomeMotorista, romaneioJaImportado, sugerirTalhao } from './relatorioBalanca';
+import { cargaACorrigir, chavesImportadas, dataHoraDaCarga, lerLinhasBalanca, lerObs, lerXlsxBalanca, nomeMotorista, pesagemDuplicada, romaneioJaImportado, sugerirTalhao } from './relatorioBalanca';
 import type { Talhao } from './tipos';
 
 const talhoes: Talhao[] = [
@@ -106,5 +106,18 @@ describe('correção feita depois no Agro 1', () => {
     expect(cargaACorrigir(cargas, { romaneio: '12924', placa: 'CXJ7E24', pesadoEm: '2026-12-03T11:29' })).toBeUndefined(); // mesmo dia: já importada
     expect(cargaACorrigir(cargas, { romaneio: '13161', placa: 'BXF7877', pesadoEm: '2026-12-02T08:00' })).toBeUndefined(); // outro caminhão
     expect(cargaACorrigir(cargas, { romaneio: '13161', placa: 'GMS0C59', pesadoEm: '2026-12-02T08:00' })).toBeUndefined(); // 11 dias
+  });
+
+  it('pesagem duplicada: mesmo caminhão, dia, peso cheio e tara; fica a mais nova ou a que já está no app', () => {
+    const l = (romaneio: string, pesadoEm: string, totalKg = 17040, placa = 'CPG0247') => ({ romaneio, placa, pesadoEm, totalKg, taraKg: 10140, completa: true });
+    const linhas = [l('13322', '2026-12-08T09:08'), l('13323', '2026-12-08T09:15'), l('13324', '2026-12-08T10:00', 17500)];
+    expect(pesagemDuplicada(linhas[0], linhas, [])).toBe('13323');
+    expect(pesagemDuplicada(linhas[1], linhas, [])).toBeNull(); // a mais nova fica
+    expect(pesagemDuplicada(linhas[2], linhas, [])).toBeNull(); // outro peso
+    expect(pesagemDuplicada(l('13322', '2026-12-08T09:08', 17040, 'BXF7877'), linhas, [])).toBeNull(); // outro caminhão
+    expect(pesagemDuplicada(l('13322', '2026-12-09T09:08'), linhas, [])).toBeNull(); // outro dia
+    // a gêmea já no app (a cópia foi excluída e o relatório a traz de novo)
+    const app = [{ romaneio: '13240', placa: 'IIX6E53', saidaEm: '2026-11-24T18:43', pesoBrutoKg: 29820, taraKg: 16220 }];
+    expect(pesagemDuplicada({ romaneio: '13238', placa: 'IIX-6E53', pesadoEm: '2026-11-24T18:29', totalKg: 29820, taraKg: 16220 }, [], app)).toBe('13240');
   });
 });

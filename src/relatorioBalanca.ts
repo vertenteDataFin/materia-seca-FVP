@@ -188,6 +188,41 @@ export function cargaACorrigir<C extends { id: string; romaneio?: string; placa?
   });
 }
 
+/**
+ * Pesagem lançada duas vezes: mesmo caminhão, mesmo dia, mesmo peso cheio e mesma tara com outro romaneio
+ * (as pesagens anotadas no papel e digitadas depois em bloco; o Agro 1 fica com uma só, a mais nova).
+ * Devolve o romaneio gêmeo que fica: uma carga já no app ou uma linha posterior do mesmo relatório.
+ */
+export function pesagemDuplicada(
+  l: Pick<LinhaBalanca, 'romaneio' | 'placa' | 'pesadoEm' | 'totalKg' | 'taraKg'>,
+  linhas: Pick<LinhaBalanca, 'romaneio' | 'placa' | 'pesadoEm' | 'totalKg' | 'taraKg' | 'completa'>[],
+  cargas: { romaneio?: string; placa?: string; saidaEm: string; pesoBrutoKg?: number | null; taraKg?: number | null }[],
+): string | null {
+  const placa = normalizarPlaca(l.placa);
+  const dia = l.pesadoEm.slice(0, 10);
+  if (!placa || l.totalKg == null || l.taraKg == null || !dia) return null;
+  const naApp = cargas.find(
+    (c) =>
+      c.romaneio !== l.romaneio &&
+      c.saidaEm.slice(0, 10) === dia &&
+      normalizarPlaca(c.placa) === placa &&
+      c.pesoBrutoKg === l.totalKg &&
+      c.taraKg === l.taraKg,
+  );
+  if (naApp) return naApp.romaneio ?? 'sem romaneio';
+  const depois = linhas.find(
+    (o) =>
+      o.completa &&
+      o.romaneio !== l.romaneio &&
+      o.pesadoEm.slice(0, 10) === dia &&
+      normalizarPlaca(o.placa) === placa &&
+      o.totalKg === l.totalKg &&
+      o.taraKg === l.taraKg &&
+      (o.pesadoEm > l.pesadoEm || (o.pesadoEm === l.pesadoEm && Number(o.romaneio) > Number(l.romaneio))),
+  );
+  return depois?.romaneio ?? null;
+}
+
 /** Lê o .xlsx da balança escolhido pelo usuário. */
 export async function lerArquivoBalanca(arquivo: File): Promise<LinhaBalanca[]> {
   return lerXlsxBalanca(await arquivo.arrayBuffer());

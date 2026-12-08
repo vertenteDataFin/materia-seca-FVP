@@ -540,6 +540,8 @@ th.th-fdnfe { text-transform: none; }
 .importar-balanca .aviso-conferir { color: #8a5a00; font-weight: 600; }
 .tabela-balanca tr.ignorada td { color: var(--mudo); }
 .tabela-balanca td .selo { white-space: nowrap; }
+.tabela-balanca .aviso-duplicada { display: flex; flex-wrap: wrap; align-items: center; gap: 0.2rem 0.5rem; margin-top: 0.25rem; }
+.tabela-balanca .aviso-duplicada label { display: flex; align-items: center; gap: 0.25rem; font-size: 0.8rem; color: var(--texto); white-space: nowrap; }
 @media (max-width: 700px) {
   .importar-balanca label.origem { grid-template-columns: 1fr; }
 }
