@@ -249,9 +249,121 @@ function PainelMS({ serie, faixa, p }: { serie: SerieMS; faixa: { dias: [number,
   );
 }
 
+/** Largura do elemento (px), acompanhando o redimensionamento. */
+function useLargura<T extends HTMLElement>(): [React.RefObject<T | null>, number] {
+  const ref = useRef<T>(null);
+  const [w, setW] = useState(0);
+  useEffect(() => {
+    if (!ref.current) return;
+    const ro = new ResizeObserver(([e]) => setW(Math.floor(e.contentRect.width)));
+    ro.observe(ref.current);
+    return () => ro.disconnect();
+  }, []);
+  return [ref, w];
+}
+
+const ALT_LINHA = 30;
+
+/**
+ * Uma linha por talhão com a evolução da MS, todas na mesma escala de datas: pontos pequenos (da largura da
+ * linha), vermelhos fora da faixa ideal; faixa ideal ao fundo e o período da colheita em amarelo. Tocar no
+ * talhão abre o gráfico dele; tocar num ponto mostra a data e a MS, com o link para a coleta.
+ */
+function LinhasMS({ series, faixa, p, abertos, alternar }: {
+  series: SerieMS[];
+  faixa: { dias: [number, number]; ms: [number, number] };
+  p: Parametros;
+  abertos: Set<string>;
+  alternar: (id: string) => void;
+}) {
+  const [eixoRef, larg] = useLargura<HTMLDivElement>();
+  const [sel, setSel] = useState<{ talhao: string; pt: PontoMS } | null>(null);
+  const valores = series.flatMap((s) => s.pontos.map((x) => x.msPct)).filter((v): v is number => v != null);
+  const ms: [number, number] = [Math.min(p.msMin, ...valores) - 1, Math.max(p.msMax, ...valores) + 1];
+  const [d0, d1] = faixa.dias;
+  const W = Math.max(60, larg);
+  const X = (d: number) => 4 + ((d - d0) / Math.max(1, d1 - d0)) * (W - 8);
+  const Y = (v: number) => ALT_LINHA - 4 - ((Math.min(ms[1], Math.max(ms[0], v)) - ms[0]) / (ms[1] - ms[0])) * (ALT_LINHA - 8);
+  const fora = (v: number) => v < p.msMin || v > p.msMax;
+  // datas do eixo sem se encostar (a última sempre aparece)
+  const marcas = marcasTempo([d0, d1]).filter((d, i, l) => i === l.length - 1 || (X(l[l.length - 1]) - X(d) >= 46 && (i === 0 || X(d) - X(l[0]) >= 46)));
+  return (
+    <div className="linhas-ms">
+      <div className="linha-ms cabecalho-linhas-ms">
+        <span />
+        <div className="eixo-ms" ref={eixoRef}>
+          {larg > 0 && marcas.map((d) => <span key={d} style={{ left: X(d) }}>{dataCurta(dataDoDia(d))}</span>)}
+        </div>
+        <span className="ultima-ms">última</span>
+      </div>
+      {series.map((s) => {
+        const pts = s.pontos;
+        const comMS = pts.filter((x) => x.msPct != null);
+        const ult = comMS[comMS.length - 1]?.msPct ?? null;
+        const aberto = abertos.has(s.talhao.id);
+        const ini = s.inicioColheita ? X(diaDe(s.inicioColheita)) : null;
+        const fim = s.fimColheita ? X(diaDe(s.fimColheita)) : null;
+        return (
+          <Fragment key={s.talhao.id}>
+            <div className={`linha-ms${aberto ? ' aberta' : ''}`}>
+              <button type="button" className="link link-talhao-ms" aria-expanded={aberto} onClick={() => alternar(s.talhao.id)} title="Ver o gráfico deste talhão">
+                <span className="seta-ms" aria-hidden="true">{aberto ? '▾' : '▸'}</span> <strong>{nomeComSigla(s.talhao.nome, s.talhao.fazenda)}</strong>
+              </button>
+              <svg width={W} height={ALT_LINHA} className="spark-ms" role="img" aria-label={`MS de ${s.talhao.nome} ao longo do tempo`}>
+                {ini != null && <rect x={ini} y={1} width={(fim ?? W - 2) - ini} height={ALT_LINHA - 2} fill="#fff4d6" />}
+                <rect x={0} y={Y(p.msMax)} width={W} height={Y(p.msMin) - Y(p.msMax)} fill="#e6f2dc" opacity={0.75} />
+                {ini != null && <line x1={ini} x2={ini} y1={1} y2={ALT_LINHA - 1} stroke="#d98b2b" strokeDasharray="3 2" />}
+                {fim != null && <line x1={fim} x2={fim} y1={1} y2={ALT_LINHA - 1} stroke="#d98b2b" strokeDasharray="3 2" />}
+                {comMS.slice(1).map((b, i) => {
+                  const a = comMS[i];
+                  return <line key={b.coletaId} x1={X(diaDe(a.data))} y1={Y(a.msPct!)} x2={X(diaDe(b.data))} y2={Y(b.msPct!)} stroke="#4f8a5b" strokeWidth={2} strokeLinecap="round" />;
+                })}
+                {pts.map((pt) => {
+                  const x = X(diaDe(pt.data));
+                  const escolhido = sel?.pt.coletaId === pt.coletaId;
+                  const cor = pt.msPct == null ? '#9aa39a' : fora(pt.msPct) ? '#c0392b' : '#2f6b3a';
+                  const y = pt.msPct == null ? ALT_LINHA - 3 : Y(pt.msPct);
+                  const r = escolhido ? 3.6 : 2.4;
+                  const titulo = `${fmtData(pt.data)} · ${pt.msPct == null ? 'a aferir' : `${fmt(pt.msPct)}%`} · ${pt.origem === 'colheita' ? 'caminhões' : 'campo'}`;
+                  return (
+                    <g key={pt.coletaId} className="ponto-spark" onClick={() => setSel(escolhido ? null : { talhao: s.talhao.id, pt })}>
+                      <title>{titulo}</title>
+                      <circle cx={x} cy={y} r={9} fill="transparent" />
+                      {pt.msPct == null ? (
+                        <circle cx={x} cy={y} r={r} fill="#fff" stroke={cor} strokeWidth={1.2} />
+                      ) : pt.origem === 'colheita' ? (
+                        <rect x={x - r} y={y - r} width={2 * r} height={2 * r} fill={cor} />
+                      ) : (
+                        <circle cx={x} cy={y} r={r} fill={cor} />
+                      )}
+                    </g>
+                  );
+                })}
+              </svg>
+              <span className={`ultima-ms${ult != null && fora(ult) ? ' fora' : ''}`}>{ult == null ? '—' : `${fmt(ult)}%`}</span>
+            </div>
+            {sel?.talhao === s.talhao.id && (
+              <p className="ponto-sel-ms">
+                {fmtData(sel.pt.data)} · <strong className={sel.pt.msPct != null && fora(sel.pt.msPct) ? 'fora' : ''}>{sel.pt.msPct == null ? 'MS a aferir' : `MS ${fmt(sel.pt.msPct)}%`}</strong> ·{' '}
+                {sel.pt.origem === 'colheita' ? 'amostras de caminhão (média do dia)' : 'amostragem de campo'} · <Link to={sel.pt.link}>abrir</Link>{' '}
+                <button type="button" className="link" onClick={() => setSel(null)}>fechar</button>
+              </p>
+            )}
+            {aberto && (
+              <div className="grafico-linha-ms">
+                <PainelMS serie={s} faixa={faixa} p={p} />
+              </div>
+            )}
+          </Fragment>
+        );
+      })}
+    </div>
+  );
+}
+
 /** Tabela de MS por talhão e data (padrão); tocar no talhão abre o gráfico dele logo abaixo. Alterna para todos os gráficos. */
 export default function GraficoMS({ series, parametros }: { series: SerieMS[]; parametros: Parametros }) {
-  const [tabela, setTabela] = useState(true);
+  const [tabela, setTabela] = useState(false);
   const [abertos, setAbertos] = useState<Set<string>>(new Set());
   const alternar = (id: string) =>
     setAbertos((a) => {
@@ -270,9 +382,9 @@ export default function GraficoMS({ series, parametros }: { series: SerieMS[]; p
   return (
     <>
       <p className="dica">
-        MS média de cada coleta, por talhão, ao longo do tempo: ● amostragem de campo, ■ amostras de caminhão na colheita (média do dia); as linhas tracejadas marcam o início e o fim da colheita (na tabela, o período da colheita fica destacado). A faixa verde é o ponto de ensilar ({fmt(parametros.msMin, 0)}–{fmt(parametros.msMax, 0)}%).
-        Ponto vazio na base = coleta ainda sem MS (a aferir no laboratório). {tabela ? 'Toque no nome do talhão para ver o gráfico dele.' : ''} Toque num gráfico para ampliar; no ampliado, toque num ponto para abrir a coleta e ver os resultados.{' '}
-        <button type="button" className="link" onClick={() => setTabela(!tabela)}>{tabela ? 'ver todos os gráficos' : 'ver tabela'}</button>
+        MS média de cada coleta, por talhão, ao longo do tempo: ● amostragem de campo, ■ amostras de caminhão na colheita (média do dia); <span className="fora-ms">vermelho</span> = fora da faixa de ensilar ({fmt(parametros.msMin, 0)}–{fmt(parametros.msMax, 0)}%, a faixa verde clara). O período da colheita fica destacado em amarelo, entre os tracejados de início e fim.
+        Ponto vazio na base = coleta ainda sem MS (a aferir no laboratório). Toque no nome do talhão para ver o gráfico dele{tabela ? '' : '; toque num ponto para ver a data e a MS'}.{' '}
+        <button type="button" className="link" onClick={() => setTabela(!tabela)}>{tabela ? 'ver em linhas' : 'ver tabela'}</button>
       </p>
       {tabela ? (
         <div className="rolagem">
@@ -326,9 +438,7 @@ export default function GraficoMS({ series, parametros }: { series: SerieMS[]; p
           </table>
         </div>
       ) : (
-        <div className="graficos-ms">
-          {series.map((s) => <PainelMS key={s.talhao.id} serie={s} faixa={faixa} p={parametros} />)}
-        </div>
+        <LinhasMS series={series} faixa={faixa} p={parametros} abertos={abertos} alternar={alternar} />
       )}
     </>
   );

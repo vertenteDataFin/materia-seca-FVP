@@ -1098,3 +1098,28 @@ tr.linha-grafico-ms > td { padding: 0.5rem 0.5rem 1rem; text-align: left; backgr
 .trocar-talhao-dia .linha-form { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: flex-end; }
 .trocar-talhao-dia label { display: grid; gap: 0.2rem; }
 .trocar-talhao-dia .ok { color: var(--verde); font-weight: 600; margin: 0; }
+/* Evolução da MS em linhas (uma por talhão) */
+.linhas-ms { display: grid; }
+.linha-ms { display: grid; grid-template-columns: minmax(7rem, 13rem) minmax(0, 1fr) 3.6rem; align-items: center; gap: 0.6rem; border-bottom: 1px solid #eef1ea; min-height: 34px; }
+.linha-ms:nth-child(odd):not(.cabecalho-linhas-ms) { background: #fafbf8; }
+.linha-ms.aberta { background: var(--verde-claro, #e8f3d6) !important; }
+.linha-ms .link-talhao-ms { text-align: left; padding: 0.2rem 0.4rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cabecalho-linhas-ms { min-height: 22px; border-bottom: 1px solid #dde3d8; }
+.eixo-ms { position: relative; height: 18px; font-size: 0.7rem; color: var(--mudo); }
+.eixo-ms span { position: absolute; top: 2px; transform: translateX(-50%); white-space: nowrap; }
+.eixo-ms span:first-child { transform: none; }
+.eixo-ms span:last-child { transform: translateX(-100%); }
+.ultima-ms { text-align: right; font-weight: 700; color: var(--verde); padding-right: 0.4rem; font-variant-numeric: tabular-nums; }
+.cabecalho-linhas-ms .ultima-ms { font-weight: 400; font-size: 0.7rem; color: var(--mudo); }
+.ultima-ms.fora, .ponto-sel-ms .fora, .fora-ms { color: #c0392b; }
+.fora-ms { font-weight: 600; }
+.spark-ms { display: block; overflow: visible; }
+.ponto-spark { cursor: pointer; }
+.ponto-sel-ms { margin: 0; padding: 0.35rem 0.6rem; font-size: 0.85rem; background: #f7f9f5; border-bottom: 1px solid #eef1ea; }
+.grafico-linha-ms { padding: 0.4rem 0; border-bottom: 1px solid #dde3d8; }
+@media (max-width: 700px) {
+  .linha-ms { grid-template-columns: 6.6rem minmax(0, 1fr) 2.9rem; gap: 0.3rem; }
+  .linha-ms .link-talhao-ms { font-size: 0.8rem; padding: 0.2rem 0.2rem; }
+  .ultima-ms { font-size: 0.8rem; padding-right: 0.2rem; }
+}
+.ponto-sel-ms .link, .ponto-sel-ms a { font-size: inherit; }
