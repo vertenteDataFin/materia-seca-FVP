@@ -208,6 +208,7 @@ function Casca({ repo, usuario, permissoes }: { repo: Repositorio; usuario?: Use
             <NavLink to="/mapa"><Icone nome="mapa" className="icone" /><span>Mapa</span></NavLink>
             <NavLink to="/coletas"><Icone nome="lab" className="icone" /><span>Amostragem</span></NavLink>
             <NavLink to="/colheita"><Icone nome="colheita" className="icone" /><span>Colheita</span></NavLink>
+            {permissoes.podeVerSilos && <NavLink to="/silos"><Icone nome="silo" className="icone" /><span>Silos</span></NavLink>}
             <NavLink to="/talhoes"><Icone nome="talhoes" className="icone" /><span>Talhões</span></NavLink>
             <NavLink to="/config"><Icone nome="config" className="icone" /><span>Config.</span></NavLink>
           </nav>

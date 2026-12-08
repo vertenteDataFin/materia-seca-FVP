@@ -25,9 +25,10 @@ import caminhao from '@material-design-icons/svg/filled/local_shipping.svg?raw';
 import balanca from '@material-design-icons/svg/filled/scale.svg?raw';
 import enviar from '@material-design-icons/svg/filled/send.svg?raw';
 import trocar from '@material-design-icons/svg/filled/swap_horiz.svg?raw';
+import silo from '@material-design-icons/svg/filled/warehouse.svg?raw';
 import milho from './icones/milho.svg?raw'; // espiga desenhada à mão (o Material não tem milho)
 
-const ICONES = { editar, excluir, fechar, atualizar, gps, alerta, ok, expandir, recolher, subir, descer, ordenar, painel, mapa, campo, lab, talhoes, config, mais, adicionar, filtro, colheita, caminhao, balanca, enviar, trocar, milho } as const;
+const ICONES = { editar, excluir, fechar, atualizar, gps, alerta, ok, expandir, recolher, subir, descer, ordenar, painel, mapa, campo, lab, talhoes, config, mais, adicionar, filtro, colheita, caminhao, balanca, enviar, trocar, milho, silo } as const;
 
 export type NomeIcone = keyof typeof ICONES;
 
