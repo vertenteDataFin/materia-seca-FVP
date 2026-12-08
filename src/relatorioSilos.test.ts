@@ -62,6 +62,19 @@ describe('relatório de formação dos silos', () => {
     expect(s.amostrasSemMS).toBe(1);
     expect(s.camadas[1].alertas).toContain('sem amostra de caminhão');
     expect(s.alertas.some((a) => a.includes('parado 2 dia(s)'))).toBe(true);
+    expect(s.camadas[0].lista.map((l) => l.saidaEm)).toEqual(['2026-11-17T07:00', '2026-11-17T09:00']);
+  });
+
+  it('mistura de talhões no mesmo dia: toneladas de cada um e alerta', () => {
+    const r2 = relatorioSilos(
+      { talhoes, cargas: [carga('1', 'a', '2026-12-01T07:00', 30), carga('2', 'b', '2026-12-01T08:00', 10)], coletas: [], amostras: [], amostrasColheita: [], amostrasMilho: [] },
+      PARAMETROS_PADRAO,
+      CONFIG_FDN_PADRAO,
+    );
+    const c = r2.silos[0].camadas[0];
+    expect(c.porTalhao).toEqual([{ nome: 'Talhão 1 - PD', cargas: 1, tMV: 30 }, { nome: 'Talhão 2 - PD', cargas: 1, tMV: 10 }]);
+    expect(c.alertas[0]).toBe('mistura de 2 talhões no dia');
+    expect(r2.silos[0].alertas.some((a) => a.startsWith('Mistura de talhões na mesma camada em 1 dia(s): 01/12 (Talhão 1 - PD 30 t, Talhão 2 - PD 10 t)'))).toBe(true);
   });
 
   it('milho reidratado: granulometria e MS frente às metas', () => {

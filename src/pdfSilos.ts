@@ -166,7 +166,7 @@ export async function gerarPdfSilos(rel: RelatorioSilos, p: Parametros, rotuloPe
           String(c.cargas),
           t0(c.tMV),
           t0(c.tMVacumulado),
-          c.talhoes.join(', '),
+          c.porTalhao.length > 1 ? c.porTalhao.map((x) => `${x.nome} (${t0(x.tMV)} t)`).join(', ') : c.talhoes.join(', '),
           pct(c.msPct),
           String(c.amostras),
           c.penn ? textoPenn(c.penn.pct) : '—',

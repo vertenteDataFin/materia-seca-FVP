@@ -1087,4 +1087,10 @@ tr.linha-grafico-ms > td { padding: 0.5rem 0.5rem 1rem; text-align: left; backgr
 .tabela-silo td.penn { white-space: nowrap; }
 .tabela-silo td.penn span { display: inline-block; min-width: 1.7rem; text-align: center; border-radius: 4px; margin-right: 2px; }
 .tabela-silo tr.com-alerta td:first-child { box-shadow: inset 3px 0 0 #d98b2b; }
-.detalhe-silo .rolagem { overflow-x: auto; }
+.detalhe-silo .rolagem { overflow-x: auto; }.tabela-silo tr.clicavel { cursor: pointer; }
+.tabela-silo tr.clicavel:hover td { background: #f7faf3; }
+.tabela-silo tr.mistura td.talhoes { background: #fff3e0; }
+.tabela-silo tr.cargas-dia > td { background: #f7f9f5; padding: 0.4rem 0.6rem 0.6rem; }
+.tabela-silo tr.cargas-dia table { border-collapse: collapse; width: 100%; font-size: 0.82rem; }
+.tabela-silo tr.cargas-dia th { font-size: 0.68rem; padding: 0.2rem 0.35rem; }
+.tabela-silo tr.cargas-dia td { padding: 0.2rem 0.35rem; border-bottom: 1px solid #e6ebe1; }

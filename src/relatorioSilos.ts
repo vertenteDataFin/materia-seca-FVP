@@ -39,6 +39,10 @@ export interface CamadaSilo {
   /** Massa verde acumulada no silo até o fim do dia (t). */
   tMVacumulado: number;
   talhoes: string[];
+  /** Toneladas de cada talhão no dia (mais de um = mistura na camada). */
+  porTalhao: { nome: string; cargas: number; tMV: number }[];
+  /** Cargas do dia, na ordem de saída, para conferir talhão e silo com o relatório da balança. */
+  lista: { saidaEm: string; romaneio: string; placa: string; talhao: string; tMV: number; msPct: number | null }[];
   /** MS do dia: média das cargas ponderada pelo peso (só as que têm MS). */
   msPct: number | null;
   /** Amostras de caminhão do silo no dia. */
@@ -210,12 +214,19 @@ export function relatorioSilos(
       if (msPct != null && msPct > p.msMax) alertas.push(`MS ${fmt1(msPct)}% acima de ${fmt0(p.msMax)}%`);
       if (penn) alertas.push(...pennForaDaMeta(penn));
       if (!doDia.length) alertas.push('sem amostra de caminhão');
+      const nomeT = (id: string) => talhoes.get(id)?.nome ?? 'talhão removido';
+      const porTalhaoDia = [...new Set(ls.map((l) => l.c.talhaoId))]
+        .map((id) => { const x = ls.filter((l) => l.c.talhaoId === id); return { nome: nomeT(id), cargas: x.length, tMV: x.reduce((s, l) => s + l.t, 0) }; })
+        .sort((a, b) => b.tMV - a.tMV);
+      if (porTalhaoDia.length > 1) alertas.unshift(`mistura de ${porTalhaoDia.length} talhões no dia`);
       return {
         dia,
         cargas: ls.length,
         tMV: t,
         tMVacumulado: acumulado,
-        talhoes: [...new Set(ls.map((l) => talhoes.get(l.c.talhaoId)?.nome ?? 'talhão removido'))],
+        talhoes: porTalhaoDia.map((x) => x.nome),
+        porTalhao: porTalhaoDia,
+        lista: ls.map((l) => ({ saidaEm: l.c.saidaEm, romaneio: l.c.romaneio ?? '', placa: l.c.placa ?? '', talhao: nomeT(l.c.talhaoId), tMV: l.t, msPct: l.ms })),
         msPct,
         amostras: doDia.length,
         penn,
@@ -276,6 +287,13 @@ export function relatorioSilos(
         `${diasSemAmostra.length} dia(s) de enchimento sem amostra de caminhão (${fmt0(diasSemAmostra.reduce((s, x) => s + x.tMV, 0))} t): ${diasSemAmostra.map((x) => dataCurta(x.dia)).join(', ')}.`,
       );
     if (amostrasSemMS) alertas.push(`${amostrasSemMS} amostra(s) de caminhão ainda sem MS (aguardando o laboratório).`);
+    const misturas = camadas.filter((c) => c.porTalhao.length > 1);
+    if (misturas.length)
+      alertas.push(
+        `Mistura de talhões na mesma camada em ${misturas.length} dia(s): ${misturas
+          .map((c) => `${dataCurta(c.dia)} (${c.porTalhao.map((x) => `${x.nome} ${fmt0(x.tMV)} t`).join(', ')})`)
+          .join('; ')}. Confira o talhão e o silo das cargas desses dias.`,
+      );
     for (const pz of pausas) alertas.push(`Enchimento parado ${pz.dias} dia(s) (${pz.dias === 1 ? dataCurta(pz.de) : `${dataCurta(pz.de)} a ${dataCurta(pz.ate)}`}): a face fica exposta.`);
     if (milho) {
       for (const m of milho.metas) if (milho.nGranulometria && m.pctDentro < 100) alertas.push(`Milho: ${m.rotulo} com média de ${fmt1(m.pct)}% (meta ${m.texto}); ${fmt0(100 - m.pctDentro)}% das amostras fora.`);

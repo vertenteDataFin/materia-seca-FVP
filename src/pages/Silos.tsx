@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useDados } from '../dados';
 import { useParametros } from '../parametros';
@@ -76,6 +76,7 @@ export default function Silos() {
 function CartaoSilo({ s, aberto, alternar, resumo, rotulo, gerando, pdf }: {
   s: RelatorioSilo; aberto: boolean; alternar: () => void; resumo: string[]; rotulo: string; gerando: boolean; pdf: () => void;
 }) {
+  const [diaAberto, setDiaAberto] = useState<string | null>(null);
   return (
     <div className="cartao silo">
       <div className="cabecalho-cartao">
@@ -140,12 +141,13 @@ function CartaoSilo({ s, aberto, alternar, resumo, rotulo, gerando, pdf }: {
                   </thead>
                   <tbody>
                     {s.camadas.map((c) => (
-                      <tr key={c.dia} className={c.alertas.length ? 'com-alerta' : ''} title={c.alertas.join('; ')}>
-                        <td>{curta(c.dia)}</td>
+                      <Fragment key={c.dia}>
+                      <tr className={`clicavel${c.alertas.length ? ' com-alerta' : ''}${c.porTalhao.length > 1 ? ' mistura' : ''}`} title={c.alertas.join('; ')} onClick={() => setDiaAberto(diaAberto === c.dia ? null : c.dia)}>
+                        <td>{curta(c.dia)} <span className="mudo">{diaAberto === c.dia ? '▴' : '▾'}</span></td>
                         <td className="n">{c.cargas}</td>
                         <td className="n">{t0(c.tMV)}</td>
                         <td className="n">{t0(c.tMVacumulado)}</td>
-                        <td className="talhoes">{c.talhoes.join(', ')}</td>
+                        <td className="talhoes">{c.porTalhao.length > 1 ? c.porTalhao.map((x) => <div key={x.nome}>{x.nome} <span className="mudo">{t0(x.tMV)} t</span></div>) : c.talhoes[0]}</td>
                         <td className="n">{c.msPct == null ? '—' : `${fmt(c.msPct, 1)}%`}</td>
                         <td className="n">{c.amostras || <span className="desconto">0</span>}</td>
                         <td className="penn">
@@ -153,6 +155,25 @@ function CartaoSilo({ s, aberto, alternar, resumo, rotulo, gerando, pdf }: {
                         </td>
                         <td className="n">{c.peFdn == null ? '—' : fmt(c.peFdn, 1)}</td>
                       </tr>
+                      {diaAberto === c.dia && (
+                        <tr className="cargas-dia">
+                          <td colSpan={9}>
+                            <table>
+                              <thead><tr><th>Saída</th><th>Romaneio</th><th>Caminhão</th><th>Talhão</th><th className="n">t</th><th className="n">MS</th></tr></thead>
+                              <tbody>
+                                {c.lista.map((l, i) => (
+                                  <tr key={i}>
+                                    <td>{l.saidaEm.slice(11, 16)}</td><td>{l.romaneio || '—'}</td><td>{l.placa || '—'}</td><td>{l.talhao}</td>
+                                    <td className="n">{fmt(l.tMV, 1)}</td><td className="n">{l.msPct == null ? '—' : `${fmt(l.msPct, 1)}%`}</td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                            {c.porTalhao.length > 1 && <small className="mudo">Se alguma carga não foi para esta trincheira ou é de outro talhão, corrija na lista de cargas da Colheita.</small>}
+                          </td>
+                        </tr>
+                      )}
+                      </Fragment>
                     ))}
                   </tbody>
                 </table>
