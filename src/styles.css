@@ -965,14 +965,18 @@ tr.linha-grafico-ms > td { padding: 0.5rem 0.5rem 1rem; text-align: left; backgr
 }
 
 /* Colheita: filtro das cargas pesadas por caminhão, no cabeçalho do cartão */
-.cabecalho-cargas .filtro-caminhao { display: flex; flex-direction: row; align-items: center; gap: 0.4rem; margin: 0 0 0 0.5rem; font-size: 0.85rem; }
-.cabecalho-cargas .filtro-caminhao select { width: auto; max-width: 22rem; padding-top: 0.35rem; padding-bottom: 0.35rem; }
-.cabecalho-cargas .filtro-dia select { max-width: 15rem; }
-.cabecalho-cargas .filtro-talhao select { max-width: 16rem; }
-.cabecalho-cargas .contagem-cargas { margin-left: auto; white-space: nowrap; }
+.cabecalho-cartao.cabecalho-cargas { flex-wrap: wrap; justify-content: flex-start; gap: 0.5rem 0.9rem; }
+.cabecalho-cargas h2 { white-space: nowrap; margin-right: 0.4rem; }
+.cabecalho-cargas .filtro-caminhao { display: flex; flex-direction: row; align-items: center; gap: 0.4rem; margin: 0; font-size: 0.85rem; }
+.cabecalho-cargas .filtro-caminhao select { width: auto; max-width: 15rem; padding-top: 0.3rem; padding-bottom: 0.3rem; font-size: 0.9rem; }
+.cabecalho-cargas .filtro-dia select { max-width: 12rem; }
+.cabecalho-cargas .filtro-talhao select { max-width: 15rem; }
+.cabecalho-cargas .lado-cargas { margin-left: auto; display: flex; align-items: center; gap: 0.75rem; }
+.cabecalho-cargas .contagem-cargas { white-space: nowrap; font-size: 0.85rem; }
+.cabecalho-cargas .botao-exportar-cargas { margin-left: 0; white-space: nowrap; }
 .resumo-caminhao { margin: 0 0 0.5rem; }
 @media (max-width: 700px) {
-  .cabecalho-cargas .filtro-caminhao { order: 3; flex: 1 1 100%; margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); min-width: 0; }
+  .cabecalho-cargas .filtro-caminhao { order: 3; flex: 1 1 100%; margin: 0; display: grid; grid-template-columns: 4.6rem minmax(0, 1fr); min-width: 0; }
   .cabecalho-cargas .filtro-caminhao select { width: 100%; max-width: none; min-width: 0; }
 }
 

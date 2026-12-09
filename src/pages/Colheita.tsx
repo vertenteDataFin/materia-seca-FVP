@@ -282,12 +282,14 @@ export default function Colheita() {
               </select>
             </label>
           )}
-          <span className="mudo contagem-cargas">{pesadasHoje.length} hoje · {calc.pesadas.length} no total{mediaGeral != null && !filtrando ? ` · média ${fmt(mediaGeral, 1)} t` : ''}</span>
-          {dados.cargas.length > 0 && (
-            <button type="button" className="botao-exportar-cargas" title="Baixar todas as cargas do app (.xlsx) para conferir com o relatório da balança" onClick={() => void exportarCargas(dados)}>
-              Exportar cargas
-            </button>
-          )}
+          <div className="lado-cargas">
+            <span className="mudo contagem-cargas">{pesadasHoje.length} hoje · {calc.pesadas.length} no total{mediaGeral != null && !filtrando ? ` · média ${fmt(mediaGeral, 1)} t` : ''}</span>
+            {dados.cargas.length > 0 && (
+              <button type="button" className="botao-exportar-cargas" title="Baixar todas as cargas do app (.xlsx) para conferir com o relatório da balança" onClick={() => void exportarCargas(dados)}>
+                Exportar cargas
+              </button>
+            )}
+          </div>
         </div>
         {filtrando && (
           <p className="dica resumo-caminhao">
