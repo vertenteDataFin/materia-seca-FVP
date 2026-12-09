@@ -1,0 +1,270 @@
+import { useRef, useState } from 'react';
+import { sincronizarCargas, useDados } from '../dados';
+import { lerArquivoAgro, planoAgro, type LinhaAgro } from '../sincronizarAgro';
+import { sugerirTalhao } from '../relatorioBalanca';
+import { fmtSaida, liquidoKg, normalizarPlaca } from '../colheita';
+import { motoristaNaData, veiculoDaCarga } from '../veiculos';
+import { nomeComSigla } from '../MapaTalhoes';
+import { Icone } from '../Icone';
+import { fmt, fmtData } from '../util';
+import type { Carga, Novo } from '../tipos';
+
+const NAO = '';
+
+/**
+ * Refaz as cargas do app pelo relatório de lançamentos da colheita do Agro 1 (um ou mais .xlsx, um por talhão).
+ * Mostra antes o que muda: cargas a corrigir (talhão, data, peso, silo), a incluir e a excluir no período dos relatórios.
+ */
+export default function SincronizarAgro({ aoFechar }: { aoFechar: () => void }) {
+  const dados = useDados();
+  const arquivo = useRef<HTMLInputElement>(null);
+  const [nomes, setNomes] = useState<string[]>([]);
+  const [linhas, setLinhas] = useState<LinhaAgro[] | null>(null);
+  const [origens, setOrigens] = useState<Record<string, string>>({});
+  const [erro, setErro] = useState('');
+  const [lendo, setLendo] = useState(false);
+  const [feito, setFeito] = useState('');
+
+  if (!dados) return null;
+  const talhoes = dados.talhoes;
+  const nomeTalhao = (id: string) => {
+    const t = talhoes.find((x) => x.id === id);
+    return t ? nomeComSigla(t.nome, t.fazenda) : 'talhão removido';
+  };
+  const plano = linhas ? planoAgro(linhas, dados.cargas, (l) => origens[l.talhaoAgro] || undefined) : null;
+
+  async function ler(fs: File[]) {
+    setErro('');
+    setFeito('');
+    setLendo(true);
+    try {
+      const todas: LinhaAgro[] = [];
+      for (const f of fs) {
+        const ls = await lerArquivoAgro(f);
+        if (!ls.length) throw new Error(`Nenhum romaneio em ${f.name}.`);
+        todas.push(...ls);
+      }
+      const vistos = new Set<string>();
+      const unicas = todas.filter((l) => {
+        const k = `${l.romaneio}|${l.dia}`;
+        if (vistos.has(k)) return false;
+        vistos.add(k);
+        return true;
+      });
+      setNomes(fs.map((f) => f.name));
+      setLinhas(unicas);
+      const inicial: Record<string, string> = {};
+      for (const l of unicas) if (!(l.talhaoAgro in inicial)) inicial[l.talhaoAgro] = sugerirTalhao(l.textoTalhao, talhoes)?.talhaoId ?? NAO;
+      setOrigens(inicial);
+    } catch (e) {
+      setLinhas(null);
+      setErro(`Não foi possível ler: ${(e as Error).message}`);
+    } finally {
+      setLendo(false);
+      if (arquivo.current) arquivo.current.value = '';
+    }
+  }
+
+  function aplicar() {
+    if (!plano) return;
+    const n = plano.corrigir.length + plano.incluir.length + plano.excluir.length;
+    if (!n) return;
+    if (
+      !confirm(
+        `Refazer as cargas de ${fmtData(plano.de)} a ${fmtData(plano.ate)} pelo Agro 1?\n\n` +
+          `${plano.corrigir.length} corrigida(s), ${plano.incluir.length} incluída(s) e ${plano.excluir.length} excluída(s). ` +
+          'Muda em todos os relatórios (colheita, silos, frete).',
+      )
+    )
+      return;
+    const incluir: Novo<Carga>[] = plano.incluir.map((l) => {
+      const v = veiculoDaCarga(dados!.veiculos, l.placa, '');
+      const motorista = (v && motoristaNaData(v, l.pesadoEm)) || l.motoristaRelatorio;
+      return {
+        talhaoId: origens[l.talhaoAgro],
+        saidaEm: l.pesadoEm,
+        placa: v ? normalizarPlaca(v.placa) : l.placa,
+        ...(motorista ? { motorista } : {}),
+        ...(l.silo ? { silo: l.silo } : {}),
+        pesoBrutoKg: l.totalKg,
+        taraKg: l.taraKg,
+        pesadoEm: new Date(l.pesadoEm).toISOString(),
+        romaneio: l.romaneio,
+        observacoes: `Agro 1: ${l.talhaoAgro}`,
+      };
+    });
+    sincronizarCargas(
+      { excluir: plano.excluir.map((c) => c.id), corrigir: plano.corrigir.map((c) => ({ id: c.carga.id, campos: c.campos })), incluir },
+      `refez as cargas de ${fmtData(plano.de)} a ${fmtData(plano.ate)} pelo Agro 1 (${nomes.join(', ')}): ${plano.corrigir.length} corrigida(s), ${plano.incluir.length} incluída(s), ${plano.excluir.length} excluída(s)`,
+    );
+    setFeito(`Pronto: ${plano.corrigir.length} carga(s) corrigida(s), ${plano.incluir.length} incluída(s) e ${plano.excluir.length} excluída(s). O app agora segue o Agro 1 de ${fmtData(plano.de)} a ${fmtData(plano.ate)}.`);
+    setLinhas(null);
+  }
+
+  // Totais por talhão do app: como está e como fica (no período dos relatórios)
+  const totais = (() => {
+    if (!plano || !linhas) return [];
+    const noPeriodo = dados.cargas.filter((c) => liquidoKg(c) != null && c.saidaEm.slice(0, 10) >= plano.de && c.saidaEm.slice(0, 10) <= plano.ate);
+    const m = new Map<string, { antes: number; nAntes: number; depois: number; nDepois: number }>();
+    const g = (id: string) => m.get(id) ?? (m.set(id, { antes: 0, nAntes: 0, depois: 0, nDepois: 0 }), m.get(id)!);
+    for (const c of noPeriodo) { const x = g(c.talhaoId); x.antes += liquidoKg(c)! / 1000; x.nAntes++; }
+    const excl = new Set(plano.excluir.map((c) => c.id));
+    const corr = new Map(plano.corrigir.map((c) => [c.carga.id, c]));
+    for (const c of noPeriodo) {
+      if (excl.has(c.id)) continue;
+      const k = corr.get(c.id);
+      const id = k?.campos.talhaoId ?? c.talhaoId;
+      const kg = k?.campos.pesoBrutoKg != null ? k.campos.pesoBrutoKg - (k.campos.taraKg ?? 0) : liquidoKg(c)!;
+      const x = g(id); x.depois += kg / 1000; x.nDepois++;
+    }
+    for (const l of plano.incluir) { const x = g(origens[l.talhaoAgro]); x.depois += (l.totalKg - l.taraKg) / 1000; x.nDepois++; }
+    return [...m.entries()].map(([id, x]) => ({ id, ...x })).sort((a, b) => nomeTalhao(a.id).localeCompare(nomeTalhao(b.id), 'pt-BR', { numeric: true }));
+  })();
+  const origensLista = linhas ? [...new Set(linhas.map((l) => l.talhaoAgro))] : [];
+  const nada = plano && !plano.corrigir.length && !plano.incluir.length && !plano.excluir.length;
+
+  return (
+    <div className="cartao importar-balanca sincronizar-agro">
+      <div className="cabecalho-cartao">
+        <h2><Icone nome="balanca" /> Refazer cargas pelo Agro 1</h2>
+        <button type="button" className="icone-acao" aria-label="Fechar" title="Fechar" onClick={aoFechar}><Icone nome="fechar" /></button>
+      </div>
+      <p className="dica">
+        Escolha os relatórios de lançamentos da colheita do Agro 1 (.xlsx; pode ser um por talhão, todos de uma vez). Cada carga do app é
+        conferida pelo romaneio: talhão, data, peso e silo passam a ser os do Agro 1; as que faltam entram e as que o Agro 1 não tem, no
+        mesmo período, saem. Motorista, MS e observações das cargas que ficam não mudam. Nada é gravado antes de você conferir e confirmar.
+      </p>
+      <div className="acoes">
+        <button type="button" className="primario" disabled={lendo} onClick={() => arquivo.current?.click()}>
+          {lendo ? 'Lendo…' : linhas ? 'Escolher outros arquivos' : 'Escolher arquivos'}
+        </button>
+        <input ref={arquivo} type="file" multiple accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden onChange={(e) => e.target.files?.length && ler([...e.target.files])} />
+      </div>
+      {erro && <p className="erro">{erro}</p>}
+      {feito && <p className="ok">{feito}</p>}
+
+      {linhas && plano && (
+        <>
+          <p className="resumo-importacao">
+            <strong>{nomes.join(', ')}</strong>: {linhas.length} romaneio(s) de {fmtData(plano.de)} a {fmtData(plano.ate)} · {plano.iguais} iguais no app ·{' '}
+            <strong>{plano.corrigir.length} a corrigir · {plano.incluir.length} a incluir · {plano.excluir.length} a excluir</strong>
+            {plano.semTalhao.length > 0 && <span className="erro"> · {plano.semTalhao.length} sem talhão no app (ficam de fora)</span>}
+          </p>
+
+          <div className="origens">
+            <h3>Talhão do Agro 1 → talhão do app</h3>
+            {origensLista.map((o) => {
+              const n = linhas.filter((l) => l.talhaoAgro === o).length;
+              return (
+                <label key={o} className="origem">
+                  <span><code className="codigo">{o}</code> <small className="mudo">({n} carga{n === 1 ? '' : 's'})</small></span>
+                  <select value={origens[o] ?? NAO} onChange={(e) => setOrigens({ ...origens, [o]: e.target.value })}>
+                    <option value={NAO}>— não está no app —</option>
+                    {talhoes.map((t) => <option key={t.id} value={t.id}>{nomeComSigla(t.nome, t.fazenda)}</option>)}
+                  </select>
+                </label>
+              );
+            })}
+            {origensLista.some((o) => !origens[o]) && (
+              <p className="dica">Talhão que não está no app: cadastre-o em Talhões e escolha o arquivo de novo, ou as cargas dele ficam de fora.</p>
+            )}
+          </div>
+
+          {totais.length > 0 && (
+            <div className="rolagem">
+              <table className="tabela-cartoes lista-compacta tabela-agro-totais">
+                <thead>
+                  <tr><th>Talhão no app</th><th className="n">Hoje</th><th className="n">Depois</th><th className="n">Diferença</th></tr>
+                </thead>
+                <tbody>
+                  {totais.map((x) => (
+                    <tr key={x.id}>
+                      <td>{nomeTalhao(x.id)}</td>
+                      <td className="n">{x.nAntes} · {fmt(x.antes, 2)} t</td>
+                      <td className="n"><strong>{x.nDepois} · {fmt(x.depois, 2)} t</strong></td>
+                      <td className="n">{x.nDepois - x.nAntes >= 0 ? '+' : ''}{x.nDepois - x.nAntes} · {x.depois - x.antes >= 0 ? '+' : ''}{fmt(x.depois - x.antes, 2)} t</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {plano.excluir.length > 0 && (
+            <Lista titulo={`Excluir (${plano.excluir.length}): no app, mas não no Agro 1`} n={plano.excluir.length}>
+              {plano.excluir.map((c) => (
+                <tr key={c.id}>
+                  <td><strong>{c.romaneio ?? '—'}</strong></td>
+                  <td>{fmtSaida(c.saidaEm)}</td>
+                  <td>{normalizarPlaca(c.placa) || '—'}</td>
+                  <td>{nomeTalhao(c.talhaoId)}</td>
+                  <td className="n">{fmt((liquidoKg(c) ?? 0) / 1000, 2)}</td>
+                </tr>
+              ))}
+            </Lista>
+          )}
+          {plano.corrigir.length > 0 && (
+            <Lista titulo={`Corrigir (${plano.corrigir.length})`} coluna="O que muda" n={plano.corrigir.length}>
+              {plano.corrigir.map((k) => (
+                <tr key={k.carga.id}>
+                  <td><strong>{k.linha.romaneio}</strong></td>
+                  <td>{fmtSaida(k.linha.pesadoEm)}</td>
+                  <td>{k.linha.placa || '—'}</td>
+                  <td>
+                    {k.mudou.map((m) => (
+                      <div key={m}>
+                        <small>
+                          {m === 'talhão' && <>talhão: {nomeTalhao(k.carga.talhaoId)} → <strong>{nomeTalhao(k.campos.talhaoId!)}</strong></>}
+                          {m === 'data' && <>data: {fmtData(k.carga.saidaEm.slice(0, 10))} → <strong>{fmtData(k.linha.dia)}</strong></>}
+                          {m === 'peso' && <>peso: {fmt((liquidoKg(k.carga) ?? 0) / 1000, 2)} → <strong>{fmt((k.linha.totalKg - k.linha.taraKg) / 1000, 2)} t</strong></>}
+                          {m === 'silo' && <>silo: {k.carga.silo || '—'} → <strong>{k.campos.silo}</strong></>}
+                        </small>
+                      </div>
+                    ))}
+                  </td>
+                  <td className="n">{fmt((k.linha.totalKg - k.linha.taraKg) / 1000, 2)}</td>
+                </tr>
+              ))}
+            </Lista>
+          )}
+          {plano.incluir.length > 0 && (
+            <Lista titulo={`Incluir (${plano.incluir.length}): no Agro 1, mas não no app`} n={plano.incluir.length}>
+              {plano.incluir.map((l) => (
+                <tr key={`${l.romaneio}|${l.dia}`}>
+                  <td><strong>{l.romaneio}</strong></td>
+                  <td>{fmtSaida(l.pesadoEm)}</td>
+                  <td>{l.placa || '—'}</td>
+                  <td>{nomeTalhao(origens[l.talhaoAgro])}</td>
+                  <td className="n">{fmt((l.totalKg - l.taraKg) / 1000, 2)}</td>
+                </tr>
+              ))}
+            </Lista>
+          )}
+
+          <div className="acoes">
+            <button type="button" className="primario" disabled={!!nada} onClick={aplicar}>
+              <Icone nome="ok" /> {nada ? 'O app já está igual ao Agro 1' : 'Aplicar no app'}
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Lista recolhível; abre sozinha quando é curta. */
+function Lista({ titulo, coluna = 'Talhão', n, children }: { titulo: string; coluna?: string; n: number; children: React.ReactNode }) {
+  return (
+    <details className="lista-agro" open={n <= 40}>
+      <summary><strong>{titulo}</strong></summary>
+      <div className="rolagem">
+        <table className="tabela-cartoes lista-compacta tabela-balanca">
+          <thead>
+            <tr><th>Romaneio</th><th>Pesagem</th><th>Caminhão</th><th>{coluna}</th><th className="n">Líquido t</th></tr>
+          </thead>
+          <tbody>{children}</tbody>
+        </table>
+      </div>
+    </details>
+  );
+}

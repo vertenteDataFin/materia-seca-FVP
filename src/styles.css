@@ -1133,3 +1133,11 @@ tr.linha-grafico-ms > td { padding: 0.5rem 0.5rem 1rem; text-align: left; backgr
 @media (max-width: 700px) { .linha-ms { grid-template-columns: 6.6rem minmax(0, 1fr) 3.3rem; } }
 
 .romaneio-carga { display: block; font-size: 0.75rem; font-weight: 400; color: var(--mudo); font-variant-numeric: tabular-nums; }
+
+/* Colheita: botões do título; refazer cargas pelo Agro 1 */
+.acoes-titulo { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.sincronizar-agro .lista-agro { margin: 0.75rem 0; }
+.sincronizar-agro .lista-agro summary { cursor: pointer; margin-bottom: 0.3rem; }
+.sincronizar-agro .tabela-agro-totais { margin: 0.5rem 0; }
+.importar-balanca > .cabecalho-cartao { flex-wrap: nowrap; }
+.importar-balanca > .cabecalho-cartao .icone-acao { flex: none; }

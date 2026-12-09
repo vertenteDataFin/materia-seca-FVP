@@ -24,6 +24,7 @@ import VeiculosCard from '../VeiculosCard';
 import { textoPeriodo, veiculoDaPlaca } from '../veiculos';
 import { SILOS } from '../silos';
 import ImportarBalanca from './ImportarBalanca';
+import SincronizarAgro from './SincronizarAgro';
 import FormRelatorioPagamento from '../FormRelatorioPagamento';
 import { CampoNumero } from '../components';
 import { Icone } from '../Icone';
@@ -48,6 +49,7 @@ export default function Colheita() {
   const [editando, setEditando] = useState<string | null>(null);
   const [mostrarFinalizados, setMostrarFinalizados] = useState(false);
   const [importando, setImportando] = useState(false);
+  const [sincronizando, setSincronizando] = useState(false);
   // cargas pesadas: só as de hoje; as anteriores aparecem pelo botão, em blocos de 60
   const [anteriores, setAnteriores] = useState(0);
   // filtro das cargas pesadas por caminhão (placa normalizada); '' = todos
@@ -150,11 +152,18 @@ export default function Colheita() {
     <>
       <div className="titulo-linha">
         <h1>Colheita</h1>
-        {podeImportarBalanca && !importando && (
-          <button type="button" className="primario" onClick={() => setImportando(true)}>
-            <Icone nome="balanca" /> Importar relatório da balança
-          </button>
-        )}
+        <div className="acoes-titulo">
+          {podeImportarBalanca && podeExcluirCargasPesadas && !sincronizando && (
+            <button type="button" onClick={() => setSincronizando(true)} title="Conferir e refazer as cargas pelo relatório de lançamentos da colheita do Agro 1">
+              Refazer pelo Agro 1
+            </button>
+          )}
+          {podeImportarBalanca && !importando && (
+            <button type="button" className="primario" onClick={() => setImportando(true)}>
+              <Icone nome="balanca" /> Importar relatório da balança
+            </button>
+          )}
+        </div>
       </div>
       <p className="dica">
         As cargas da colheita entram pelo <strong>relatório da balança</strong> (pesagens completas, com romaneio). A área colhida de cada
@@ -163,6 +172,7 @@ export default function Colheita() {
       </p>
 
       {importando && podeImportarBalanca && <ImportarBalanca aoFechar={() => setImportando(false)} />}
+      {sincronizando && podeImportarBalanca && podeExcluirCargasPesadas && <SincronizarAgro aoFechar={() => setSincronizando(false)} />}
 
       {/* Só cargas antigas, registradas no campo antes de a colheita passar a vir do relatório da balança. */}
       {calc.pendentes.length > 0 && (

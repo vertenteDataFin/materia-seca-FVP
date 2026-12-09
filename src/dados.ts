@@ -133,6 +133,22 @@ export function importarCargas(cargas: Novo<Carga>[], descricao: string) {
   );
 }
 
+/** Refaz as cargas pelo relatório do Agro 1 numa gravação só (uma entrada no histórico): exclui, corrige e inclui. */
+export function sincronizarCargas(
+  mudancas: { excluir: string[]; corrigir: { id: string; campos: Partial<Novo<Carga>> }[]; incluir: Novo<Carga>[] },
+  descricao: string,
+) {
+  const r = repositorio();
+  const criadoEm = new Date().toISOString();
+  const ops = [
+    ...mudancas.excluir.map((id) => ({ tipo: 'remover' as const, colecao: 'cargas' as const, id })),
+    ...mudancas.corrigir.map((c) => ({ tipo: 'atualizar' as const, colecao: 'cargas' as const, id: c.id, dados: c.campos as Record<string, unknown> })),
+    ...mudancas.incluir.map((c) => ({ tipo: 'adicionar' as const, colecao: 'cargas' as const, id: r.novoId(), dados: { ...c, criadoEm } as Record<string, unknown> })),
+  ];
+  // o Firestore grava até 500 operações por lote
+  for (let i = 0; i < ops.length; i += 450) r.lote(ops.slice(i, i + 450), { descricao });
+}
+
 export function atualizarCarga(id: string, campos: Partial<Novo<Carga>>) {
   repositorio().atualizar('cargas', id, campos);
 }
