@@ -971,9 +971,7 @@ tr.linha-grafico-ms > td { padding: 0.5rem 0.5rem 1rem; text-align: left; backgr
 .cabecalho-cargas .filtro-caminhao select { width: auto; max-width: 15rem; padding-top: 0.3rem; padding-bottom: 0.3rem; font-size: 0.9rem; }
 .cabecalho-cargas .filtro-dia select { max-width: 12rem; }
 .cabecalho-cargas .filtro-talhao select { max-width: 15rem; }
-.cabecalho-cargas .lado-cargas { margin-left: auto; display: flex; align-items: center; gap: 0.75rem; }
-.cabecalho-cargas .contagem-cargas { white-space: nowrap; font-size: 0.85rem; }
-.cabecalho-cargas .botao-exportar-cargas { margin-left: 0; white-space: nowrap; }
+.cabecalho-cargas .contagem-cargas { margin-left: auto; white-space: nowrap; font-size: 0.85rem; }
 .resumo-caminhao { margin: 0 0 0.5rem; }
 @media (max-width: 700px) {
   .cabecalho-cargas .filtro-caminhao { order: 3; flex: 1 1 100%; margin: 0; display: grid; grid-template-columns: 4.6rem minmax(0, 1fr); min-width: 0; }
@@ -1133,6 +1131,5 @@ tr.linha-grafico-ms > td { padding: 0.5rem 0.5rem 1rem; text-align: left; backgr
 .rotulo-spark { font-size: 10px; font-weight: 600; pointer-events: none; paint-order: stroke; stroke: #fff; stroke-width: 3px; }
 .cabecalho-linhas-ms .ordenar-ms { font-size: 0.72rem; font-weight: 600; color: var(--verde); text-decoration: none; justify-self: end; white-space: nowrap; }
 @media (max-width: 700px) { .linha-ms { grid-template-columns: 6.6rem minmax(0, 1fr) 3.3rem; } }
-.botao-exportar-cargas { margin-left: auto; font-size: 0.85rem; padding: 0.3rem 0.7rem; }
 
 .romaneio-carga { display: block; font-size: 0.75rem; font-weight: 400; color: var(--mudo); font-variant-numeric: tabular-nums; }

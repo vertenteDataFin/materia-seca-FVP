@@ -282,14 +282,7 @@ export default function Colheita() {
               </select>
             </label>
           )}
-          <div className="lado-cargas">
-            <span className="mudo contagem-cargas">{pesadasHoje.length} hoje · {calc.pesadas.length} no total{mediaGeral != null && !filtrando ? ` · média ${fmt(mediaGeral, 1)} t` : ''}</span>
-            {dados.cargas.length > 0 && (
-              <button type="button" className="botao-exportar-cargas" title="Baixar todas as cargas do app (.xlsx) para conferir com o relatório da balança" onClick={() => void exportarCargas(dados)}>
-                Exportar cargas
-              </button>
-            )}
-          </div>
+          <span className="mudo contagem-cargas">{pesadasHoje.length} hoje · {calc.pesadas.length} no total{mediaGeral != null && !filtrando ? ` · média ${fmt(mediaGeral, 1)} t` : ''}</span>
         </div>
         {filtrando && (
           <p className="dica resumo-caminhao">
@@ -342,19 +335,24 @@ export default function Colheita() {
                 </table>
               </div>
             )}
-            {!filtrando && (faltam > 0 || anteriores > 0) && (
-              <div className="acoes">
-                {faltam > 0 && (
-                  <button type="button" onClick={() => setAnteriores((n) => n + 60)}>
-                    {anteriores ? 'Ver mais' : 'Ver cargas anteriores'} ({faltam})
-                  </button>
-                )}
-                {anteriores > 0 && (
-                  <button type="button" className="link" onClick={() => setAnteriores(0)}>Mostrar só as de hoje</button>
-                )}
-              </div>
-            )}
           </>
+        )}
+        {(dados.cargas.length > 0 || (!filtrando && (faltam > 0 || anteriores > 0))) && (
+          <div className="acoes">
+            {!filtrando && faltam > 0 && (
+              <button type="button" onClick={() => setAnteriores((n) => n + 60)}>
+                {anteriores ? 'Ver mais' : 'Ver cargas anteriores'} ({faltam})
+              </button>
+            )}
+            {dados.cargas.length > 0 && (
+              <button type="button" title="Baixar todas as cargas do app (.xlsx) para conferir com o relatório da balança" onClick={() => void exportarCargas(dados)}>
+                Exportar cargas
+              </button>
+            )}
+            {!filtrando && anteriores > 0 && (
+              <button type="button" className="link" onClick={() => setAnteriores(0)}>Mostrar só as de hoje</button>
+            )}
+          </div>
         )}
       </div>
 
