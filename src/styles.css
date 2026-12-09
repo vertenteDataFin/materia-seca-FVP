@@ -968,6 +968,7 @@ tr.linha-grafico-ms > td { padding: 0.5rem 0.5rem 1rem; text-align: left; backgr
 .cabecalho-cargas .filtro-caminhao { display: flex; flex-direction: row; align-items: center; gap: 0.4rem; margin: 0 0 0 0.5rem; font-size: 0.85rem; }
 .cabecalho-cargas .filtro-caminhao select { width: auto; max-width: 22rem; padding-top: 0.35rem; padding-bottom: 0.35rem; }
 .cabecalho-cargas .filtro-dia select { max-width: 15rem; }
+.cabecalho-cargas .filtro-talhao select { max-width: 16rem; }
 .cabecalho-cargas .contagem-cargas { margin-left: auto; white-space: nowrap; }
 .resumo-caminhao { margin: 0 0 0.5rem; }
 @media (max-width: 700px) {

@@ -54,6 +54,8 @@ export default function Colheita() {
   const [caminhao, setCaminhao] = useState('');
   // filtro das cargas pesadas por dia (AAAA-MM-DD); '' = todos
   const [dia, setDia] = useState('');
+  // filtro das cargas pesadas por talhão (id); '' = todos
+  const [talhaoFiltro, setTalhaoFiltro] = useState('');
 
   const calc = useMemo(() => {
     if (!dados) return null;
@@ -97,19 +99,28 @@ export default function Colheita() {
   const caminhoes = [...new Set(calc.pesadas.map((c) => normalizarPlaca(c.placa)).filter(Boolean))]
     .map((p) => ({ placa: p, v: veiculoDaPlaca(dados.veiculos, p), n: calc.pesadas.filter((c) => normalizarPlaca(c.placa) === p).length }))
     .sort((a, b) => (a.v?.numero ?? Infinity) - (b.v?.numero ?? Infinity) || a.placa.localeCompare(b.placa));
+  // Talhões com carga pesada, pelo nome, com o nº de cargas e o total
+  const talhoesComCarga = [...new Set(calc.pesadas.map((c) => c.talhaoId))]
+    .map((id) => {
+      const cs = calc.pesadas.filter((c) => c.talhaoId === id);
+      return { id, nome: nome(id), n: cs.length, t: cs.reduce((s, c) => s + (liquidoKg(c) ?? 0), 0) / 1000 };
+    })
+    .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { numeric: true }));
+  // Com talhão escolhido: só as cargas dele
+  const doTalhao = talhaoFiltro ? calc.pesadas.filter((c) => c.talhaoId === talhaoFiltro) : calc.pesadas;
   // Com caminhão escolhido: todas as cargas dele (de todos os dias)
-  const doCaminhao = caminhao ? calc.pesadas.filter((c) => normalizarPlaca(c.placa) === caminhao) : [];
-  // Dias com carga (do caminhão escolhido, se houver), do mais recente ao mais antigo
-  const baseDias = caminhao ? doCaminhao : calc.pesadas;
+  const doCaminhao = caminhao ? doTalhao.filter((c) => normalizarPlaca(c.placa) === caminhao) : [];
+  // Dias com carga (do talhão e do caminhão escolhidos, se houver), do mais recente ao mais antigo
+  const baseDias = caminhao ? doCaminhao : doTalhao;
   const dias = [...new Set(baseDias.map((c) => c.saidaEm.slice(0, 10)))]
     .sort((a, b) => b.localeCompare(a))
     .map((d) => {
       const cs = baseDias.filter((c) => c.saidaEm.startsWith(d));
       return { dia: d, n: cs.length, t: cs.reduce((s, c) => s + (liquidoKg(c) ?? 0), 0) / 1000 };
     });
-  // Cargas filtradas por caminhão e/ou dia
-  const filtradas = (caminhao ? doCaminhao : calc.pesadas).filter((c) => !dia || c.saidaEm.startsWith(dia));
-  const filtrando = !!caminhao || !!dia;
+  // Cargas filtradas por talhão, caminhão e/ou dia
+  const filtradas = baseDias.filter((c) => !dia || c.saidaEm.startsWith(dia));
+  const filtrando = !!caminhao || !!dia || !!talhaoFiltro;
   const tDoCaminhao = filtradas.reduce((s, c) => s + (liquidoKg(c) ?? 0), 0) / 1000;
   // Média do peso líquido por carga (t), só das cargas com líquido
   const mediaT = (cs: typeof calc.pesadas) => {
@@ -244,6 +255,19 @@ export default function Colheita() {
               </select>
             </label>
           )}
+          {talhoesComCarga.length > 1 && (
+            <label className="filtro-caminhao filtro-talhao">
+              <span>Talhão</span>
+              <select value={talhaoFiltro} onChange={(e) => setTalhaoFiltro(e.target.value)}>
+                <option value="">Todos</option>
+                {talhoesComCarga.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.nome} ({t.n} · {fmt(t.t, 0)} t)
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           {calc.pesadas.length > 0 && (
             <label className="filtro-caminhao filtro-dia">
               <span>Dia</span>
@@ -268,11 +292,12 @@ export default function Colheita() {
         {filtrando && (
           <p className="dica resumo-caminhao">
             {filtradas.length} carga{filtradas.length === 1 ? '' : 's'}
+            {talhaoFiltro ? ` do ${nome(talhaoFiltro)}` : ''}
             {caminhao ? ' deste caminhão' : ''}
             {dia ? ` em ${fmtData(dia)}` : ''} · {fmt(tDoCaminhao, 1)} t
             {mediaCaminhao != null && <> · média <strong>{fmt(mediaCaminhao, 1)} t</strong>/carga</>}
             {mediaGeral != null && <span className="mudo"> (geral {fmt(mediaGeral, 1)} t)</span>}{' '}
-            <button type="button" className="link" onClick={() => { setCaminhao(''); setDia(''); }}>limpar filtro</button>
+            <button type="button" className="link" onClick={() => { setCaminhao(''); setDia(''); setTalhaoFiltro(''); }}>limpar filtro</button>
           </p>
         )}
         {dia && podeEditarTalhoes && filtradas.length > 0 && <TrocarTalhaoDia dia={dia} cargas={filtradas} talhoes={dados.talhoes} />}
@@ -282,7 +307,7 @@ export default function Colheita() {
           <>
             {!visiveis.length && (
               <p className="vazio">
-                {filtrando ? `Nenhuma carga${caminhao ? ' deste caminhão' : ''}${dia ? ` em ${fmtData(dia)}` : ''}.` : 'Nenhuma carga pesada hoje.'}
+                {filtrando ? `Nenhuma carga${talhaoFiltro ? ` do ${nome(talhaoFiltro)}` : ''}${caminhao ? ' deste caminhão' : ''}${dia ? ` em ${fmtData(dia)}` : ''}.` : 'Nenhuma carga pesada hoje.'}
               </p>
             )}
             {visiveis.length > 0 && (
