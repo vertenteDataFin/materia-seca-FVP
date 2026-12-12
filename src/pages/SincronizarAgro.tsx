@@ -71,7 +71,7 @@ export default function SincronizarAgro({ aoFechar }: { aoFechar: () => void }) 
     if (!n) return;
     if (
       !confirm(
-        `Refazer as cargas de ${fmtData(plano.de)} a ${fmtData(plano.ate)} pelo Agro 1?\n\n` +
+        `Importar o relatório do Agro 1 de ${fmtData(plano.de)} a ${fmtData(plano.ate)}?\n\n` +
           `${plano.corrigir.length} corrigida(s), ${plano.incluir.length} incluída(s) e ${plano.excluir.length} excluída(s). ` +
           'Muda em todos os relatórios (colheita, silos, frete).',
       )
@@ -95,7 +95,7 @@ export default function SincronizarAgro({ aoFechar }: { aoFechar: () => void }) 
     });
     sincronizarCargas(
       { excluir: plano.excluir.map((c) => c.id), corrigir: plano.corrigir.map((c) => ({ id: c.carga.id, campos: c.campos })), incluir },
-      `refez as cargas de ${fmtData(plano.de)} a ${fmtData(plano.ate)} pelo Agro 1 (${nomes.join(', ')}): ${plano.corrigir.length} corrigida(s), ${plano.incluir.length} incluída(s), ${plano.excluir.length} excluída(s)`,
+      `importou o relatório do Agro 1 de ${fmtData(plano.de)} a ${fmtData(plano.ate)} (${nomes.join(', ')}): ${plano.corrigir.length} corrigida(s), ${plano.incluir.length} incluída(s), ${plano.excluir.length} excluída(s)`,
     );
     setFeito(`Pronto: ${plano.corrigir.length} carga(s) corrigida(s), ${plano.incluir.length} incluída(s) e ${plano.excluir.length} excluída(s). O app agora segue o Agro 1 de ${fmtData(plano.de)} a ${fmtData(plano.ate)}.`);
     setLinhas(null);
@@ -120,13 +120,17 @@ export default function SincronizarAgro({ aoFechar }: { aoFechar: () => void }) 
     for (const l of plano.incluir) { const x = g(origens[l.talhaoAgro]); x.depois += (l.totalKg - l.taraKg) / 1000; x.nDepois++; }
     return [...m.entries()].map(([id, x]) => ({ id, ...x })).sort((a, b) => nomeTalhao(a.id).localeCompare(nomeTalhao(b.id), 'pt-BR', { numeric: true }));
   })();
+  // Possível pesagem repetida: mesmo caminhão, dia, peso cheio e tara de outro romaneio (o Agro 1 manda; só avisa)
+  const gemea = (l: LinhaAgro) =>
+    linhas?.find((x) => x !== l && x.romaneio !== l.romaneio && x.placa === l.placa && x.dia === l.dia && x.totalKg === l.totalKg && x.taraKg === l.taraKg);
+  const repetidas = plano ? plano.incluir.filter((l) => gemea(l)).length : 0;
   const origensLista = linhas ? [...new Set(linhas.map((l) => l.talhaoAgro))] : [];
   const nada = plano && !plano.corrigir.length && !plano.incluir.length && !plano.excluir.length;
 
   return (
     <div className="cartao importar-balanca sincronizar-agro">
       <div className="cabecalho-cartao">
-        <h2><Icone nome="balanca" /> Refazer cargas pelo Agro 1</h2>
+        <h2><Icone nome="balanca" /> Importar relatório do Agro 1</h2>
         <button type="button" className="icone-acao" aria-label="Fechar" title="Fechar" onClick={aoFechar}><Icone nome="fechar" /></button>
       </div>
       <p className="dica">
@@ -149,6 +153,9 @@ export default function SincronizarAgro({ aoFechar }: { aoFechar: () => void }) 
             <strong>{nomes.join(', ')}</strong>: {linhas.length} romaneio(s) de {fmtData(plano.de)} a {fmtData(plano.ate)} · {plano.iguais} iguais no app ·{' '}
             <strong>{plano.corrigir.length} a corrigir · {plano.incluir.length} a incluir · {plano.excluir.length} a excluir</strong>
             {plano.semTalhao.length > 0 && <span className="erro"> · {plano.semTalhao.length} sem talhão no app (ficam de fora)</span>}
+            {repetidas > 0 && (
+              <span className="erro"> · {repetidas} a incluir com mesmo caminhão, dia, peso cheio e tara de outro romaneio: possível pesagem repetida, confira no papel da balança</span>
+            )}
           </p>
 
           <div className="origens">
@@ -231,7 +238,10 @@ export default function SincronizarAgro({ aoFechar }: { aoFechar: () => void }) 
             <Lista titulo={`Incluir (${plano.incluir.length}): no Agro 1, mas não no app`} n={plano.incluir.length}>
               {plano.incluir.map((l) => (
                 <tr key={`${l.romaneio}|${l.dia}`}>
-                  <td><strong>{l.romaneio}</strong></td>
+                  <td>
+                    <strong>{l.romaneio}</strong>
+                    {gemea(l) && <> <span className="selo selo-alto" title="Mesmo caminhão, dia, peso cheio e tara: possível pesagem repetida">igual ao {gemea(l)!.romaneio}</span></>}
+                  </td>
                   <td>{fmtSaida(l.pesadoEm)}</td>
                   <td>{l.placa || '—'}</td>
                   <td>{nomeTalhao(origens[l.talhaoAgro])}</td>

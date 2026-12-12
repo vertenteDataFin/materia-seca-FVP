@@ -23,7 +23,6 @@ import type { Carga, Talhao } from '../tipos';
 import VeiculosCard from '../VeiculosCard';
 import { textoPeriodo, veiculoDaPlaca } from '../veiculos';
 import { SILOS } from '../silos';
-import ImportarBalanca from './ImportarBalanca';
 import SincronizarAgro from './SincronizarAgro';
 import FormRelatorioPagamento from '../FormRelatorioPagamento';
 import { CampoNumero } from '../components';
@@ -48,7 +47,6 @@ export default function Colheita() {
   const [relatorioPagamento, setRelatorioPagamento] = useState(false);
   const [editando, setEditando] = useState<string | null>(null);
   const [mostrarFinalizados, setMostrarFinalizados] = useState(false);
-  const [importando, setImportando] = useState(false);
   const [sincronizando, setSincronizando] = useState(false);
   // cargas pesadas: só as de hoje; as anteriores aparecem pelo botão, em blocos de 60
   const [anteriores, setAnteriores] = useState(0);
@@ -154,24 +152,18 @@ export default function Colheita() {
         <h1>Colheita</h1>
         <div className="acoes-titulo">
           {podeImportarBalanca && podeExcluirCargasPesadas && !sincronizando && (
-            <button type="button" onClick={() => setSincronizando(true)} title="Conferir e refazer as cargas pelo relatório de lançamentos da colheita do Agro 1">
-              Refazer pelo Agro 1
-            </button>
-          )}
-          {podeImportarBalanca && !importando && (
-            <button type="button" className="primario" onClick={() => setImportando(true)}>
-              <Icone nome="balanca" /> Importar relatório da balança
+            <button type="button" className="primario" onClick={() => setSincronizando(true)} title="Relatório de lançamentos da colheita do Agro 1 (.xlsx)">
+              <Icone nome="balanca" /> Importar relatório do Agro 1
             </button>
           )}
         </div>
       </div>
       <p className="dica">
-        As cargas da colheita entram pelo <strong>relatório da balança</strong> (pesagens completas, com romaneio). A área colhida de cada
+        As cargas da colheita entram pelo <strong>relatório de lançamentos da colheita do Agro 1</strong> (pesagens completas, com romaneio). A área colhida de cada
         talhão é estimada pela matéria seca entregue e pela última amostragem do talhão.
-        {!podeImportarBalanca && ' O relatório da balança é importado pela Maria Laura.'}
+        {!(podeImportarBalanca && podeExcluirCargasPesadas) && ' O relatório do Agro 1 é importado pela Maria Laura.'}
       </p>
 
-      {importando && podeImportarBalanca && <ImportarBalanca aoFechar={() => setImportando(false)} />}
       {sincronizando && podeImportarBalanca && podeExcluirCargasPesadas && <SincronizarAgro aoFechar={() => setSincronizando(false)} />}
 
       {/* Só cargas antigas, registradas no campo antes de a colheita passar a vir do relatório da balança. */}
@@ -235,7 +227,7 @@ export default function Colheita() {
           {podeVerSilos && <Link to="/silos">Formação dos silos →</Link>}
         </div>
         {!emColheita.length ? (
-          <p className="vazio">Nenhum talhão em colheita. O talhão aparece aqui quando o relatório da balança trouxer a primeira carga dele.</p>
+          <p className="vazio">Nenhum talhão em colheita. O talhão aparece aqui quando o relatório do Agro 1 trouxer a primeira carga dele.</p>
         ) : (
           emColheita.map((a) => <CartaoAndamento key={a.talhao.id} a={a} opcoes={calc.opcoesRef.get(a.talhao.id) ?? []} />)
         )}

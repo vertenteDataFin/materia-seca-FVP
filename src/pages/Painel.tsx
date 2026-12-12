@@ -322,7 +322,7 @@ export default function Painel() {
           </span>
         </div>
         {!colheita.porTalhao.size && !colheita.nAmostrasColheita ? (
-          <p className="vazio">Nenhuma carga nem amostra de caminhão ainda. A colheita aparece aqui com o relatório da balança e a amostragem de colheita.</p>
+          <p className="vazio">Nenhuma carga nem amostra de caminhão ainda. A colheita aparece aqui com o relatório do Agro 1 e a amostragem de colheita.</p>
         ) : (
           <>
             <div className="indicadores grade-kpi">
