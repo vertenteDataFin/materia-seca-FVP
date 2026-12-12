@@ -120,7 +120,7 @@ const distanciaDias = (a: string, b: string) => Math.abs(Date.parse(`${a}T12:00:
  * Compara as cargas do app com o Agro 1. Cada linha do Agro casa com a carga do mesmo romaneio no mesmo dia;
  * sem ela, com a do mesmo romaneio e caminhão até 5 dias de distância (data lançada diferente, como a 3303).
  * Casada: corrige talhão, data, pesos e silo que estiverem diferentes (motorista, MS e observações ficam).
- * Sem carga: incluir. Carga do app no período dos relatórios que nenhuma linha casou: excluir.
+ * Sem carga: incluir. Carga do app no período dos relatórios, de um talhão que vem nos relatórios, que nenhuma linha casou: excluir.
  */
 export function planoAgro(linhas: LinhaAgro[], cargas: Carga[], talhaoDe: (l: LinhaAgro) => string | undefined): PlanoAgro {
   const dias = linhas.map((l) => l.dia).sort();
@@ -160,6 +160,10 @@ export function planoAgro(linhas: LinhaAgro[], cargas: Carga[], talhaoDe: (l: Li
     if (mudou.length) corrigir.push({ carga: c, linha: l, campos, mudou });
     else iguais++;
   }
-  const excluir = noPeriodo.filter((c) => !usadas.has(c.id)).sort((a, b) => a.saidaEm.localeCompare(b.saidaEm));
+  // só exclui de talhões que vêm nos relatórios: um arquivo só do TL23 não mexe nas cargas do TL21 no mesmo período
+  const talhoesDosArquivos = new Set(linhas.map(talhaoDe).filter((t): t is string => !!t));
+  const excluir = noPeriodo
+    .filter((c) => !usadas.has(c.id) && talhoesDosArquivos.has(c.talhaoId))
+    .sort((a, b) => a.saidaEm.localeCompare(b.saidaEm));
   return { de, ate, iguais, corrigir, incluir, semTalhao, excluir };
 }

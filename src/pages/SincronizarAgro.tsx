@@ -132,7 +132,7 @@ export default function SincronizarAgro({ aoFechar }: { aoFechar: () => void }) 
       <p className="dica">
         Escolha os relatórios de lançamentos da colheita do Agro 1 (.xlsx; pode ser um por talhão, todos de uma vez). Cada carga do app é
         conferida pelo romaneio: talhão, data, peso e silo passam a ser os do Agro 1; as que faltam entram e as que o Agro 1 não tem, no
-        mesmo período, saem. Motorista, MS e observações das cargas que ficam não mudam. Nada é gravado antes de você conferir e confirmar.
+        mesmo período e nos talhões dos relatórios, saem (os outros talhões não mudam). Motorista, MS e observações das cargas que ficam não mudam. Nada é gravado antes de você conferir e confirmar.
       </p>
       <div className="acoes">
         <button type="button" className="primario" disabled={lendo} onClick={() => arquivo.current?.click()}>

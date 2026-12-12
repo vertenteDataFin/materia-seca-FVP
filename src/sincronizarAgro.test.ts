@@ -42,6 +42,13 @@ describe('relatório do Agro 1', () => {
     expect(p.excluir.map((x) => x.id)).toEqual(['e']);
   });
 
+  it('arquivo de um talhão só não exclui cargas de outros talhões no período', () => {
+    const linha: LinhaAgro = { romaneio: '7', dia: '2026-12-08', pesadoEm: '2026-12-08T10:00', totalKg: 18000, taraKg: 9000, liquidoKg: 9000, talhaoAgro: 'T23', textoTalhao: 'T23', silo: '', placa: 'X', motoristaRelatorio: '' };
+    const c = (id: string, talhaoId: string): Carga => ({ id, romaneio: id, saidaEm: '2026-12-08T09:00', talhaoId, placa: 'Y', pesoBrutoKg: 18000, taraKg: 9000 });
+    const p = planoAgro([linha], [c('9', 't21'), c('8', 't23')], () => 't23');
+    expect(p.excluir.map((x) => x.id)).toEqual(['8']);
+  });
+
   it('linha de talhão que não está no app fica de fora (não inclui)', () => {
     const linha: LinhaAgro = { romaneio: '7', dia: '2026-12-08', pesadoEm: '2026-12-08T10:00', totalKg: 18000, taraKg: 9000, liquidoKg: 9000, talhaoAgro: 'T23', textoTalhao: 'T23', silo: '', placa: 'X', motoristaRelatorio: '' };
     const p = planoAgro([linha], [], () => undefined);
