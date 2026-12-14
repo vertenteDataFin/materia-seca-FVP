@@ -1,3 +1,4 @@
+import { pontoDoRotulo } from './pontoRotulo';
 import { useEffect, useRef } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -119,7 +120,8 @@ export default function MapaTalhoes({ talhoes, selecionadoId, aoSelecionar, esti
 
       const extra = e.rotuloExtra === undefined ? t.capim : e.rotuloExtra;
       const html = `<div class="rotulo-nome">${nomeCurto(t.nome)}</div>${extra ? `<div class="rotulo-extra">${extra.includes('\n') ? extra.split('\n').join('<br>') : extra.replace('/', '/<br>')}</div>` : ''}`;
-      const marcador = L.marker(poly.getBounds().getCenter(), {
+      // rótulo no ponto mais "dentro" do talhão (o centro do retângulo cai fora em talhões recortados, como o TL 23 ao lado do Pivô 2)
+      const marcador = L.marker(pontoDoRotulo(t.geometria as [number, number][][]), {
         icon: L.divIcon({ className: `rotulo-talhao ${sel ? 'sel' : ''}`, html, iconSize: [120, 40], iconAnchor: [60, 20] }),
         interactive: !!aoSelecionar,
         keyboard: false,
