@@ -1360,3 +1360,9 @@ button.selo-semaforo.apagado { opacity: 0.4; }
   .lista-talhoes > tbody > tr.linha-sel:has(+ tr.linha-detalhe) { border: none; border-left: 4px solid var(--verde); border-radius: 0; }
   .lista-talhoes > tbody > tr.linha-detalhe { border-radius: 0; }
 }
+/* Listas de indicadores e metas: só a linha de baixo de cada item, sem moldura */
+.lista-indicadores, .lista-metas-milho { border: none; border-radius: 0; background: transparent; }
+.lista-indicadores tbody tr:last-child > th, .lista-indicadores tbody tr:last-child > td,
+.lista-metas-milho tr:last-child > th, .lista-metas-milho tr:last-child > td { border-bottom: 1px solid var(--borda); }
+.lista-indicadores th:first-child, .lista-indicadores td:first-child { padding-left: 0; }
+.lista-indicadores th:last-child, .lista-indicadores td:last-child { padding-right: 0; }
