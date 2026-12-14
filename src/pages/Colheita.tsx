@@ -47,7 +47,9 @@ export default function Colheita() {
   const [relatorioPagamento, setRelatorioPagamento] = useState(false);
   const [editando, setEditando] = useState<string | null>(null);
   const [mostrarFinalizados, setMostrarFinalizados] = useState(false);
-  const [sincronizando, setSincronizando] = useState(false);
+  // relatório(s) do Agro 1 escolhidos no botão do título; null = cartão fechado
+  const [arquivosAgro, setArquivosAgro] = useState<File[] | null>(null);
+  const inputAgro = useRef<HTMLInputElement>(null);
   // cargas pesadas: só as de hoje; as anteriores aparecem pelo botão, em blocos de 60
   const [anteriores, setAnteriores] = useState(0);
   // filtro das cargas pesadas por caminhão (placa normalizada); '' = todos
@@ -151,10 +153,23 @@ export default function Colheita() {
       <div className="titulo-linha">
         <h1>Colheita</h1>
         <div className="acoes-titulo">
-          {podeImportarBalanca && podeExcluirCargasPesadas && !sincronizando && (
-            <button type="button" className="primario" onClick={() => setSincronizando(true)} title="Relatório de lançamentos da colheita do Agro 1 (.xlsx)">
-              <Icone nome="balanca" /> Importar relatório do Agro 1
-            </button>
+          {podeImportarBalanca && podeExcluirCargasPesadas && (
+            <>
+              <button type="button" className="primario" onClick={() => inputAgro.current?.click()} title="Relatório de lançamentos da colheita do Agro 1 (.xlsx; pode escolher mais de um)">
+                <Icone nome="balanca" /> Importar relatório do Agro 1
+              </button>
+              <input
+                ref={inputAgro}
+                type="file"
+                multiple
+                accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                hidden
+                onChange={(e) => {
+                  if (e.target.files?.length) setArquivosAgro([...e.target.files]);
+                  e.target.value = '';
+                }}
+              />
+            </>
           )}
         </div>
       </div>
@@ -164,7 +179,7 @@ export default function Colheita() {
         {!(podeImportarBalanca && podeExcluirCargasPesadas) && ' O relatório do Agro 1 é importado pela Maria Laura.'}
       </p>
 
-      {sincronizando && podeImportarBalanca && podeExcluirCargasPesadas && <SincronizarAgro aoFechar={() => setSincronizando(false)} />}
+      {arquivosAgro && podeImportarBalanca && podeExcluirCargasPesadas && <SincronizarAgro arquivos={arquivosAgro} aoFechar={() => setArquivosAgro(null)} />}
 
       {/* Só cargas antigas, registradas no campo antes de a colheita passar a vir do relatório da balança. */}
       {calc.pendentes.length > 0 && (

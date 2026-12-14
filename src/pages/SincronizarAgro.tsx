@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { sincronizarCargas, useDados } from '../dados';
 import { completarSilos, lerArquivoAgro, planoAgro, type LinhaAgro } from '../sincronizarAgro';
 import { sugerirTalhao } from '../relatorioBalanca';
@@ -15,9 +15,15 @@ const NAO = '';
  * Refaz as cargas do app pelo relatório de lançamentos da colheita do Agro 1 (um ou mais .xlsx, um por talhão).
  * Mostra antes o que muda: cargas a corrigir (talhão, data, peso, silo), a incluir e a excluir no período dos relatórios.
  */
-export default function SincronizarAgro({ aoFechar }: { aoFechar: () => void }) {
+export default function SincronizarAgro({ arquivos, aoFechar }: { arquivos: File[]; aoFechar: () => void }) {
   const dados = useDados();
-  const arquivo = useRef<HTMLInputElement>(null);
+  // arquivos escolhidos no botão da Colheita: lê ao abrir e a cada nova escolha
+  const lidos = useRef<File[] | null>(null);
+  useEffect(() => {
+    if (!dados || lidos.current === arquivos) return;
+    lidos.current = arquivos;
+    void ler(arquivos);
+  });
   const [nomes, setNomes] = useState<string[]>([]);
   const [linhas, setLinhas] = useState<LinhaAgro[] | null>(null);
   const [origens, setOrigens] = useState<Record<string, string>>({});
@@ -61,7 +67,6 @@ export default function SincronizarAgro({ aoFechar }: { aoFechar: () => void }) 
       setErro(`Não foi possível ler: ${(e as Error).message}`);
     } finally {
       setLendo(false);
-      if (arquivo.current) arquivo.current.value = '';
     }
   }
 
@@ -136,16 +141,11 @@ export default function SincronizarAgro({ aoFechar }: { aoFechar: () => void }) 
         <button type="button" className="icone-acao" aria-label="Fechar" title="Fechar" onClick={aoFechar}><Icone nome="fechar" /></button>
       </div>
       <p className="dica">
-        Escolha os relatórios de lançamentos da colheita do Agro 1 (.xlsx; pode ser um por talhão, todos de uma vez). Cada carga do app é
+        Para outro relatório, use de novo o botão Importar relatório do Agro 1. Cada carga do app é
         conferida pelo romaneio: talhão, data, peso e silo passam a ser os do Agro 1; as que faltam entram e as que o Agro 1 não tem, no
         mesmo período e nos talhões dos relatórios, saem (os outros talhões não mudam). Motorista, MS e observações das cargas que ficam não mudam. Nada é gravado antes de você conferir e confirmar.
       </p>
-      <div className="acoes">
-        <button type="button" className="primario" disabled={lendo} onClick={() => arquivo.current?.click()}>
-          {lendo ? 'Lendo…' : linhas ? 'Escolher outros arquivos' : 'Escolher arquivos'}
-        </button>
-        <input ref={arquivo} type="file" multiple accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden onChange={(e) => e.target.files?.length && ler([...e.target.files])} />
-      </div>
+      {lendo && <p className="mudo">Lendo…</p>}
       {erro && <p className="erro">{erro}</p>}
       {feito && <p className="ok">{feito}</p>}
 
