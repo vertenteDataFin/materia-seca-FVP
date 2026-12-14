@@ -19,24 +19,24 @@ const am = (coletaId: string, ponto: number, seco: number | null): Amostra => ({
 const amostras = [am('c1', 1, 22), am('c1', 2, 20), am('c2', 1, 30), am('c3', 1, 24), am('c3', 2, null), am('c4', 1, null)];
 
 describe('evolução da MS', () => {
-  it('monta uma série por talhão com coleta, em ordem de nome e de data; sem MS entra como a aferir', () => {
+  it('monta uma série por talhão com coleta, em ordem de data; sem colheita, da maior MS para a menor; sem MS entra como a aferir', () => {
     const s = seriesMS(talhoes, coletas, amostras);
-    expect(s.map((x) => x.talhao.id)).toEqual(['t18', 't20', 't21']);
-    expect(s[2].pontos.map((p) => [p.data, p.msPct, p.nPontosMS])).toEqual([
+    expect(s.map((x) => x.talhao.id)).toEqual(['t21', 't18', 't20']); // MS mais recente 30, 24, sem MS
+    expect(s[0].pontos.map((p) => [p.data, p.msPct, p.nPontosMS])).toEqual([
       ['2026-11-06', 21, 2],
       ['2026-11-13', 30, 1],
     ]);
-    expect(s[0].pontos).toEqual([{ coletaId: 'c3', data: '2026-11-07', msPct: 24, nPontos: 2, nPontosMS: 1, origem: 'campo', link: '/coletas/c3' }]);
-    expect(s[1].pontos).toEqual([{ coletaId: 'c4', data: '2026-11-08', msPct: null, nPontos: 1, nPontosMS: 0, origem: 'campo', link: '/coletas/c4' }]); // só peso de MN
+    expect(s[1].pontos).toEqual([{ coletaId: 'c3', data: '2026-11-07', msPct: 24, nPontos: 2, nPontosMS: 1, origem: 'campo', link: '/coletas/c3' }]);
+    expect(s[2].pontos).toEqual([{ coletaId: 'c4', data: '2026-11-08', msPct: null, nPontos: 1, nPontosMS: 0, origem: 'campo', link: '/coletas/c4' }]); // só peso de MN
     expect(seriesMS(talhoes, [], [])).toEqual([]);
   });
 
   it('faixas dos eixos', () => {
     const s = seriesMS(talhoes, coletas, amostras);
     expect(faixaDias(s)).toEqual([diaDe('2026-11-06'), diaDe('2026-11-13')]);
-    expect(faixaDias([s[0]])).toEqual([diaDe('2026-11-07') - 3, diaDe('2026-11-07') + 3]);
+    expect(faixaDias([s[1]])).toEqual([diaDe('2026-11-07') - 3, diaDe('2026-11-07') + 3]);
     expect(faixaMS(s, 28, 35)).toEqual([10, 40]);
-    expect(faixaMS([s[1]], 28, 35)).toEqual([10, 40]); // sem valor medido: só a faixa ideal
+    expect(faixaMS([s[2]], 28, 35)).toEqual([10, 40]); // sem valor medido: só a faixa ideal
     expect(faixaMS([], 28, 35)).toEqual([10, 40]);
     expect(diaDe('2026-11-07') - diaDe('2026-11-06')).toBe(1);
   });
@@ -56,6 +56,8 @@ describe('evolução da MS', () => {
     expect(t18.pontos[1].link).toBe('/coletas?colheita=k1');
     expect(s.find((x) => x.talhao.id === 't20')!.inicioColheita).toBe('2026-11-17');
     expect(s.find((x) => x.talhao.id === 't21')!.inicioColheita).toBeNull();
+    // colhidos primeiro, pela ordem de início da colheita (t18 em 14/11, t20 em 17/11); depois os não colhidos
+    expect(s.map((x) => x.talhao.id)).toEqual(['t18', 't20', 't21']);
     expect(faixaDias(s)).toEqual([diaDe('2026-11-06'), diaDe('2026-11-17')]);
   });
 

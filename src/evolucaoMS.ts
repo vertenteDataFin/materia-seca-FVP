@@ -28,7 +28,8 @@ export interface SerieMS {
 }
 
 /**
- * Uma série por talhão com coleta de campo ou amostra de caminhão com MS, em ordem natural de nome.
+ * Uma série por talhão com coleta de campo ou amostra de caminhão com MS: primeiro os colhidos, pela ordem de início
+ * da colheita; depois os não colhidos, da maior MS para a menor.
  * Coletas sem MS entram como "a aferir"; amostras de caminhão sem MS ficam de fora.
  */
 export function seriesMS(
@@ -84,8 +85,7 @@ export function seriesMS(
     });
   }
 
-  return [...talhoes]
-    .sort((a, b) => compararNomes(a.nome, b.nome))
+  const series = talhoes
     .filter((t) => porTalhao.has(t.id))
     .map((t) => ({
       talhao: t,
@@ -93,6 +93,29 @@ export function seriesMS(
       inicioColheita: inicio.get(t.id) ?? null,
       fimColheita: t.colheitaFinalizadaEm ? (ultimaCarga.get(t.id) ?? t.colheitaFinalizadaEm.slice(0, 10)) : null,
     }));
+  return series.sort(compararSeries);
+}
+
+/** MS mais recente já medida da série (null se nenhuma). */
+export function ultimaMS(s: Pick<SerieMS, 'pontos'>): number | null {
+  for (let i = s.pontos.length - 1; i >= 0; i--) if (s.pontos[i].msPct != null) return s.pontos[i].msPct;
+  return null;
+}
+
+/**
+ * Ordem do quadro: primeiro os talhões já em colheita, na ordem em que a colheita começou;
+ * depois os ainda não colhidos, da maior MS (mais recente) para a menor, sem MS no fim; empate pelo nome.
+ */
+function compararSeries(a: SerieMS, b: SerieMS): number {
+  if (a.inicioColheita && b.inicioColheita) return a.inicioColheita.localeCompare(b.inicioColheita) || compararNomes(a.talhao.nome, b.talhao.nome);
+  if (a.inicioColheita) return -1;
+  if (b.inicioColheita) return 1;
+  const ma = ultimaMS(a);
+  const mb = ultimaMS(b);
+  if (ma != null && mb != null && ma !== mb) return mb - ma;
+  if (ma != null && mb == null) return -1;
+  if (ma == null && mb != null) return 1;
+  return compararNomes(a.talhao.nome, b.talhao.nome);
 }
 
 /** Dia (número de dias desde 1970) de uma data AAAA-MM-DD, para o eixo do tempo. */
