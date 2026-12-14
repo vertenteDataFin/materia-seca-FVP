@@ -1,4 +1,5 @@
 import { pontoDoRotulo } from './pontoRotulo';
+import { esquecerSessaoGoogle, sessaoSateliteGoogle, urlSateliteGoogle } from './sateliteGoogle';
 import { useEffect, useRef } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -80,7 +81,20 @@ export default function MapaTalhoes({ talhoes, selecionadoId, aoSelecionar, esti
   useEffect(() => {
     if (!divRef.current || mapRef.current) return;
     const map = L.map(divRef.current, { zoomControl: true, attributionControl: true, zoomSnap: 0.25 });
-    L.tileLayer(SATELITE, { maxZoom: 18, attribution: 'Imagens © Esri, Maxar, Earthstar Geographics' }).addTo(map);
+    const esri = L.tileLayer(SATELITE, { maxZoom: 18, attribution: 'Imagens © Esri, Maxar, Earthstar Geographics' }).addTo(map);
+    // Satélite do Google por cima, quando há chave; a Esri fica de reserva (sem chave ou se o Google falhar)
+    let vivo = true;
+    sessaoSateliteGoogle().then((token) => {
+      if (!token || !vivo) return;
+      let falhas = 0;
+      const google = L.tileLayer(urlSateliteGoogle(token), { maxZoom: 20, maxNativeZoom: 20, attribution: 'Imagens © Google' });
+      google.on('tileerror', () => {
+        // sessão vencida ou cota: volta para a Esri e cria outra sessão no próximo mapa
+        if (++falhas >= 3 && map.hasLayer(google)) { map.removeLayer(google); esri.addTo(map); esquecerSessaoGoogle(); }
+      });
+      google.addTo(map);
+      map.removeLayer(esri);
+    });
     camadaRef.current = L.layerGroup().addTo(map);
     camadaUsuarioRef.current = L.layerGroup().addTo(map);
     map.on('click', (e: L.LeafletMouseEvent) => clicarRef.current?.(e.latlng.lat, e.latlng.lng));
@@ -89,6 +103,7 @@ export default function MapaTalhoes({ talhoes, selecionadoId, aoSelecionar, esti
     const ro = new ResizeObserver(() => map.invalidateSize());
     ro.observe(divRef.current);
     return () => {
+      vivo = false;
       ro.disconnect();
       map.remove();
       mapRef.current = null;

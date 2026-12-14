@@ -28,6 +28,8 @@ jobs:
       - run: npm run build
         env:
           VITE_BASE: /${{ github.event.repository.name }}/
+          # chave de navegador do satélite do Google (restrita aos endereços do app); sem ela, os mapas usam a Esri
+          VITE_GOOGLE_MAPS_KEY: ${{ secrets.GOOGLE_MAPS_KEY }}
       # app de custos da colheita no mesmo site, em /custos/ (também no Firebase Hosting)
       - run: npx tsc -p custos/tsconfig.json && npx vite build --config custos/vite.config.ts
         env:
