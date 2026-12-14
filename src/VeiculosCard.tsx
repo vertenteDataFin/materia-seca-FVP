@@ -1,4 +1,5 @@
 import { Fragment, useState, type FormEvent } from 'react';
+import { useArraste } from './arraste';
 import { adicionarVeiculo, atualizarVeiculo, excluirVeiculo, useDados } from './dados';
 import { normalizarPlaca } from './colheita';
 import { acertarMotoristas, editarSubstituicao, incluirMotorista, placaValida, proximoNumero, substituicaoNaData, textoPeriodo, veiculoDaPlaca } from './veiculos';
@@ -21,6 +22,18 @@ export default function VeiculosCard() {
   const [editando, setEditando] = useState<string | null>(null);
   const [substituindo, setSubstituindo] = useState<string | null>(null);
   const [encerrando, setEncerrando] = useState<{ id: string; i: number } | null>(null);
+
+  // Arrastar a linha: para a direita edita, para a esquerda remove (no lugar dos botões de lápis e lixeira)
+  const arraste = useArraste({
+    podeDireita: podeCadastrarVeiculos,
+    podeEsquerda: podeCadastrarVeiculos,
+    rotuloEsquerda: 'Remover',
+    aoDireita: (id) => setEditando(id),
+    aoEsquerda: (id) => {
+      const v = dados?.veiculos.find((x) => x.id === id);
+      if (v && confirm(`Remover o veículo ${v.placa} (${v.motorista})? As cargas já registradas não mudam.`)) excluirVeiculo(v.id);
+    },
+  });
 
   if (!dados) return null;
   const veiculos = dados.veiculos;
@@ -80,6 +93,9 @@ export default function VeiculosCard() {
         Caminhões da silagem, com motorista e placa. Na amostragem de colheita, o caminhão é escolhido desta lista (ou digitado, com o
         motorista, se ainda não estiver nela).{!podeCadastrarVeiculos && ' Só a Maria Laura inclui ou altera veículos.'}
       </p>
+      {podeCadastrarVeiculos && veiculos.length > 0 && (
+        <p className="mudo dica-arraste"><small>Arraste o veículo para a direita para editar ou para a esquerda para remover.</small></p>
+      )}
 
       {!veiculos.length ? (
         <p className="vazio">Nenhum veículo cadastrado.</p>
@@ -90,16 +106,15 @@ export default function VeiculosCard() {
               <th className="n">Nº</th>
               <th>Motorista</th>
               <th>Placa</th>
-              {podeCadastrarVeiculos && <th />}
             </tr>
           </thead>
           <tbody>
             {veiculos.map((v) =>
               editando === v.id ? (
-                <LinhaEdicao key={v.id} v={v} validar={validar} aoFechar={() => setEditando(null)} />
+                <LinhaEdicao key={v.id} v={v} validar={validar} aoFechar={() => setEditando(null)} aoTrocar={() => { setEditando(null); setSubstituindo(v.id); }} />
               ) : (
                 <Fragment key={v.id}>
-                <tr className={substituindo === v.id ? 'selecionada' : undefined}>
+                <tr {...arraste.props(v.id, substituindo === v.id ? 'selecionada' : '')}>
                   <td className="n mudo">{v.numero ?? '—'}</td>
                   <td>
                     <strong>{v.motorista}</strong>
@@ -121,42 +136,17 @@ export default function VeiculosCard() {
                               aoFechar={() => setEncerrando(null)}
                             />
                           ) : (
-                            <>
+                            <span className="acoes-link">
                               <button type="button" className="link" onClick={() => setEncerrando({ id: v.id, i })} title={`Editar o período de ${s.motorista} neste caminhão (motorista, primeiro e último dia)`}>
                                 editar período
                               </button>
                               <button type="button" className="link" onClick={() => removerSubstituicao(v, i)}>remover</button>
-                            </>
+                            </span>
                           ))}
                       </div>
                     ))}
                   </td>
                   <td className="placa">{v.placa}</td>
-                  {podeCadastrarVeiculos && (
-                    <td className="acoes-veiculo">
-                      <button
-                        type="button"
-                        className="icone-acao"
-                        aria-label={`Motorista substituto de ${v.placa}`}
-                        title="Novo motorista neste caminhão (a partir de um dia)"
-                        onClick={() => setSubstituindo(substituindo === v.id ? null : v.id)}
-                      >
-                        <Icone nome="trocar" />
-                      </button>
-                      <button type="button" className="icone-acao" aria-label={`Editar ${v.placa}`} title="Editar" onClick={() => setEditando(v.id)}>
-                        <Icone nome="editar" />
-                      </button>
-                      <button
-                        type="button"
-                        className="icone-acao perigo"
-                        aria-label={`Remover ${v.placa}`}
-                        title="Remover"
-                        onClick={() => confirm(`Remover o veículo ${v.placa} (${v.motorista})? As cargas já registradas não mudam.`) && excluirVeiculo(v.id)}
-                      >
-                        <Icone nome="excluir" />
-                      </button>
-                    </td>
-                  )}
                 </tr>
                 {substituindo === v.id && podeCadastrarVeiculos && (
                   <FormSubstituto v={v} aoFechar={() => setSubstituindo(null)} aoSalvar={setOk} />
@@ -261,7 +251,7 @@ function FormSubstituto({ v, aoFechar, aoSalvar }: { v: Veiculo; aoFechar: () =>
 
   return (
     <tr className="linha-detalhe linha-substituto">
-      <td colSpan={4}>
+      <td colSpan={3}>
         <form className="form-substituto" onSubmit={salvar}>
           <strong>Novo motorista no caminhão {v.numero ?? ''} ({v.placa})</strong>
           <label>
@@ -287,7 +277,7 @@ function FormSubstituto({ v, aoFechar, aoSalvar }: { v: Veiculo; aoFechar: () =>
   );
 }
 
-function LinhaEdicao({ v, validar, aoFechar }: { v: Veiculo; validar: (m: string, p: string, ignorarId?: string) => string | null; aoFechar: () => void }) {
+function LinhaEdicao({ v, validar, aoFechar, aoTrocar }: { v: Veiculo; validar: (m: string, p: string, ignorarId?: string) => string | null; aoFechar: () => void; aoTrocar: () => void }) {
   const [motorista, setMotorista] = useState(v.motorista);
   const [placa, setPlaca] = useState(v.placa);
   const [erro, setErro] = useState('');
@@ -302,16 +292,24 @@ function LinhaEdicao({ v, validar, aoFechar }: { v: Veiculo; validar: (m: string
 
   return (
     <tr className="linha-edicao-veiculo">
-      <td className="n mudo">{v.numero ?? '—'}</td>
-      <td>
-        <input value={motorista} onChange={(e) => setMotorista(e.target.value)} aria-label="Nome do motorista" />
-      </td>
-      <td>
-        <input value={placa} onChange={(e) => setPlaca(e.target.value.toUpperCase())} aria-label="Placa" maxLength={8} />
-      </td>
-      <td className="acoes-veiculo">
+      <td colSpan={3}>
+        <div className="edicao-veiculo-campos">
+          <label>
+            Motorista
+            <input value={motorista} onChange={(e) => setMotorista(e.target.value)} aria-label="Nome do motorista" />
+          </label>
+          <label className="campo-placa">
+            Placa
+            <input value={placa} onChange={(e) => setPlaca(e.target.value.toUpperCase())} aria-label="Placa" maxLength={8} />
+          </label>
+        </div>
+        <div className="edicao-veiculo-acoes">
         <button type="button" className="primario mini" onClick={salvar}>Salvar</button>
         <button type="button" className="mini" onClick={aoFechar}>Cancelar</button>
+        <span className="acoes-link">
+          <button type="button" className="link" title="Outro motorista neste caminhão a partir de um dia (o titular continua cadastrado)" onClick={aoTrocar}>trocar motorista a partir de um dia</button>
+        </span>
+        </div>
         {erro && <p className="erro">{erro}</p>}
       </td>
     </tr>

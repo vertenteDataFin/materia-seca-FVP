@@ -1,4 +1,5 @@
-import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type PointerEvent } from 'react';
+import { useArraste } from '../arraste';
+import { Fragment, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { amostrasPorColeta, atualizarTalhao, excluirTalhao, useDados } from '../dados';
 import { cargaPesada, referenciaDoTalhao, resumoColheita, textoProgresso, tituloProgresso, type AndamentoTalhao } from '../colheita';
@@ -76,45 +77,14 @@ export default function Talhoes() {
   }
 
   // Arrastar o card: para a direita edita, para a esquerda exclui (no lugar dos botões de lápis e lixeira)
-  const LIMITE_ARRASTE = 90;
-  const [arraste, setArraste] = useState<{ id: string; dx: number } | null>(null);
-  const toque = useRef<{ id: string; x: number; y: number; ativo: boolean; pointerId: number } | null>(null);
-  const arrastou = useRef(false);
   const podeEditarArrastando = podeEditarTalhoes;
   const podeExcluirArrastando = podeExcluir && podeEditarTalhoes;
-  function iniciarArraste(e: PointerEvent<HTMLTableRowElement>, t: Talhao) {
-    if (e.pointerType === 'mouse' && e.button !== 0) return;
-    if ((e.target as Element).closest('input, select, textarea')) return;
-    toque.current = { id: t.id, x: e.clientX, y: e.clientY, ativo: false, pointerId: e.pointerId };
-  }
-  function moverArraste(e: PointerEvent<HTMLTableRowElement>) {
-    const i = toque.current;
-    if (!i || i.pointerId !== e.pointerId) return;
-    const dx = e.clientX - i.x;
-    const dy = e.clientY - i.y;
-    if (!i.ativo) {
-      if (Math.abs(dx) < 12) return;
-      // movimento mais vertical que horizontal: é rolagem da página, não arraste
-      if (Math.abs(dy) > Math.abs(dx)) { toque.current = null; return; }
-      i.ativo = true;
-      e.currentTarget.setPointerCapture(e.pointerId);
-    }
-    let d = Math.max(-150, Math.min(150, dx));
-    if (d > 0 && !podeEditarArrastando) d = 0;
-    if (d < 0 && !podeExcluirArrastando) d = 0;
-    setArraste({ id: i.id, dx: d });
-  }
-  function soltarArraste(t: Talhao) {
-    const i = toque.current;
-    toque.current = null;
-    const d = arraste?.id === t.id ? arraste.dx : 0;
-    setArraste(null);
-    if (!i?.ativo) return;
-    arrastou.current = true; // o clique que vem depois do arraste não abre o card
-    if (d <= -LIMITE_ARRASTE) excluir(t);
-    else if (d >= LIMITE_ARRASTE) editar(t);
-  }
-
+  const arraste = useArraste({
+    podeDireita: podeEditarArrastando,
+    podeEsquerda: podeExcluirArrastando,
+    aoDireita: (id) => { const t = dados?.talhoes.find((x) => x.id === id); if (t) editar(t); },
+    aoEsquerda: (id) => { const t = dados?.talhoes.find((x) => x.id === id); if (t) excluir(t); },
+  });
   function excluir(t: Talhao) {
     const n = dados?.coletas.filter((c) => c.talhaoId === t.id).length ?? 0;
     // excluir o talhão apaga as cargas dele; carga pesada só quem pode excluí-la (regras do Firestore)
@@ -228,23 +198,11 @@ export default function Talhoes() {
               <tbody>
                 {talhoes.map((t) => {
                   const aberto = t.id === selecionado?.id && mostrarRegistros;
-                  const dx = arraste?.id === t.id ? arraste.dx : 0;
                   return (
                   <Fragment key={t.id}>
                   <tr
                     id={`talhao-${t.id}`}
-                    className={[
-                      t.id === selecionadoId ? 'linha-sel' : '',
-                      aberto ? 'aberto' : '',
-                      'arrastavel',
-                      dx ? `arrastando ${dx < 0 ? 'para-esq' : 'para-dir'}${Math.abs(dx) >= LIMITE_ARRASTE ? ' pronto' : ''}` : '',
-                    ].filter(Boolean).join(' ')}
-                    style={dx ? ({ '--arraste': `${dx}px` } as CSSProperties) : undefined}
-                    onPointerDown={(e) => iniciarArraste(e, t)}
-                    onPointerMove={moverArraste}
-                    onPointerUp={() => soltarArraste(t)}
-                    onPointerCancel={() => { toque.current = null; setArraste(null); }}
-                    onClickCapture={(e) => { if (arrastou.current) { arrastou.current = false; e.stopPropagation(); e.preventDefault(); } }}
+                    {...arraste.props(t.id, [t.id === selecionadoId ? 'linha-sel' : '', aberto ? 'aberto' : ''].filter(Boolean).join(' '))}
                   >
                     <td className="largo-cel nome-talhao">
                       <button className="link" aria-expanded={aberto} onClick={() => abrirOuFechar(t.id)}><strong>{t.nome}</strong></button>

@@ -1366,3 +1366,43 @@ button.selo-semaforo.apagado { opacity: 0.4; }
 .lista-metas-milho tr:last-child > th, .lista-metas-milho tr:last-child > td { border-bottom: 1px solid var(--borda); }
 .lista-indicadores th:first-child, .lista-indicadores td:first-child { padding-left: 0; }
 .lista-indicadores th:last-child, .lista-indicadores td:last-child { padding-right: 0; }
+
+/* ---- Arrastar para editar (direita) / excluir (esquerda): vale para qualquer lista (Talhões, Veículos) ---- */
+tr.arrastavel, .arrastavel { position: relative; touch-action: pan-y; }
+.arrastando { transform: translateX(var(--arraste)); user-select: none; cursor: grabbing; z-index: 1; }
+.arrastando::after {
+  position: absolute; top: 0; bottom: 0; display: flex; align-items: center; justify-content: center;
+  color: #fff; font-weight: 700; font-size: 0.95rem; opacity: 0.7; white-space: nowrap; overflow: hidden;
+}
+.arrastando.para-esq::after { content: attr(data-esq); left: 100%; width: calc(-1 * var(--arraste)); background: var(--perigo); }
+.arrastando.para-dir::after { content: attr(data-dir); right: 100%; width: var(--arraste); background: var(--verde); }
+.arrastando.pronto::after { opacity: 1; }
+.lista-talhoes tr.arrastando::after { border-radius: 0; }
+.acoes-link { display: flex; flex-wrap: wrap; gap: 0.2rem 1rem; margin-top: 0.2rem; }
+.acoes-link button.link { text-decoration: underline; font-weight: 600; font-size: 0.85rem; padding: 0.1rem 0; min-height: 0; background: none; border: none; }
+.tabela-veiculos .substituicao small { display: block; }
+
+/* Andamento por talhão: números em lista (nome à esquerda, valor à direita, linha embaixo), como no Painel */
+.andamento-numeros { display: block; max-width: 560px; margin: 0.4rem 0 0.2rem; }
+.andamento-numeros > div {
+  display: grid; grid-template-columns: 1fr auto; align-items: baseline; column-gap: 0.75rem;
+  background: none; border: none; border-radius: 0; border-bottom: 1px solid var(--borda); padding: 0.55rem 0; box-shadow: none; margin: 0;
+}
+.andamento-numeros > div > span { grid-column: 1; font-size: 0.98rem; font-weight: 500; color: var(--texto); text-transform: none; letter-spacing: 0; }
+.andamento-numeros > div > strong { grid-column: 2; text-align: right; font-size: 1rem; font-weight: 700; white-space: nowrap; }
+.andamento-numeros > div > strong small { font-weight: 500; color: var(--mudo); }
+.andamento-numeros > div > em { grid-column: 1 / -1; justify-self: end; text-align: right; font-size: 0.8rem; margin-top: 0.1rem; }
+.andamento-numeros > div.destaque-duracao { background: none; border-color: var(--borda); }
+.andamento-numeros > div.destaque-duracao > strong { color: var(--verde); }
+.colheita-talhao .andamento-numeros { display: block; }
+.colheita-talhao .andamento-numeros > div { background: none; }
+table:has(> tbody > tr.arrastavel) { overflow-x: clip; }
+.cartao:has(table > tbody > tr.arrastavel) { overflow-x: clip; }
+tr.arrastavel > td, tr.arrastavel > th { touch-action: pan-y; }
+.linha-edicao-veiculo > td { padding: 0.6rem 0; }
+.edicao-veiculo-campos { display: flex; gap: 0.5rem; }
+.edicao-veiculo-campos label { flex: 1 1 auto; min-width: 0; }
+.edicao-veiculo-campos label.campo-placa { flex: 0 0 7.5rem; }
+.edicao-veiculo-campos input { width: 100%; min-width: 0; }
+.edicao-veiculo-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.6rem; margin-top: 0.5rem; }
+.edicao-veiculo-acoes .acoes-link { margin-top: 0; }
