@@ -1214,3 +1214,51 @@ button.selo-semaforo.apagado { opacity: 0.4; }
   .semaforo-resumo { display: flex; flex-wrap: wrap; gap: 0.3rem; }
 }
 .link-talhao-ms, .linhas-ms button.link { text-decoration: none; }
+
+/* ---- Resumo do talhão: linhas que abrem o detalhe ---- */
+.resumo-talhao-linhas { width: 100%; border-collapse: collapse; font-size: 0.98rem; margin: 0.25rem 0 0.5rem; }
+.resumo-talhao-linhas > tbody > tr > th, .resumo-talhao-linhas > tbody > tr > td {
+  padding: 0.6rem 0.5rem; border-bottom: 1px solid var(--borda); text-transform: none; letter-spacing: 0; font-size: inherit;
+}
+.resumo-talhao-linhas > tbody > tr > th { font-weight: 500; color: var(--texto); white-space: normal; }
+.resumo-talhao-linhas > tbody > tr > td.n { font-weight: 700; white-space: normal; }
+.resumo-talhao-linhas > tbody > tr > td.n .selo { margin-left: 0.4rem; font-weight: 600; }
+.resumo-talhao-linhas tr.clicavel { cursor: pointer; }
+.resumo-talhao-linhas tr.clicavel:hover > th, .resumo-talhao-linhas tr.clicavel:hover > td { background: var(--fundo); }
+.resumo-talhao-linhas tr.aberta > th, .resumo-talhao-linhas tr.aberta > td { background: var(--verde-claro); border-bottom-color: transparent; }
+.seta-resumo { display: inline-block; width: 1em; color: var(--verde); }
+.resumo-talhao-linhas tr.detalhe-resumo > td { padding: 0.5rem 0.5rem 0.9rem; background: #fafcf8; border-bottom: 1px solid var(--borda); text-align: left; font-weight: normal; }
+.resumo-talhao-linhas tr.detalhe-resumo h4 { margin: 0.6rem 0 0.3rem; font-size: 0.9rem; }
+.resumo-talhao-linhas tr.detalhe-resumo p { margin: 0.2rem 0 0.5rem; }
+.lista-simples { margin: 0.2rem 0; padding-left: 1.1rem; }
+.lista-simples li { margin: 0.15rem 0; }
+@media (max-width: 700px) {
+  .resumo-talhao-linhas > tbody > tr > th, .resumo-talhao-linhas > tbody > tr > td { padding: 0.7rem 0.35rem; }
+  .resumo-talhao-linhas tr.detalhe-resumo > td { padding: 0.4rem 0.2rem 0.8rem; }
+}
+/* O resumo do talhão fica dentro da tabela de Talhões (cartões no celular): volta a ser tabela de 2 colunas */
+@media (max-width: 700px) {
+  .tabela-cartoes .resumo-talhao-linhas { display: table; width: 100%; }
+  .tabela-cartoes .resumo-talhao-linhas > tbody { display: table-row-group; }
+  .tabela-cartoes .resumo-talhao-linhas > tbody > tr {
+    display: table-row; border: none; border-radius: 0; padding: 0; margin: 0; background: none; box-shadow: none;
+  }
+  .tabela-cartoes .resumo-talhao-linhas > tbody > tr > th,
+  .tabela-cartoes .resumo-talhao-linhas > tbody > tr > td { display: table-cell; border-bottom: 1px solid var(--borda); font-size: 0.98rem; }
+  .tabela-cartoes .resumo-talhao-linhas > tbody > tr > td.n { text-align: right; }
+  .tabela-cartoes .resumo-talhao-linhas tr.aberta > th, .tabela-cartoes .resumo-talhao-linhas tr.aberta > td { background: #fff; border-bottom-color: transparent; }
+  .tabela-cartoes .resumo-talhao-linhas tr.detalhe-resumo > td { background: #fff; }
+}
+@media (max-width: 700px) {
+  .tabela-cartoes .resumo-talhao-linhas .tabela-fontes { display: table; width: 100%; }
+  .tabela-cartoes .resumo-talhao-linhas .tabela-fontes thead { display: table-header-group; }
+  .tabela-cartoes .resumo-talhao-linhas .tabela-fontes tbody { display: table-row-group; }
+  .tabela-cartoes .resumo-talhao-linhas .tabela-fontes tfoot { display: table-footer-group; }
+  .tabela-cartoes .resumo-talhao-linhas .tabela-fontes tr { display: table-row; border: none; padding: 0; margin: 0; background: none; }
+  .tabela-cartoes .resumo-talhao-linhas .tabela-fontes th, .tabela-cartoes .resumo-talhao-linhas .tabela-fontes td {
+    display: table-cell; padding: 0.35rem 0.3rem; border-bottom: 1px solid var(--borda); font-size: 0.9rem;
+  }
+  .tabela-cartoes .resumo-talhao-linhas .tabela-fontes td.n { text-align: right; }
+}
+.resumo-talhao-linhas { background: #fff; border-radius: 8px; }
+.resumo-talhao-linhas { max-width: 640px; }
