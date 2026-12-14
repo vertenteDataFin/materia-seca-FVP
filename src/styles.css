@@ -1458,3 +1458,13 @@ tr.arrastavel > td, tr.arrastavel > th { touch-action: pan-y; }
   .andamento-numeros, .colheita-talhao .andamento-numeros { display: flex; justify-content: space-between; gap: 1rem; border-bottom: 1px solid var(--borda); padding-bottom: 0.45rem; }
   .andamento-numeros > div { border-bottom: none; padding: 0; flex: 0 1 auto; }
 }
+
+/* Menu "Mais" do celular em lista (um item por linha, só a linha de baixo), no lugar da grade de quadros */
+@media (max-width: 700px) {
+  .folha-mais { display: flex; flex-direction: column; gap: 0; padding: 0.25rem 0.9rem; }
+  .folha-mais a { background: none; border-radius: 0; padding: 0.95rem 0.2rem; border-bottom: 1px solid var(--borda); font-size: 1rem; }
+  .folha-mais a:last-child { border-bottom: none; }
+  .folha-mais a::after { content: '›'; margin-left: auto; font-size: 1.4rem; line-height: 1; color: var(--mudo); }
+  .folha-mais a.active { background: none; color: var(--verde-escuro); }
+  .folha-mais a.active::after { color: var(--verde); }
+}
