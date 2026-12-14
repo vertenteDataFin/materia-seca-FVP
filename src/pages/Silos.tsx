@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { useDados } from '../dados';
 import { useParametros } from '../parametros';
 import { rotuloPeFdn, useConfigFdn } from '../fdn';
-import { Indicador } from '../components';
+import { ListaIndicadores } from '../components';
 import { FAIXAS_IDEAIS_PENN, PENEIRAS, classePenn } from '../amostragemColheita';
 import { MS_MILHO } from '../milhoReidratado';
 import { relatorioSilos, type RelatorioSilo } from '../relatorioSilos';
@@ -86,32 +86,34 @@ function CartaoSilo({ s, aberto, alternar, resumo, rotulo, gerando, pdf }: {
         </span>
       </div>
       {!s.cargas && s.milho ? (
-        <div className="indicadores grade-kpi">
-          <div className="kpi-ha"><Indicador rotulo="MS do milho" valor={fmt(s.milho.msPct, 1)} unidade="%" /></div>
-          <div className="kpi-ha"><Indicador rotulo={s.milho.metas[1].rotulo} valor={fmt(s.milho.metas[1].pct, 1)} unidade={`% (${s.milho.metas[1].texto})`} /></div>
-          <div className="kpi-ha"><Indicador rotulo={s.milho.metas[2].rotulo} valor={fmt(s.milho.metas[2].pct, 1)} unidade={`% (${s.milho.metas[2].texto})`} /></div>
-          <Indicador rotulo={s.milho.metas[0].rotulo} valor={fmt(s.milho.metas[0].pct, 1)} unidade={`% (${s.milho.metas[0].texto})`} />
-          <Indicador rotulo="MS na meta" valor={fmt(s.milho.pctMSok, 0)} unidade="% das amostras" />
-          <Indicador rotulo="Amostras de milho" valor={String(s.milho.n)} />
-        </div>
+        <ListaIndicadores
+          linhas={[
+            { rotulo: 'MS do milho', valores: [{ valor: fmt(s.milho.msPct, 1), unidade: '%' }], destaque: true },
+            ...[1, 2, 0].map((k) => ({ rotulo: s.milho!.metas[k].rotulo, valores: [{ valor: fmt(s.milho!.metas[k].pct, 1), unidade: `% (${s.milho!.metas[k].texto})` }] })),
+            { rotulo: 'MS na meta', valores: [{ valor: fmt(s.milho.pctMSok, 0), unidade: '% das amostras' }] },
+            { rotulo: 'Amostras de milho', valores: [{ valor: String(s.milho.n) }] },
+          ]}
+        />
       ) : (
-      <div className="indicadores grade-kpi">
-        <div className="kpi-ha"><Indicador rotulo="Matéria verde" valor={t0(s.tMV)} unidade="t" /></div>
-        <div className="kpi-ha"><Indicador rotulo="MS média" valor={fmt(s.msPct, 1)} unidade="%" /></div>
-        <div className="kpi-ha"><Indicador rotulo="Volume estimado" valor={t0(s.volumeM3)} unidade="m³" /></div>
-        <Indicador rotulo="Penn State (19 · 8 · 4 · F)" valor={s.penn ? textoPenn(s.penn.pct) : '—'} unidade="%" />
-        <Indicador rotulo={rotulo} valor={fmt(s.peFdn, 1)} unidade="% MS" />
-        <Indicador rotulo="Amostras" valor={String(s.amostras + (s.milho?.n ?? 0))} unidade={s.amostrasPor100t != null ? `${fmt(s.amostrasPor100t, 1)} / 100 t` : ''} />
-      </div>
+        <ListaIndicadores
+          linhas={[
+            { rotulo: 'Matéria verde', valores: [{ valor: t0(s.tMV), unidade: 't' }], destaque: true },
+            { rotulo: 'MS média', valores: [{ valor: fmt(s.msPct, 1), unidade: '%' }], destaque: true },
+            { rotulo: 'Volume estimado', valores: [{ valor: t0(s.volumeM3), unidade: 'm³' }], destaque: true },
+            { rotulo: 'Penn State (19 · 8 · 4 · F)', valores: [{ valor: s.penn ? textoPenn(s.penn.pct) : '—', unidade: '%' }] },
+            { rotulo, valores: [{ valor: fmt(s.peFdn, 1), unidade: '% MS' }] },
+            { rotulo: 'Amostras', valores: [{ valor: String(s.amostras + (s.milho?.n ?? 0)), unidade: s.amostrasPor100t != null ? `(${fmt(s.amostrasPor100t, 1)} / 100 t)` : '' }] },
+          ]}
+        />
       )}
       {s.alertas.length > 0 ? (
         <ul className="alertas-silo">{s.alertas.map((a) => <li key={a}>{a}</li>)}</ul>
       ) : (
         <p className="ok-silo">Sem alertas.</p>
       )}
-      <div className="acoes-silo">
-        <button onClick={alternar}>{aberto ? 'Fechar detalhes' : 'Camadas, origem e qualidade'}</button>
-        <button disabled={gerando} onClick={pdf}>{gerando ? 'Gerando…' : 'PDF'}</button>
+      <div className="acoes-silo acoes-link">
+        <button type="button" className="link" onClick={alternar}>{aberto ? 'Fechar detalhes' : 'Camadas, origem e qualidade'}</button>
+        <button type="button" className="link" disabled={gerando} onClick={pdf}>{gerando ? 'Gerando…' : 'PDF'}</button>
       </div>
       {aberto && (
         <div className="detalhe-silo">
