@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type PointerEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { amostrasPorColeta, atualizarTalhao, excluirTalhao, useDados } from '../dados';
-import { cargaPesada, resumoColheita, textoProgresso, tituloProgresso, type AndamentoTalhao } from '../colheita';
+import { cargaPesada, referenciaDoTalhao, resumoColheita, textoProgresso, tituloProgresso, type AndamentoTalhao } from '../colheita';
 import type { Talhao } from '../tipos';
 import { CAPINS_COMUNS, fmt, numParaTexto, parseNum } from '../util';
 import { usePermissoes } from '../permissoes';
@@ -129,15 +129,16 @@ export default function Talhoes() {
   if (!dados) return null;
   const talhoes = dados.talhoes;
   const semArea = talhoes.filter((t) => !(t.areaHa > 0)).length;
-  const nColetas = new Map<string, number>();
-  // Amostras do talhão = soma dos pontos de todas as coletas de campo
-  const talhaoDaColeta = new Map(dados.coletas.map((c) => [c.id, c.talhaoId]));
-  const nAmostras = new Map<string, number>();
-  for (const a of dados.amostras) {
-    const tid = talhaoDaColeta.get(a.coletaId);
-    if (tid) nAmostras.set(tid, (nAmostras.get(tid) ?? 0) + 1);
-  }
-  for (const c of dados.coletas) nColetas.set(c.talhaoId, (nColetas.get(c.talhaoId) ?? 0) + 1);
+  // MS média do talhão: dos caminhões da colheita (ponderada pelo peso das cargas) quando houver;
+  // senão, a da amostragem de campo de referência (a mesma do resumo do talhão).
+  const porColeta = amostrasPorColeta(dados.amostras);
+  const msMedia = (t: Talhao): { ms: number; origem: 'caminhões' | 'campo' } | null => {
+    const a = colheita.get(t.id);
+    if (a?.msColheita && a.tMS != null && a.tMV > 0) return { ms: (a.tMS / a.tMV) * 100, origem: 'caminhões' };
+    if (a?.msColheita) return { ms: a.msColheita.media, origem: 'caminhões' };
+    const ref = referenciaDoTalhao(t.id, dados.coletas, porColeta, t.coletaReferenciaId);
+    return ref?.msPct != null ? { ms: ref.msPct, origem: 'campo' } : null;
+  };
   const selecionado = talhoes.find((t) => t.id === selecionadoId) ?? null;
   const diverge = (t: Talhao) => {
     const f = capimFoto(t.nome);
@@ -218,7 +219,7 @@ export default function Talhoes() {
                   <th>Fazenda</th>
                   <th className="n">Área (ha)</th>
                   <th>Capim</th>
-                  <th className="n">Amostras</th>
+                  <th className="n">MS média</th>
                   <th className="n">Colheita</th>
                   <th>Contorno</th>
                   <th>Obs.</th>
@@ -252,13 +253,18 @@ export default function Talhoes() {
                     <td className="oculta-cel">{t.fazenda || '—'}</td>
                     <td className="n" data-rotulo="Área (ha)">{t.areaHa > 0 ? fmt(t.areaHa, 2) : <span className="selo selo-alto">informar</span>}</td>
                     <td data-rotulo="Capim">{t.capim || '—'}{diverge(t) && <span className="selo selo-alto" style={{ marginLeft: '0.4rem' }}>KML≠foto</span>}</td>
-                    <td
-                      className="n"
-                      data-rotulo="Amostras"
-                      title={`${nAmostras.get(t.id) ?? 0} ponto(s) em ${nColetas.get(t.id) ?? 0} coleta(s)`}
-                    >
-                      {nAmostras.get(t.id) ?? 0}
-                    </td>
+                    {(() => {
+                      const m = msMedia(t);
+                      return (
+                        <td
+                          className="n"
+                          data-rotulo="MS média"
+                          title={m ? (m.origem === 'caminhões' ? 'Média dos caminhões da colheita, ponderada pelo peso das cargas' : 'MS da amostragem de campo de referência') : 'Sem MS'}
+                        >
+                          {m ? <>{fmt(m.ms, 0)}% <small className="mudo">{m.origem}</small></> : '—'}
+                        </td>
+                      );
+                    })()}
                     <td className="n" data-rotulo="Colheita">
                       {colheita.get(t.id) ? (
                         <span className={colheita.get(t.id)!.finalizada ? 'progresso-mini finalizado' : 'progresso-mini'} title={tituloProgresso(colheita.get(t.id)!)}>

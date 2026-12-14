@@ -1,4 +1,4 @@
-:root {
+﻿:root {
   --verde: #2f6b3a;
   --verde-escuro: #224f2a;
   --verde-claro: #e8f3d6;
@@ -1287,4 +1287,19 @@ button.selo-semaforo.apagado { opacity: 0.4; }
   /* card aberto: área, capim, amostras e colheita já estão no resumo logo abaixo */
   .lista-talhoes tr.aberto > td:not(.nome-talhao) { display: none; }
   .lista-talhoes tr.linha-detalhe { background: #fff; }
+}
+
+/* Resumo do talhão no celular: a tabela nunca passa da largura do card; o que for largo rola dentro da linha aberta */
+@media (max-width: 700px) {
+  .resumo-talhao-linhas, .tabela-cartoes .resumo-talhao-linhas { table-layout: fixed; }
+  .resumo-talhao-linhas > tbody > tr > th { width: 58%; overflow-wrap: anywhere; }
+  .resumo-talhao-linhas > tbody > tr > td { overflow-wrap: anywhere; }
+  .resumo-talhao-linhas tr.detalhe-resumo > td { max-width: 0; overflow-wrap: normal; }
+  .resumo-talhao-linhas tr.detalhe-resumo > td > * { max-width: 100%; }
+  .resumo-talhao-linhas tr.detalhe-resumo select { width: 100%; max-width: 100%; min-width: 0; text-overflow: ellipsis; }
+  .resumo-talhao-linhas tr.detalhe-resumo table,
+  .tabela-cartoes .resumo-talhao-linhas .tabela-fontes,
+  .tabela-cartoes .resumo-talhao-linhas tr.detalhe-resumo table { display: block; max-width: 100%; overflow-x: auto; }
+  .resumo-talhao-linhas tr.detalhe-resumo img, .resumo-talhao-linhas tr.detalhe-resumo svg { max-width: 100%; height: auto; }
+  .resumo-talhao-linhas .penn-pct { white-space: normal; }
 }
