@@ -1,11 +1,10 @@
-import { Fragment, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type PointerEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { amostrasPorColeta, atualizarTalhao, excluirTalhao, useDados } from '../dados';
 import { cargaPesada, resumoColheita, textoProgresso, tituloProgresso, type AndamentoTalhao } from '../colheita';
 import type { Talhao } from '../tipos';
 import { CAPINS_COMUNS, fmt, numParaTexto, parseNum } from '../util';
 import { usePermissoes } from '../permissoes';
-import { Icone } from '../Icone';
 import DetalheTalhao from './DetalheTalhao';
 import { capimFoto, mesmoCapim } from '../capinsFoto';
 
@@ -74,6 +73,46 @@ export default function Talhoes() {
     setMostrarRegistros(true);
     // mantém o card clicado no lugar: o detalhe que fecha acima dele não pode empurrar a tela
     requestAnimationFrame(() => document.getElementById(`talhao-${id}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
+  }
+
+  // Arrastar o card: para a direita edita, para a esquerda exclui (no lugar dos botões de lápis e lixeira)
+  const LIMITE_ARRASTE = 90;
+  const [arraste, setArraste] = useState<{ id: string; dx: number } | null>(null);
+  const toque = useRef<{ id: string; x: number; y: number; ativo: boolean; pointerId: number } | null>(null);
+  const arrastou = useRef(false);
+  const podeEditarArrastando = podeEditarTalhoes;
+  const podeExcluirArrastando = podeExcluir && podeEditarTalhoes;
+  function iniciarArraste(e: PointerEvent<HTMLTableRowElement>, t: Talhao) {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if ((e.target as Element).closest('input, select, textarea')) return;
+    toque.current = { id: t.id, x: e.clientX, y: e.clientY, ativo: false, pointerId: e.pointerId };
+  }
+  function moverArraste(e: PointerEvent<HTMLTableRowElement>) {
+    const i = toque.current;
+    if (!i || i.pointerId !== e.pointerId) return;
+    const dx = e.clientX - i.x;
+    const dy = e.clientY - i.y;
+    if (!i.ativo) {
+      if (Math.abs(dx) < 12) return;
+      // movimento mais vertical que horizontal: é rolagem da página, não arraste
+      if (Math.abs(dy) > Math.abs(dx)) { toque.current = null; return; }
+      i.ativo = true;
+      e.currentTarget.setPointerCapture(e.pointerId);
+    }
+    let d = Math.max(-150, Math.min(150, dx));
+    if (d > 0 && !podeEditarArrastando) d = 0;
+    if (d < 0 && !podeExcluirArrastando) d = 0;
+    setArraste({ id: i.id, dx: d });
+  }
+  function soltarArraste(t: Talhao) {
+    const i = toque.current;
+    toque.current = null;
+    const d = arraste?.id === t.id ? arraste.dx : 0;
+    setArraste(null);
+    if (!i?.ativo) return;
+    arrastou.current = true; // o clique que vem depois do arraste não abre o card
+    if (d <= -LIMITE_ARRASTE) excluir(t);
+    else if (d >= LIMITE_ARRASTE) editar(t);
   }
 
   function excluir(t: Talhao) {
@@ -160,11 +199,19 @@ export default function Talhoes() {
 
       <div className="cartao">
         {semArea > 0 && <p className="aviso">{semArea} talhão(ões) sem área informada — a estimativa de produção total depende da área.</p>}
+        {(podeEditarArrastando || podeExcluirArrastando) && (
+          <p className="mudo dica-arraste">
+            <small>
+              Toque no nome para ver o resumo. Arraste o talhão{podeEditarArrastando ? ' para a direita para editar' : ''}
+              {podeEditarArrastando && podeExcluirArrastando ? ' ou' : ''}{podeExcluirArrastando ? ' para a esquerda para excluir' : ''}.
+            </small>
+          </p>
+        )}
         {!talhoes.length ? (
           <p className="vazio">Nenhum talhão cadastrado. Os talhões vêm do mapa da fazenda (KML).</p>
         ) : (
           <div className="rolagem">
-            <table className="tabela-cartoes com-icones">
+            <table className="tabela-cartoes lista-talhoes">
               <thead>
                 <tr>
                   <th>Talhão</th>
@@ -175,15 +222,29 @@ export default function Talhoes() {
                   <th className="n">Colheita</th>
                   <th>Contorno</th>
                   <th>Obs.</th>
-                  <th />
                 </tr>
               </thead>
               <tbody>
                 {talhoes.map((t) => {
                   const aberto = t.id === selecionado?.id && mostrarRegistros;
+                  const dx = arraste?.id === t.id ? arraste.dx : 0;
                   return (
                   <Fragment key={t.id}>
-                  <tr id={`talhao-${t.id}`} className={t.id === selecionadoId ? 'linha-sel' : ''}>
+                  <tr
+                    id={`talhao-${t.id}`}
+                    className={[
+                      t.id === selecionadoId ? 'linha-sel' : '',
+                      aberto ? 'aberto' : '',
+                      'arrastavel',
+                      dx ? `arrastando ${dx < 0 ? 'para-esq' : 'para-dir'}${Math.abs(dx) >= LIMITE_ARRASTE ? ' pronto' : ''}` : '',
+                    ].filter(Boolean).join(' ')}
+                    style={dx ? ({ '--arraste': `${dx}px` } as CSSProperties) : undefined}
+                    onPointerDown={(e) => iniciarArraste(e, t)}
+                    onPointerMove={moverArraste}
+                    onPointerUp={() => soltarArraste(t)}
+                    onPointerCancel={() => { toque.current = null; setArraste(null); }}
+                    onClickCapture={(e) => { if (arrastou.current) { arrastou.current = false; e.stopPropagation(); e.preventDefault(); } }}
+                  >
                     <td className="largo-cel nome-talhao">
                       <button className="link" aria-expanded={aberto} onClick={() => abrirOuFechar(t.id)}><strong>{t.nome}</strong></button>
                       <span className="so-cel mudo"><small>{t.fazenda ? `Faz. ${t.fazenda} · ` : ''}{t.geometria?.length ? 'contorno do KML' : 'sem contorno'}</small></span>
@@ -209,18 +270,11 @@ export default function Talhoes() {
                     </td>
                     <td className="oculta-cel">{t.geometria?.length ? <span className="selo selo-ideal">KML</span> : <span className="mudo">—</span>}</td>
                     <td className="obs largo-cel">{t.observacoes}</td>
-                    <td className="acoes-linha acoes-icones">
-                      {podeEditarTalhoes && (
-                        <button className="icone-acao" onClick={() => editar(t)} aria-label={`Editar ${t.nome}`} title="Editar"><Icone nome="editar" /></button>
-                      )}
-                      {podeExcluir && podeEditarTalhoes && (
-                        <button className="icone-acao perigo" onClick={() => excluir(t)} aria-label={`Excluir ${t.nome}`} title="Excluir"><Icone nome="excluir" /></button>
-                      )}
-                    </td>
+
                   </tr>
                   {aberto && (
                     <tr className="linha-detalhe">
-                      <td colSpan={9}>
+                      <td colSpan={8}>
                         <DetalheTalhao talhao={t} aoFechar={() => setMostrarRegistros(false)} aoEditar={editar} embutido />
                       </td>
                     </tr>

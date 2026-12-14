@@ -146,9 +146,9 @@ export default function DetalheTalhao({ talhao: t, aoFechar, aoEditar, embutido 
             <td>
               <strong>{t.capim || '—'}</strong>
               {podeEditarTalhoes && (
-                <div className="acoes" style={{ marginTop: '0.4rem' }}>
-                  {t.capimKml && !mesmoCapim(t.capim, t.capimKml) && <button onClick={() => usarCapim(t.capimKml!)}>Usar do KML</button>}
-                  {foto && !mesmoCapim(t.capim, foto) && <button onClick={() => usarCapim(foto)}>Usar da foto</button>}
+                <div className="acoes-fontes">
+                  {t.capimKml && !mesmoCapim(t.capim, t.capimKml) && <button type="button" className="link" onClick={() => usarCapim(t.capimKml!)}>Usar do KML</button>}
+                  {foto && !mesmoCapim(t.capim, foto) && <button type="button" className="link" onClick={() => usarCapim(foto)}>Usar da foto</button>}
                 </div>
               )}
             </td>
@@ -174,8 +174,10 @@ export default function DetalheTalhao({ talhao: t, aoFechar, aoEditar, embutido 
               {podeEditarTalhoes ? (
                 <div className="area-em-uso">
                   <CampoNumero valor={t.areaHa} ariaLabel="Área em uso" aoSalvar={(v) => v != null && v > 0 && usarArea(v)} />
-                  {t.areaKmlHa && Math.abs(t.areaHa - t.areaKmlHa) > 0.01 && <button onClick={() => usarArea(t.areaKmlHa!)}>Usar declarada</button>}
-                  {areaPoligono != null && Math.abs(t.areaHa - areaPoligono) > 0.01 && <button onClick={() => usarArea(areaPoligono)}>Usar polígono</button>}
+                  <div className="acoes-fontes">
+                    {t.areaKmlHa && Math.abs(t.areaHa - t.areaKmlHa) > 0.01 && <button type="button" className="link" onClick={() => usarArea(t.areaKmlHa!)}>Usar declarada</button>}
+                    {areaPoligono != null && Math.abs(t.areaHa - areaPoligono) > 0.01 && <button type="button" className="link" onClick={() => usarArea(areaPoligono)}>Usar polígono</button>}
+                  </div>
                 </div>
               ) : (
                 <strong>{fmt(t.areaHa, 2)}</strong>
