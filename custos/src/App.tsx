@@ -1263,7 +1263,7 @@ function FechamentoGeral({ dados, usuario }: { dados: DadosCustos; usuario: stri
             valor: x.f.valorNota,
             blob: await gerarImagemConta(x.f, cam, x.f.valorNota, x.banco.banco),
             nome: `Fechamento ${x.m} ate ${ate}.png`,
-            texto: mensagemFechamento(cam, x.m, x.desde, ate, x.f.valorNota),
+            texto: mensagemFechamento({ caminhao: cam, titular: x.m, f: x.f, valorNota: x.f.valorNota, cargas: cargasDoMotorista(dados, x.m, { de: x.desde ?? ate, ate }) }),
           };
         }),
       );
@@ -1396,7 +1396,7 @@ function NovoFechamento({ dados, titular, placas, usuario }: { dados: DadosCusto
             valor: nota,
             blob: await gerarImagemConta(f, caminhao, nota, bancoDe(dados, titular).banco),
             nome: `Fechamento ${titular} ate ${ate}.png`,
-            texto: mensagemFechamento(caminhao, titular, desde, ate, nota),
+            texto: mensagemFechamento({ caminhao, titular, f, valorNota: nota, cargas: cargasDoMotorista(dados, titular, { de: desde ?? ate, ate }) }),
           };
       const base = lancamentoDaConta(f, placas.join(', '), hoje(), nota);
       await gravarPagamento(programar ? { ...base, aPagarEm: pagarEm, valorAPagar: p ?? nota } : base, usuario);

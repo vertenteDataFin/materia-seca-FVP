@@ -1,4 +1,4 @@
-import { valorEmAberto, type Extrato, type FechamentoConta } from '../../src/extratoFrete';
+import { porTalhao, valorEmAberto, type CargaExtrato, type Extrato, type FechamentoConta } from '../../src/extratoFrete';
 import { fmtData, hoje } from '../../src/util';
 import type { DadosBancariosMotorista } from './dados';
 
@@ -272,21 +272,55 @@ export async function compartilharOuBaixar(arquivos: { blob: Blob; nome: string 
 }
 
 /**
- * Mensagem de WhatsApp do fechamento (legenda da imagem do extrato), com o valor da nota em destaque.
+ * Mensagem de WhatsApp do fechamento (legenda da imagem do extrato): o serviço de transporte detalhado (cargas por
+ * talhão, toneladas, trecho e R$/t), descontos e acréscimos, notas anteriores em aberto e o valor da nota em destaque.
  * No WhatsApp, *texto* sai em negrito.
  */
-export function mensagemFechamento(caminhao: string, titular: string, de: string | undefined, ate: string, valorNota: number): string {
+export function mensagemFechamento(a: { caminhao: string; titular: string; f: FechamentoConta; valorNota: number; cargas: CargaExtrato[] }): string {
+  const { caminhao, titular, f, valorNota, cargas } = a;
   const dia = (x: string) => x.split('-').reverse().join('/');
-  const valor = valorNota.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-  return [
-    `*Fechamento do frete da silagem*`,
+  const dm = (x: string) => dia(x).slice(0, 5);
+  const ton = (t: number) => `${t.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} t`;
+  const de = f.desde === '0000-01-01' ? (f.movimentos[0]?.data ?? f.ate) : f.desde;
+  const linhas: string[] = [
+    '*Fechamento do frete da silagem*',
     `${caminhao || titular}${caminhao && titular ? ` · ${titular}` : ''}`,
-    de ? `Cargas de ${dia(de)} a ${dia(ate)}` : `Cargas até ${dia(ate)}`,
-    '',
-    `*VALOR DA NOTA: ${valor}*`,
-    '',
-    'Emita a nota fiscal com esse valor e envie para nós. O extrato com as cargas e os descontos está na imagem.',
-  ].join('\n');
+    `Serviço de transporte de ${dia(de)} a ${dia(f.ate)}`,
+  ];
+
+  // cargas por talhão
+  const talhoes = porTalhao(cargas);
+  const fretes = f.movimentos.filter((l) => l.tipo === 'frete');
+  const totalFretes = Math.round(fretes.reduce((s, l) => s + l.credito, 0) * 100) / 100;
+  const somaTalhoes = Math.round(talhoes.reduce((s, l) => s + l.valor, 0) * 100) / 100;
+  const r2 = (x: number) => Math.round(x * 100) / 100;
+  if (talhoes.length) {
+    linhas.push('', '*Cargas transportadas*');
+    for (const l of talhoes) {
+      linhas.push(`• ${l.talhao} (${l.trecho}, ${real(l.valorPorT)}/t): ${l.cargas} ${l.cargas === 1 ? 'carga' : 'cargas'} · ${ton(l.toneladas)} = ${real(l.valor)}`);
+    }
+    const n = talhoes.reduce((s, l) => s + l.cargas, 0);
+    const t = talhoes.reduce((s, l) => s + l.toneladas, 0);
+    linhas.push(`Total: ${n} ${n === 1 ? 'carga' : 'cargas'} · ${ton(t)} = *${real(somaTalhoes)}*`);
+  } else if (totalFretes) {
+    linhas.push('', `Fretes do período: *${real(totalFretes)}*`);
+  }
+
+  // o resto da conta. Saldo anterior e notas anteriores ainda não pagas se anulam quase sempre: vão juntos, só a diferença.
+  const jaPagas = talhoes.length ? r2(somaTalhoes - totalFretes) : 0; // cargas já pagas numa nota anterior (paga a mais)
+  const outros = f.movimentos.filter((l) => l.tipo !== 'frete' && (l.credito || l.debito));
+  const emAberto = f.abertos.reduce((s, p) => s + valorEmAberto(p, f.inteiradas?.[p.id]), 0);
+  const anteriores = r2((f.desde !== '0000-01-01' ? f.saldoAnterior : 0) - emAberto);
+  const ajuste = r2(valorNota - f.valorNota);
+  const itens: string[] = [];
+  if (Math.abs(jaPagas) >= 0.01) itens.push(`• Cargas já pagas na nota anterior: ${jaPagas > 0 ? `− ${real(jaPagas)}` : `+ ${real(-jaPagas)}`}`);
+  for (const l of outros) itens.push(`• ${dm(l.data)} ${l.descricao}: ${l.credito ? `+ ${real(l.credito)}` : `− ${real(l.debito)}`}`);
+  if (Math.abs(anteriores) >= 0.01) itens.push(`• Saldo de fechamentos anteriores: ${anteriores < 0 ? `− ${real(-anteriores)}` : `+ ${real(anteriores)}`}`);
+  if (Math.abs(ajuste) >= 0.01) itens.push(`• Ajuste no valor da nota: ${ajuste > 0 ? `+ ${real(ajuste)}` : `− ${real(-ajuste)}`}`);
+  if (itens.length) linhas.push('', '*Descontos e acertos*', ...itens);
+
+  linhas.push('', `💰 *VALOR DA NOTA: ${real(valorNota)}*`, '', 'Emita a nota fiscal com esse valor e envie para nós. O extrato completo está na imagem.');
+  return linhas.join('\n');
 }
 
 /**
