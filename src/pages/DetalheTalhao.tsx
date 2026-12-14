@@ -351,7 +351,38 @@ export default function DetalheTalhao({ talhao: t, aoFechar, aoEditar, embutido 
               </>
             ) : undefined,
           )}
-          {linha(
+          {a?.finalizada && a.tMVhaReal != null && t.areaHa > 0 ? (
+            // Colheita finalizada: a produtividade real (entregue ÷ área) toma o lugar da estimativa, que fica no detalhe
+            linha(
+              'estimativa',
+              'Produtividade real',
+              `${fmt(a.tMVhaReal, 0)} t/ha`,
+              <>
+                <p>
+                  {fmt(a.tMV, 0)} t de MN entregues ÷ {ha(t.areaHa)} ha = <strong>{fmt(a.tMVhaReal, 1)} t MN/ha</strong>
+                  {a.tMS != null && <> · {fmt(a.tMS, 0)} t de MS = <strong>{fmt(a.tMS / t.areaHa, 1)} t MS/ha</strong></>}
+                </p>
+                <h4>Estimativa de produção (amostragem de campo)</h4>
+                {ref ? (
+                  <>
+                    <p>
+                      {fmt(ref.tMVha, 1)} t MN/ha × {ha(t.areaHa)} ha = <strong>{fmt(ref.tMVha * t.areaHa, 0)} t de MN</strong>
+                      {ref.tMSha != null && <> · {fmt(ref.tMSha, 1)} t MS/ha = <strong>{fmt(ref.tMSha * t.areaHa, 0)} t de MS</strong></>}
+                    </p>
+                    {ref.tMVha > 0 && <p className="mudo">
+                      <small>
+                        Real {a.tMVhaReal >= ref.tMVha ? 'acima' : 'abaixo'} da estimativa em {fmt(Math.abs(a.tMVhaReal - ref.tMVha), 1)} t/ha (
+                        {fmt(((a.tMVhaReal - ref.tMVha) / ref.tMVha) * 100, 0)}%).
+                      </small>
+                    </p>}
+                    {escolhaReferencia}
+                  </>
+                ) : (
+                  <p className="mudo">Sem amostragem de campo com produção.</p>
+                )}
+              </>,
+            )
+          ) : linha(
             'estimativa',
             'Estimativa de produção',
             ref ? `${fmt(ref.tMVha, 0)} t/ha` : '—',
