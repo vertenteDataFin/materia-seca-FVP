@@ -1468,3 +1468,9 @@ tr.arrastavel > td, tr.arrastavel > th { touch-action: pan-y; }
   .folha-mais a.active { background: none; color: var(--verde-escuro); }
   .folha-mais a.active::after { color: var(--verde); }
 }
+
+/* Computador: o resumo do talhão ocupa a largura toda do card */
+@media (min-width: 701px) {
+  .resumo-talhao-linhas { max-width: none; width: 100%; }
+}
+
