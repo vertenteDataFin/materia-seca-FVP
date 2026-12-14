@@ -444,3 +444,8 @@ button.marca.ativa { outline: 2px solid #e0a100; outline-offset: 1px; }
 .divisao-dia label { display: inline-flex; align-items: center; gap: 0.3rem; font-weight: 400; font-size: 0.82rem; }
 .divisao-dia input { width: 3.6rem; padding: 0.2rem 0.3rem; text-align: right; }
 .divisao-dia small { font-size: 0.74rem; }
+/* Depois de informar: enviar a imagem e a mensagem a cada motorista */
+.enviar-mensagens { margin-top: 0.75rem; padding: 0.6rem 0 0; border-top: 2px solid #2e7d32; }
+.enviar-mensagens .cabecalho-enviar { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 0.3rem; }
+.enviar-mensagens .linha-enviar { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; padding: 0.45rem 0; border-bottom: 1px solid #dfe5dc; }
+.enviar-mensagens .linha-enviar button { white-space: nowrap; }

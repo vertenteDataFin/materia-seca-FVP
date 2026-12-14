@@ -239,15 +239,25 @@ export async function gerarImagemExtrato(e: Extrato, banco: Partial<DadosBancari
 }
 
 /** No celular abre o compartilhar (WhatsApp etc.) com uma ou várias imagens; no computador baixa os PNG. */
-export async function compartilharOuBaixar(arquivos: { blob: Blob; nome: string }[], titulo: string): Promise<void> {
+export async function compartilharOuBaixar(arquivos: { blob: Blob; nome: string }[], titulo: string, texto?: string): Promise<void> {
   const files = arquivos.map((a) => new File([a.blob], a.nome, { type: 'image/png' }));
   const toque = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
   if (toque && navigator.canShare?.({ files })) {
     try {
-      await navigator.share({ files, title: titulo });
+      // no WhatsApp o texto vai como legenda da imagem (*negrito* funciona)
+      await navigator.share(texto ? { files, title: titulo, text: texto } : { files, title: titulo });
       return;
     } catch (err) {
       if ((err as Error).name === 'AbortError') return;
+    }
+  }
+  // computador: baixa a imagem e copia a mensagem, para colar no WhatsApp Web junto com a imagem
+  if (texto) {
+    try {
+      await navigator.clipboard.writeText(texto);
+      alert('A imagem foi baixada e a mensagem foi copiada: no WhatsApp, anexe a imagem e cole a mensagem.');
+    } catch {
+      /* sem área de transferência: só a imagem */
     }
   }
   for (const a of arquivos) {
@@ -259,6 +269,24 @@ export async function compartilharOuBaixar(arquivos: { blob: Blob; nome: string 
     setTimeout(() => URL.revokeObjectURL(url), 10000);
     await new Promise((r) => setTimeout(r, 300));
   }
+}
+
+/**
+ * Mensagem de WhatsApp do fechamento (legenda da imagem do extrato), com o valor da nota em destaque.
+ * No WhatsApp, *texto* sai em negrito.
+ */
+export function mensagemFechamento(caminhao: string, titular: string, de: string | undefined, ate: string, valorNota: number): string {
+  const dia = (x: string) => x.split('-').reverse().join('/');
+  const valor = valorNota.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  return [
+    `*Fechamento do frete da silagem*`,
+    `${caminhao || titular}${caminhao && titular ? ` · ${titular}` : ''}`,
+    de ? `Cargas de ${dia(de)} a ${dia(ate)}` : `Cargas até ${dia(ate)}`,
+    '',
+    `*VALOR DA NOTA: ${valor}*`,
+    '',
+    'Emita a nota fiscal com esse valor e envie para nós. O extrato com as cargas e os descontos está na imagem.',
+  ].join('\n');
 }
 
 /**

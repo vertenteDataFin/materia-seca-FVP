@@ -47,7 +47,7 @@ import {
   type DadosBancariosMotorista,
   type DadosCustos,
 } from './dados';
-import { compartilharOuBaixar, gerarImagemConta, gerarImagemExtrato } from './imagemExtrato';
+import { compartilharOuBaixar, gerarImagemConta, gerarImagemExtrato, mensagemFechamento } from './imagemExtrato';
 import { baixarExtratosPdf } from './pdfExtrato';
 import { Maquinas } from './Maquinas';
 import { somarDias } from '../../src/custoMaquinas';
@@ -1246,14 +1246,30 @@ function FechamentoGeral({ dados, usuario }: { dados: DadosCustos; usuario: stri
       setOcupado('');
     }
   }
+  const [paraEnviar, setParaEnviar] = useState<MensagemPronta[]>([]);
   async function informar(quais: typeof linhas) {
     if (!quais.length) return;
     const nomes = quais.map((x) => `${textoCaminhoes(dados, x.placas) || x.m}: ${real(x.f.valorNota)}`).join('\n');
     if (!confirm(`Informar o fechamento até ${fmtData(ate)} a ${quais.length} caminhão(ões)?\n\n${nomes}`)) return;
     setOcupado('Registrando…');
     try {
+      // imagem e mensagem de cada um antes de gravar (depois de gravado o valor a faturar zera)
+      const prontas = await Promise.all(
+        quais.map(async (x) => {
+          const cam = textoCaminhoes(dados, x.placas);
+          return {
+            chave: x.m,
+            rotulo: cam || x.m,
+            valor: x.f.valorNota,
+            blob: await gerarImagemConta(x.f, cam, x.f.valorNota, x.banco.banco),
+            nome: `Fechamento ${x.m} ate ${ate}.png`,
+            texto: mensagemFechamento(cam, x.m, x.desde, ate, x.f.valorNota),
+          };
+        }),
+      );
       for (const x of quais) await gravarPagamento(lancamentoDaConta(x.f, x.placas.join(', '), hoje()), usuario);
-      setMsg(`Fechamento até ${fmtData(ate)} informado a ${quais.length} caminhão(ões). A nota fiscal e o pagamento de cada um seguem em Notas em aberto.`);
+      setParaEnviar(prontas);
+      setMsg(`Fechamento até ${fmtData(ate)} informado a ${quais.length} caminhão(ões). Envie a mensagem a cada motorista abaixo; a nota fiscal e o pagamento seguem em Notas em aberto.`);
     } catch (err) {
       setMsg(`Não foi possível registrar: ${(err as Error).message}`);
     } finally {
@@ -1303,7 +1319,41 @@ function FechamentoGeral({ dados, usuario }: { dados: DadosCustos; usuario: stri
         {ocupado && <span className="mudo">{ocupado}</span>}
       </div>
       {msg && <p className="mudo">{msg}</p>}
+      <EnviarMensagens itens={paraEnviar} aoFechar={() => setParaEnviar([])} />
     </section>
+  );
+}
+
+/** Imagem do extrato + legenda com o valor, prontas para o WhatsApp do motorista. */
+interface MensagemPronta { chave: string; rotulo: string; valor: number; blob: Blob; nome: string; texto: string }
+
+/**
+ * Depois de informar: um botão por motorista que abre o compartilhamento (WhatsApp) com a imagem do extrato e a
+ * mensagem com o valor da nota em destaque. É um toque por motorista porque o celular só abre o compartilhamento
+ * logo depois de um toque (e cada motorista é uma conversa).
+ */
+function EnviarMensagens({ itens, aoFechar }: { itens: MensagemPronta[]; aoFechar: () => void }) {
+  const [enviados, setEnviados] = useState<Set<string>>(new Set());
+  if (!itens.length) return null;
+  async function enviar(x: MensagemPronta) {
+    await compartilharOuBaixar([{ blob: x.blob, nome: x.nome }], `Fechamento ${x.rotulo}`, x.texto);
+    setEnviados((s) => new Set(s).add(x.chave));
+  }
+  return (
+    <div className="enviar-mensagens">
+      <div className="cabecalho-enviar">
+        <strong>Enviar no WhatsApp</strong>
+        <button className="link" onClick={aoFechar}>fechar</button>
+      </div>
+      {itens.map((x) => (
+        <div key={x.chave} className="linha-enviar">
+          <span>{x.rotulo} <strong>{real(x.valor)}</strong></span>
+          <button className={enviados.has(x.chave) ? '' : 'primario'} onClick={() => void enviar(x)}>
+            {enviados.has(x.chave) ? 'Enviar de novo' : 'Enviar no WhatsApp'}
+          </button>
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -1319,6 +1369,7 @@ function NovoFechamento({ dados, titular, placas, usuario }: { dados: DadosCusto
   const [pagarEm, setPagarEm] = useState(hoje());
   const [gerando, setGerando] = useState(false);
   const [msg, setMsg] = useState('');
+  const [paraEnviar, setParaEnviar] = useState<MensagemPronta[]>([]);
   const nota = numero(valorNota);
   const caminhao = textoCaminhoes(dados, placas);
   async function imagem() {
@@ -1336,11 +1387,23 @@ function NovoFechamento({ dados, titular, placas, usuario }: { dados: DadosCusto
     const texto = programar ? `Programar ${real(p ?? nota)} a pagar a ${titular} em ${fmtData(pagarEm)} (nota de ${real(nota)})?` : `Informar a ${titular} a nota de ${real(nota)} (fechamento até ${fmtData(ate)})?`;
     if (!confirm(texto)) return;
     try {
+      // informar: imagem e mensagem prontas antes de gravar (depois o valor a faturar zera)
+      const pronta: MensagemPronta | null = programar
+        ? null
+        : {
+            chave: titular,
+            rotulo: caminhao || titular,
+            valor: nota,
+            blob: await gerarImagemConta(f, caminhao, nota, bancoDe(dados, titular).banco),
+            nome: `Fechamento ${titular} ate ${ate}.png`,
+            texto: mensagemFechamento(caminhao, titular, desde, ate, nota),
+          };
       const base = lancamentoDaConta(f, placas.join(', '), hoje(), nota);
       await gravarPagamento(programar ? { ...base, aPagarEm: pagarEm, valorAPagar: p ?? nota } : base, usuario);
       setNota(null);
       setPagar(null);
-      setMsg(programar ? `A pagar em ${fmtData(pagarEm)}.` : 'Informado ao motorista.');
+      if (pronta) setParaEnviar([pronta]);
+      setMsg(programar ? `A pagar em ${fmtData(pagarEm)}.` : 'Informado. Envie a mensagem ao motorista no botão abaixo.');
     } catch (err) {
       setMsg(`Não foi possível registrar: ${(err as Error).message}`);
     }
@@ -1389,6 +1452,7 @@ function NovoFechamento({ dados, titular, placas, usuario }: { dados: DadosCusto
         </>
       )}
       {msg && <p className="mudo">{msg}</p>}
+      <EnviarMensagens itens={paraEnviar} aoFechar={() => setParaEnviar([])} />
     </div>
   );
 }
