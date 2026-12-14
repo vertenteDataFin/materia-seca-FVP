@@ -45,16 +45,46 @@ export function MSMilho({ ms, comMeta = false }: { ms: number | null; comMeta?: 
   );
 }
 
+/**
+ * Metas do milho reidratado em lista (uma linha por medida: nome · meta · resultado), como o resumo do talhão.
+ * Sem amostra, é a legenda das metas; com amostra (g e/ou ms), mostra o resultado de cada uma, verde ou vermelho.
+ */
+export function ListaMetasMilho({ g, ms, comResultado = false }: { g?: GranulometriaMilho | null; ms?: number | null; comResultado?: boolean }) {
+  const sMS = situacaoMSMilho(ms ?? null);
+  return (
+    <table className="lista-metas-milho">
+      <tbody>
+        <tr>
+          <th>MS</th>
+          <td className="meta">{MS_MILHO.meta} a {MS_MILHO.max}%</td>
+          {comResultado && (
+            <td className="n">{ms != null && sMS ? <span className={sMS === 'ok' ? 'penn-ok' : 'penn-fora'}>{fmt(ms, 1)}%</span> : <span className="mudo">aguardando</span>}</td>
+          )}
+        </tr>
+        {METAS_MILHO.map((m) => {
+          const r = g?.metas.find((x) => x.meta.chave === m.chave);
+          return (
+            <tr key={m.chave}>
+              <th>{m.rotulo}</th>
+              <td className="meta">{m.texto}</td>
+              {comResultado && <td className="n">{r ? <span className={r.ok ? 'penn-ok' : 'penn-fora'}>{fmt(r.pct, 1)}%</span> : <span className="mudo">—</span>}</td>}
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+}
+
 /** Legenda das metas do milho reidratado. */
 export function LegendaMilho() {
   return (
-    <span className="legenda-milho">
-      <span className="legenda-milho-titulo">Metas</span>
-      <span className="meta-chip"><b>MS</b> {MS_MILHO.meta} a {MS_MILHO.max}%</span>
-      {METAS_MILHO.map((m) => (
-        <span key={m.chave} className="meta-chip"><b>{m.rotulo}</b> {m.texto}</span>
-      ))}
-      <span className="legenda-milho-cores"><span className="penn-ok">verde</span> dentro · <span className="penn-fora">vermelho</span> fora</span>
-    </span>
+    <div className="legenda-milho-lista">
+      <div className="legenda-milho-cab">
+        <strong>Metas</strong>
+        <small className="mudo"><span className="penn-ok">verde</span> dentro · <span className="penn-fora">vermelho</span> fora</small>
+      </div>
+      <ListaMetasMilho />
+    </div>
   );
 }

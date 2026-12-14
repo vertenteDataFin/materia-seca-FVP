@@ -29,7 +29,7 @@ function BotaoFotoEnviar({ amostraId, vagas }: { amostraId: string; vagas: numbe
   }
   return (
     <label className={`botao botao-foto${processando ? ' desativado' : ''}`}>
-      {processando ? 'Preparando foto…' : 'Adicionar foto'}
+      {processando ? 'Preparando…' : '+ Foto'}
       <input type="file" accept="image/*" multiple hidden disabled={processando} onChange={escolher} />
     </label>
   );

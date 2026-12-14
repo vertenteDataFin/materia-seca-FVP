@@ -6,7 +6,7 @@ import { fmtSaida } from '../colheita';
 import { CampoNumero } from '../components';
 import { usePermissoes } from '../permissoes';
 import type { AmostraMilho } from '../tipos';
-import { LegendaMilho, MetasMilho, MSMilho, PctPeneiraMilho } from '../MetasMilho';
+import { LegendaMilho, ListaMetasMilho, MetasMilho, MSMilho, PctPeneiraMilho } from '../MetasMilho';
 import { gerarImagemAmostraMilho } from '../imagemAmostraMilho';
 import { compartilharOuBaixarImagem } from '../imagemAmostraColheita';
 import { BotaoFoto, MAX_FOTOS, MiniaturasFotos } from '../FotosAmostraMilho';
@@ -45,7 +45,7 @@ export default function AmostrasMilhoCard({ destaque }: { destaque: string | nul
         </select>
       </div>
       <GraficoMSMilho amostras={dados.amostrasMilho} />
-      <p className="dica"><LegendaMilho /></p>
+      <LegendaMilho />
       <div className="rolagem">
         {/* lista como a de campo: no celular, as metas vão numa linha embaixo da amostra; MS à direita */}
         <table className="tabela-cartoes lista-compacta tabela-amostras-colheita">
@@ -152,17 +152,17 @@ function EdicaoAmostraMilho({ a, podeExcluir }: { a: AmostraMilho; podeExcluir: 
         </label>
       </div>
       {(g || msMilho(a) != null) && (
-        <p className="resumo-pefdn">
-          <strong>Metas:</strong> {g && <MetasMilho g={g} />}
-          {msMilho(a) != null && <>{g && <span className="mudo"> · </span>}<span className="mudo">MS </span><MSMilho ms={msMilho(a)} comMeta /></>}
-        </p>
+        <div className="metas-amostra-milho">
+          <strong>Metas</strong>
+          <ListaMetasMilho g={g} ms={msMilho(a)} comResultado />
+        </div>
       )}
       <MiniaturasFotos fotos={fotos} podeExcluir={podeExcluir} />
       {fotos.length > 0 && <p className="mudo"><small>As fotos ficam guardadas por {DIAS_FOTO} dias e depois são apagadas.</small></p>}
-      <div className="acoes">
+      <div className="acoes acoes-milho">
         {fotos.length < MAX_FOTOS && <BotaoFoto amostraId={a.id} vagas={MAX_FOTOS - fotos.length} />}
         <button type="button" className="primario" disabled={gerando} onClick={exportarImagem}>
-          {gerando ? 'Gerando relatório…' : 'Compartilhar relatório'}
+          {gerando ? 'Gerando…' : 'Compartilhar'}
         </button>
         {podeExcluir && (
           <button
@@ -170,7 +170,7 @@ function EdicaoAmostraMilho({ a, podeExcluir }: { a: AmostraMilho; podeExcluir: 
             className="perigo"
             onClick={() => confirm(`Excluir a amostra ${a.codigo ?? ''} de milho reidratado (${a.silo}, ${fmtSaida(a.coletadaEm)})?`) && (excluirFotosDaAmostra(a.id), excluirAmostraMilho(a.id))}
           >
-            Excluir amostra
+            Excluir
           </button>
         )}
       </div>

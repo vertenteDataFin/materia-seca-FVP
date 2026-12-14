@@ -1303,3 +1303,33 @@ button.selo-semaforo.apagado { opacity: 0.4; }
   .resumo-talhao-linhas tr.detalhe-resumo img, .resumo-talhao-linhas tr.detalhe-resumo svg { max-width: 100%; height: auto; }
   .resumo-talhao-linhas .penn-pct { white-space: normal; }
 }
+
+/* ---- Milho: botões do gráfico numa linha só; metas em lista (como o resumo do talhão) ---- */
+.grafico-milho-botoes { flex-wrap: nowrap; gap: 0; overflow-x: auto; border: 1px solid var(--borda); border-radius: 999px; background: #fff; width: max-content; max-width: 100%; }
+.grafico-milho-botoes button { flex: 0 0 auto; white-space: nowrap; border: none; border-radius: 999px; padding: 0.3rem 0.7rem; }
+@media (max-width: 700px) {
+  .grafico-milho-botoes button:not(.mini):not(.link) { min-height: 34px; padding: 0.25rem 0.55rem; font-size: 0.78rem; }
+}
+.legenda-milho-lista { margin: 0.4rem 0 0.8rem; max-width: 420px; }
+.legenda-milho-cab { display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; margin-bottom: 0.2rem; }
+.lista-metas-milho { width: 100%; border-collapse: collapse; background: #fff; border-radius: 8px; font-size: 0.92rem; }
+.lista-metas-milho th, .lista-metas-milho td { padding: 0.4rem 0.5rem; border-bottom: 1px solid var(--borda); text-transform: none; letter-spacing: 0; font-size: inherit; }
+.lista-metas-milho tr:last-child > th, .lista-metas-milho tr:last-child > td { border-bottom: none; }
+.lista-metas-milho th { font-weight: 500; color: var(--texto); text-align: left; white-space: nowrap; }
+.lista-metas-milho td.meta { color: var(--mudo); text-align: right; white-space: nowrap; }
+.lista-metas-milho td.n { text-align: right; font-weight: 700; width: 5.5rem; white-space: nowrap; }
+.metas-amostra-milho { margin: 0.6rem 0; max-width: 420px; }
+.metas-amostra-milho > strong { display: block; margin-bottom: 0.2rem; }
+.tabela-cartoes .lista-metas-milho { display: table; width: 100%; }
+.tabela-cartoes .lista-metas-milho > tbody { display: table-row-group; }
+.tabela-cartoes .lista-metas-milho tr { display: table-row; border: none; border-radius: 0; padding: 0; margin: 0; background: none; box-shadow: none; }
+.tabela-cartoes .lista-metas-milho th, .tabela-cartoes .lista-metas-milho td { display: table-cell; padding: 0.4rem 0.5rem; border-bottom: 1px solid var(--borda); font-size: 0.92rem; }
+.tabela-cartoes .lista-metas-milho th { text-transform: none; letter-spacing: 0; font-weight: 500; color: var(--texto); }
+.tabela-cartoes .lista-metas-milho td::before { content: none; }
+.lista-metas-milho td.meta { font-size: 0.85rem; }
+.acoes.acoes-milho { display: flex; flex-direction: row; flex-wrap: nowrap; gap: 0.4rem; }
+.acoes.acoes-milho > button, .acoes.acoes-milho > .botao { flex: 1 1 0; min-width: 0; width: auto; margin: 0; padding-left: 0.4rem; padding-right: 0.4rem; white-space: nowrap; text-align: center; justify-content: center; }
+.acoes.acoes-milho > button, .acoes.acoes-milho > .botao { flex: 0 1 auto; min-width: 8rem; padding-left: 1rem; padding-right: 1rem; }
+@media (max-width: 700px) {
+  .acoes.acoes-milho > button, .acoes.acoes-milho > .botao { flex: 1 1 0; min-width: 0; padding-left: 0.3rem; padding-right: 0.3rem; font-size: 0.9rem; }
+}
