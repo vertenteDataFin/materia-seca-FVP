@@ -1589,6 +1589,26 @@ function CargasPorFechamento({ dados, titular, marcas, destaque, aoDestacar, qua
 }) {
   const todos = useMemo(() => cargasPorFechamento(dados, titular, dados.pagamentos), [dados, titular]);
   const grupos = todos.filter((g) => (quais === 'fechados' ? !!g.pagamento : !g.pagamento));
+  const [editando, setEditando] = useState<string | null>(null);
+  const [msg, setMsg] = useState('');
+  async function remover(p: PagamentoFrete) {
+    const n = marcas.get(p.id);
+    const pago = estaPago(p);
+    const texto =
+      `Remover o fechamento ${n ? `F${n} ` : ''}(cargas de ${fmtData(p.periodo.de)} a ${fmtData(p.periodo.ate)}, nota de ${real(p.liquidoPago)})?\n\n` +
+      (pago
+        ? `ATENÇÃO: este fechamento já está PAGO (${real(p.valorPago ?? p.liquidoPago)}${p.pagoEm ? ` em ${fmtData(p.pagoEm)}` : ''}). Removendo, o registro do pagamento some e as cargas voltam para "a fechar".`
+        : 'As cargas voltam para "a fechar" e entram no próximo fechamento.') +
+      (p.notaArquivo ? '\nO PDF da nota anexado também é apagado.' : '');
+    if (!confirm(texto)) return;
+    try {
+      await excluirPagamento(p.id, p.notaArquivo);
+      setMsg(`Fechamento ${n ? `F${n} ` : ''}removido.`);
+      if (editando === p.id) setEditando(null);
+    } catch (err) {
+      setMsg(`Não foi possível remover: ${(err as Error).message}`);
+    }
+  }
   if (!grupos.length) return <p className="vazio">{quais === 'fechados' ? 'Nenhum fechamento ainda.' : 'Nenhuma carga sem fechamento.'}</p>;
   return (
     <div className="cargas-fechamento">
@@ -1607,6 +1627,13 @@ function CargasPorFechamento({ dados, titular, marcas, destaque, aoDestacar, qua
               </span>
               {p && <span className="mudo situacao-grupo"><small>{textoSituacao(p).texto}{p.contaCorrente ? ` · nota de ${real(p.liquidoPago)}` : ''}</small></span>}
             </summary>
+            {p && (
+              <div className="acoes-fechamento">
+                <button className="link" onClick={() => setEditando(editando === p.id ? null : p.id)}>{editando === p.id ? 'fechar edição' : 'editar'}</button>
+                <button className="link perigo" onClick={() => void remover(p)}>remover</button>
+              </div>
+            )}
+            {p && editando === p.id && <AcoesLancamento l={p} dados={dados} />}
             <table className="tabela compacta">
               <thead><tr><th>Dia</th><th>Romaneio</th><th>Talhão</th><th className="n">t</th><th className="n">Frete</th></tr></thead>
               <tbody>
@@ -1629,6 +1656,7 @@ function CargasPorFechamento({ dados, titular, marcas, destaque, aoDestacar, qua
           </details>
         );
       })}
+      {msg && <p className="mudo">{msg}</p>}
     </div>
   );
 }
