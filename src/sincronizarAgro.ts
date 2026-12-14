@@ -22,6 +22,10 @@ export interface LinhaAgro {
   /** Normalizado para sugerir o talhão do app ("CAU TALHÃO 2"). */
   textoTalhao: string;
   silo: string;
+  /** Depósito como vem no Agro ("PD - DEPOSITO TRINCHEIRA 02"); silo vazio com depósito preenchido = não reconhecido. */
+  deposito: string;
+  /** "Código Depósito" do Agro (668 = Trincheira 1, 669 = Trincheira 2...), quando o relatório traz. */
+  codigoDeposito?: string;
   placa: string;
   motoristaRelatorio: string;
 }
@@ -62,11 +66,23 @@ export function lerLinhasAgro(tabela: Celula[][]): LinhaAgro[] {
       talhaoAgro,
       textoTalhao: lerObs(talhaoAgro).textoTalhao || talhaoAgro,
       silo: lerObs(texto(v(l, 'DEPOSITO'))).silo,
+      deposito: texto(v(l, 'DEPOSITO')),
+      codigoDeposito: texto(v(l, 'CODIGO DEPOSITO')),
       placa: normalizarPlaca(placa ?? ''),
       motoristaRelatorio: nomeMotorista(resto.join(' ')),
     });
   }
-  return r;
+  return completarSilos(r);
+}
+
+/**
+ * Depósito com nome fora do padrão: usa o silo de outra linha com o mesmo "Código Depósito".
+ * Exportada para valer também entre arquivos escolhidos juntos.
+ */
+export function completarSilos(linhas: LinhaAgro[]): LinhaAgro[] {
+  const porCodigo = new Map<string, string>();
+  for (const l of linhas) if (l.silo && l.codigoDeposito) porCodigo.set(l.codigoDeposito, l.silo);
+  return linhas.map((l) => (!l.silo && l.codigoDeposito && porCodigo.has(l.codigoDeposito) ? { ...l, silo: porCodigo.get(l.codigoDeposito)! } : l));
 }
 
 export async function lerArquivoAgro(arquivo: File): Promise<LinhaAgro[]> {

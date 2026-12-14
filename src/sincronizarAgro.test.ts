@@ -16,9 +16,21 @@ describe('relatório do Agro 1', () => {
     expect(l).toMatchObject({ romaneio: '3299', dia: '2026-11-17', pesadoEm: '2026-11-17T18:19', totalKg: 15920, taraKg: 10080, liquidoKg: 5840, textoTalhao: 'CAU TALHÃO 2', silo: 'Trincheira 1', placa: 'CPG0247', motoristaRelatorio: 'Vitor Alonso' });
   });
 
+  it('reconhece a trincheira com erro de digitação e pelo código do depósito', () => {
+    const cab = ['Data Carga', 'Código Depósito', 'Número Romaneio', 'Peso Total', 'Peso Tara', 'Talhão', 'Depósito'];
+    const tabela = [
+      cab,
+      [utc('2026-12-10T00:00'), 669, 1, 18000, 9000, 'PIVO 02', 'PD - DEPOSITO TRINCHEIRA 02'],
+      [utc('2026-12-10T00:00'), 669, 2, 18000, 9000, 'PIVO 02', 'PD - DEPOSITO PIVO'],
+      [utc('2026-12-10T00:00'), 670, 3, 18000, 9000, 'PIVO 02', 'PD - DEPOSITO RINCHEIRA 03'],
+      [utc('2026-12-10T00:00'), 671, 4, 18000, 9000, 'PIVO 02', 'PD - OUTRO'],
+    ];
+    expect(lerLinhasAgro(tabela).map((l) => l.silo)).toEqual(['Trincheira 2', 'Trincheira 2', 'Trincheira 3', '']);
+  });
+
   it('casa pelo romaneio e dia; corrige, inclui e exclui só no período e só cargas pesadas', () => {
     const l = (romaneio: string, pesadoEm: string, talhaoAgro = 'T2', placa = 'AAA1111', totalKg = 18000): LinhaAgro => ({
-      romaneio, dia: pesadoEm.slice(0, 10), pesadoEm, totalKg, taraKg: 9000, liquidoKg: totalKg - 9000, talhaoAgro, textoTalhao: talhaoAgro, silo: 'Trincheira 1', placa, motoristaRelatorio: '',
+      romaneio, dia: pesadoEm.slice(0, 10), pesadoEm, totalKg, taraKg: 9000, liquidoKg: totalKg - 9000, talhaoAgro, textoTalhao: talhaoAgro, silo: 'Trincheira 1', deposito: '', placa, motoristaRelatorio: '',
     });
     const c = (id: string, romaneio: string | undefined, saidaEm: string, talhaoId = 't2', placa = 'AAA1111', pesoBrutoKg: number | null = 18000): Carga => ({
       id, romaneio, saidaEm, talhaoId, placa, pesoBrutoKg, taraKg: pesoBrutoKg == null ? null : 9000, silo: 'Trincheira 1',
@@ -43,14 +55,14 @@ describe('relatório do Agro 1', () => {
   });
 
   it('arquivo de um talhão só não exclui cargas de outros talhões no período', () => {
-    const linha: LinhaAgro = { romaneio: '7', dia: '2026-12-08', pesadoEm: '2026-12-08T10:00', totalKg: 18000, taraKg: 9000, liquidoKg: 9000, talhaoAgro: 'T23', textoTalhao: 'T23', silo: '', placa: 'X', motoristaRelatorio: '' };
+    const linha: LinhaAgro = { romaneio: '7', dia: '2026-12-08', pesadoEm: '2026-12-08T10:00', totalKg: 18000, taraKg: 9000, liquidoKg: 9000, talhaoAgro: 'T23', textoTalhao: 'T23', silo: '', deposito: '', placa: 'X', motoristaRelatorio: '' };
     const c = (id: string, talhaoId: string): Carga => ({ id, romaneio: id, saidaEm: '2026-12-08T09:00', talhaoId, placa: 'Y', pesoBrutoKg: 18000, taraKg: 9000 });
     const p = planoAgro([linha], [c('9', 't21'), c('8', 't23')], () => 't23');
     expect(p.excluir.map((x) => x.id)).toEqual(['8']);
   });
 
   it('linha de talhão que não está no app fica de fora (não inclui)', () => {
-    const linha: LinhaAgro = { romaneio: '7', dia: '2026-12-08', pesadoEm: '2026-12-08T10:00', totalKg: 18000, taraKg: 9000, liquidoKg: 9000, talhaoAgro: 'T23', textoTalhao: 'T23', silo: '', placa: 'X', motoristaRelatorio: '' };
+    const linha: LinhaAgro = { romaneio: '7', dia: '2026-12-08', pesadoEm: '2026-12-08T10:00', totalKg: 18000, taraKg: 9000, liquidoKg: 9000, talhaoAgro: 'T23', textoTalhao: 'T23', silo: '', deposito: '', placa: 'X', motoristaRelatorio: '' };
     const p = planoAgro([linha], [], () => undefined);
     expect([p.incluir.length, p.semTalhao.length]).toEqual([0, 1]);
   });

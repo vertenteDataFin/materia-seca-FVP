@@ -75,7 +75,8 @@ export function dataHoraDaCarga(v: { data?: Celula; dataEntrada?: Celula; horaEn
 /** "TRINCHEIRA 01-CAU TALHÃO 02" → { silo: "Trincheira 1", talhao: "CAU TALHÃO 02" }. */
 export function lerObs(obs: string): { silo: string; textoTalhao: string } {
   const o = obs.trim();
-  const silo = o.match(/TRINCHEIRA\s*0*(\d+)/i);
+  // aceita o erro de digitação "RINCHEIRA" e "TRINCH." / "TR 02"
+  const silo = o.match(/T?RINCH(?:EIRA|\.)?\s*0*(\d+)/i) ?? o.match(/\bTR\s*0*(\d+)\b/i);
   const tl = o.match(/([A-Z]{1,5})?\s*-?\s*(TALH[AÃ]O|TL)\s*([0-9]+\s*[A-Z]?)\b/i);
   return {
     silo: silo ? `Trincheira ${silo[1]}` : '',

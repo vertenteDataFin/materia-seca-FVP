@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { sincronizarCargas, useDados } from '../dados';
-import { lerArquivoAgro, planoAgro, type LinhaAgro } from '../sincronizarAgro';
+import { completarSilos, lerArquivoAgro, planoAgro, type LinhaAgro } from '../sincronizarAgro';
 import { sugerirTalhao } from '../relatorioBalanca';
 import { fmtSaida, liquidoKg, normalizarPlaca } from '../colheita';
 import { motoristaNaData, veiculoDaCarga } from '../veiculos';
@@ -52,7 +52,7 @@ export default function SincronizarAgro({ aoFechar }: { aoFechar: () => void }) 
         return true;
       });
       setNomes(fs.map((f) => f.name));
-      setLinhas(unicas);
+      setLinhas(completarSilos(unicas));
       const inicial: Record<string, string> = {};
       for (const l of unicas) if (!(l.talhaoAgro in inicial)) inicial[l.talhaoAgro] = sugerirTalhao(l.textoTalhao, talhoes)?.talhaoId ?? NAO;
       setOrigens(inicial);
@@ -123,6 +123,8 @@ export default function SincronizarAgro({ aoFechar }: { aoFechar: () => void }) 
   // Possível pesagem repetida: mesmo caminhão, dia, peso cheio e tara de outro romaneio (o Agro 1 manda; só avisa)
   const gemea = (l: LinhaAgro) =>
     linhas?.find((x) => x !== l && x.romaneio !== l.romaneio && x.placa === l.placa && x.dia === l.dia && x.totalKg === l.totalKg && x.taraKg === l.taraKg);
+  // depósito que o app não entendeu como trincheira: o silo dessas cargas não muda
+  const depositosDesconhecidos = linhas ? [...new Set(linhas.filter((l) => !l.silo && l.deposito).map((l) => l.deposito))] : [];
   const repetidas = plano ? plano.incluir.filter((l) => gemea(l)).length : 0;
   const origensLista = linhas ? [...new Set(linhas.map((l) => l.talhaoAgro))] : [];
   const nada = plano && !plano.corrigir.length && !plano.incluir.length && !plano.excluir.length;
@@ -153,6 +155,11 @@ export default function SincronizarAgro({ aoFechar }: { aoFechar: () => void }) 
             <strong>{nomes.join(', ')}</strong>: {linhas.length} romaneio(s) de {fmtData(plano.de)} a {fmtData(plano.ate)} · {plano.iguais} iguais no app ·{' '}
             <strong>{plano.corrigir.length} a corrigir · {plano.incluir.length} a incluir · {plano.excluir.length} a excluir</strong>
             {plano.semTalhao.length > 0 && <span className="erro"> · {plano.semTalhao.length} sem talhão no app (ficam de fora)</span>}
+            {depositosDesconhecidos.length > 0 && (
+              <span className="erro">
+                {' '}· depósito não reconhecido como trincheira: {depositosDesconhecidos.map((d) => `"${d}"`).join(', ')}. O silo dessas cargas não muda: confira o silo delas na lista de cargas
+              </span>
+            )}
             {repetidas > 0 && (
               <span className="erro"> · {repetidas} a incluir com mesmo caminhão, dia, peso cheio e tara de outro romaneio: possível pesagem repetida, confira no papel da balança</span>
             )}
