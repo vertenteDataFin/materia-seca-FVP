@@ -322,13 +322,6 @@ export default function DetalheTalhao({ talhao: t, aoFechar, aoEditar, embutido 
         {!embutido && <button type="button" className="icone-acao" onClick={aoFechar} aria-label="Fechar" title="Fechar"><Icone nome="fechar" /></button>}
       </div>
 
-      <div className="resumo-com-mapa">
-      {t.geometria?.length ? (
-        // contorno do talhão sobre a imagem de satélite (no computador ao lado do resumo; no celular em cima)
-        <div className="mapa-contorno-talhao">
-          <MapaTalhoes talhoes={[t]} altura="100%" zoomMax={17} estilo={() => ({ rotuloExtra: null })} />
-        </div>
-      ) : null}
       <table className="resumo-talhao-linhas">
         <tbody>
           {linha('area', 'Área do talhão', t.areaHa > 0 ? `${ha(t.areaHa)} ha` : '—', fontesArea, difArea != null && Math.abs(difArea) > 5 ? <span className="selo selo-alto">confira</span> : null)}
@@ -462,7 +455,6 @@ export default function DetalheTalhao({ talhao: t, aoFechar, aoEditar, embutido 
           )}
         </tbody>
       </table>
-      </div>
       {temColheita && (
         <p className="mudo"><small><Link to="/colheita">Abrir a colheita →</Link></small></p>
       )}
