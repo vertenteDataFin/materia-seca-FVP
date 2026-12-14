@@ -965,7 +965,10 @@ export function fechamentoDaConta(
   const antes = linhas.filter((l) => l.data < desde);
   const saldoAnterior = antes.length ? antes[antes.length - 1].saldo : 0;
   const saldo = linhas.length ? linhas[linhas.length - 1].saldo : 0;
-  const abertos = doCaminhao.filter((p) => !estaPago(p) && (p.informadoEm || p.periodo.ate) <= ate);
+  // nota em aberto = fechamento não pago cujas cargas começam até a data: as cargas dele já estão no saldo, não
+  // importa quando foi informado (antes contava só o informado até a data, e fechar até ontem um caminhão
+  // informado hoje faturava as mesmas cargas de novo)
+  const abertos = doCaminhao.filter((p) => !estaPago(p) && p.periodo.de <= ate);
   const inteiradas = Object.fromEntries(inteirarNotas(d, titular, pagamentos, taxas).filter((i) => i.coberto > 0).map((i) => [i.pagamento.id, i]));
   return {
     titular,

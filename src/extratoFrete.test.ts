@@ -143,6 +143,11 @@ describe('extrato de frete por motorista', () => {
     const f2 = fechamentoDaConta(d, 'Sebastião David', [pago], [diesel], '2026-12-31');
     expect([f2.saldo, f2.valorNota, f2.abertos.length]).toEqual([100, 100, 0]);
     expect(diferencaDoPagamento(d, pago, [pago]).diferenca).toBe(0);
+    // fechamento anterior informado DEPOIS da data escolhida (cargas até 30/11, informado em 15/12) e um novo
+    // fechamento até 10/12: a nota em aberto continua descontada (antes saía em dobro, porque só contava o informado até a data)
+    const informadoDepois: PagamentoFrete = { ...aberto, informadoEm: '2026-12-15' };
+    const f3 = fechamentoDaConta(d, 'Sebastião David', [informadoDepois], [diesel], '2026-12-10');
+    expect([f3.saldo, f3.abertos.length, f3.valorNota]).toEqual([274 + 130 - 30, 1, 130 - 30]);
   });
 
   it('explicação do erro de cálculo: como foi pago, como deveria ser, a diferença e de onde vem', () => {
