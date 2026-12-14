@@ -171,6 +171,21 @@ export function ListaIndicadores({ linhas, colunas }: { linhas: { rotulo: string
       {v.unidade && v.valor && v.valor !== '—' && <small> {v.unidade}</small>}
     </>
   );
+  // computador, uma linha de valores: blocos (nome em cima, valor embaixo) distribuídos como texto justificado
+  if (!colunas)
+    return (
+      <>
+        <div className="indicadores-pc">
+          {linhas.map((l) => (
+            <div key={l.rotulo} className={l.destaque ? 'destaque' : undefined}>
+              <span>{l.rotulo}</span>
+              <strong>{l.valores[0] ? celula(l.valores[0]) : null}</strong>
+            </div>
+          ))}
+        </div>
+        <ListaIndicadoresLinhas linhas={linhas} />
+      </>
+    );
   return (
     <>
       {/* computador: transposta, cada indicador é uma coluna (nome em cima, valor embaixo) */}

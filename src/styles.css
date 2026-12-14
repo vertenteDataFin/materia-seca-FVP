@@ -1442,3 +1442,30 @@ tr.arrastavel > td, tr.arrastavel > th { touch-action: pan-y; }
   .mapa-contorno-talhao { flex: none; min-height: 0; height: 220px; border-radius: 0; }
   .mapa-contorno-talhao > div, .mapa-contorno-talhao .leaflet-container { min-height: 220px; }
 }
+
+/* Computador: colunas de indicadores distribuídas como texto justificado (1ª à esquerda, última à direita, as do meio centralizadas) */
+@media (min-width: 701px) {
+  .lista-indicadores-pc th, .lista-indicadores-pc td { text-align: center; }
+  .lista-indicadores-pc tr > :first-child { text-align: left; }
+  .lista-indicadores-pc tr > :last-child { text-align: right; }
+  .andamento-numeros > div { align-items: center; text-align: center; }
+  .andamento-numeros > div:first-child { align-items: flex-start; text-align: left; }
+  .andamento-numeros > div:last-child { align-items: flex-end; text-align: right; }
+  .andamento-numeros > div > em { justify-self: auto; text-align: inherit; }
+}
+/* Blocos de indicadores no computador: espaço igual entre eles, 1º encostado à esquerda e último à direita */
+.indicadores-pc { display: none; }
+@media (min-width: 701px) {
+  .indicadores-pc { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; margin: 0.5rem 0; padding-bottom: 0.45rem; border-bottom: 1px solid var(--borda); }
+  .indicadores-pc > div { display: flex; flex-direction: column; align-items: center; text-align: center; min-width: 0; }
+  .indicadores-pc > div:first-child { align-items: flex-start; text-align: left; }
+  .indicadores-pc > div:last-child { align-items: flex-end; text-align: right; }
+  .indicadores-pc span { font-size: 0.72rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.02em; color: var(--mudo); margin-bottom: 0.35rem; }
+  .indicadores-pc strong { font-size: 1.15rem; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .indicadores-pc strong small { font-size: 0.8rem; font-weight: 500; color: var(--mudo); }
+  .indicadores-pc > div.destaque strong { color: var(--verde); }
+  .indicadores-pc ~ .lista-indicadores { display: none; }
+
+  .andamento-numeros, .colheita-talhao .andamento-numeros { display: flex; justify-content: space-between; gap: 1rem; border-bottom: 1px solid var(--borda); padding-bottom: 0.45rem; }
+  .andamento-numeros > div { border-bottom: none; padding: 0; flex: 0 1 auto; }
+}
