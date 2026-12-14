@@ -165,6 +165,40 @@ export interface ValorIndicador { valor: string; unidade?: string }
  * Com `colunas`, cada linha leva um valor por coluna (ex.: "por ha" e "total").
  */
 export function ListaIndicadores({ linhas, colunas }: { linhas: { rotulo: string; valores: ValorIndicador[]; destaque?: boolean }[]; colunas?: string[] }) {
+  const celula = (v: ValorIndicador) => (
+    <>
+      {v.valor}
+      {v.unidade && v.valor && v.valor !== '—' && <small> {v.unidade}</small>}
+    </>
+  );
+  return (
+    <>
+      {/* computador: transposta, cada indicador é uma coluna (nome em cima, valor embaixo) */}
+      <table className="lista-indicadores-pc">
+        <thead>
+          <tr>
+            {colunas && <th />}
+            {linhas.map((l) => <th key={l.rotulo} className="n">{l.rotulo}</th>)}
+          </tr>
+        </thead>
+        <tbody>
+          {(colunas ?? ['']).map((c, i) => (
+            <tr key={c || i}>
+              {colunas && <th>{c}</th>}
+              {linhas.map((l) => (
+                <td key={l.rotulo} className={`n${l.destaque ? ' destaque' : ''}`}>{l.valores[i] ? celula(l.valores[i]) : null}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <ListaIndicadoresLinhas linhas={linhas} colunas={colunas} />
+    </>
+  );
+}
+
+/** Celular: uma linha por indicador. */
+function ListaIndicadoresLinhas({ linhas, colunas }: { linhas: { rotulo: string; valores: ValorIndicador[]; destaque?: boolean }[]; colunas?: string[] }) {
   return (
     <table className="lista-indicadores">
       {colunas && (

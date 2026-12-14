@@ -1406,3 +1406,27 @@ tr.arrastavel > td, tr.arrastavel > th { touch-action: pan-y; }
 .edicao-veiculo-campos input { width: 100%; min-width: 0; }
 .edicao-veiculo-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.6rem; margin-top: 0.5rem; }
 .edicao-veiculo-acoes .acoes-link { margin-top: 0; }
+
+/* ---- Computador: indicadores transpostos (o que é linha no celular vira coluna) ---- */
+.lista-indicadores-pc { display: none; }
+@media (min-width: 701px) {
+  .lista-indicadores { display: none; }
+  .lista-indicadores-pc { display: table; width: 100%; border-collapse: collapse; margin: 0.5rem 0; table-layout: fixed; }
+  .lista-indicadores-pc th, .lista-indicadores-pc td { padding: 0.45rem 0.6rem; border-bottom: 1px solid var(--borda); text-align: right; }
+  .lista-indicadores-pc thead th { font-size: 0.72rem; white-space: normal; vertical-align: bottom; }
+  .lista-indicadores-pc tbody th { text-align: left; font-size: 0.72rem; width: 7rem; }
+  .lista-indicadores-pc tr > :first-child { padding-left: 0; }
+  .lista-indicadores-pc tr > :last-child { padding-right: 0; }
+  .lista-indicadores-pc td { font-size: 1.15rem; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .lista-indicadores-pc td small { font-size: 0.8rem; font-weight: 500; color: var(--mudo); }
+  .lista-indicadores-pc td.destaque { color: var(--verde); }
+
+  /* Andamento por talhão (Colheita): os números lado a lado, nome em cima e valor embaixo */
+  .andamento-numeros, .colheita-talhao .andamento-numeros { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); max-width: none; column-gap: 0; }
+  .andamento-numeros > div { display: flex; flex-direction: column; align-items: flex-end; text-align: right; padding: 0 0.6rem 0.45rem; border-bottom: 1px solid var(--borda); }
+  .andamento-numeros > div:first-child { padding-left: 0; }
+  .andamento-numeros > div:last-child { padding-right: 0; }
+  .andamento-numeros > div > span { order: 0; font-size: 0.72rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.02em; color: var(--mudo); margin-bottom: 0.35rem; }
+  .andamento-numeros > div > strong { font-size: 1.15rem; }
+  .andamento-numeros > div > em { margin-top: 0.15rem; }
+}
