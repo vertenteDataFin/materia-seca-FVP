@@ -160,8 +160,11 @@ export default function Mapa() {
             const m = msAtual.get(t.id);
             const semAmostra = motivoSemAmostragem(t, dados.cargas);
             if (semAmostra) {
-              const n = numerosDaColheita(colheita?.porTalhao.get(t.id));
-              const linhas = [n.tMVha != null ? `${fmt(n.tMVha, 1)} t/ha` : semAmostra, m ? `${fmt(m.msPct, 1)}% MS` : 'MS pendente'];
+              const a = colheita?.porTalhao.get(t.id);
+              const n = numerosDaColheita(a);
+              // finalizada: a MS média da colheita inteira (ponderada pelas cargas); em colheita: a amostragem mais recente
+              const ms = a?.finalizada ? n.msPct : (m?.msPct ?? null);
+              const linhas = [n.tMVha != null ? `${fmt(n.tMVha, 1)} t/ha` : semAmostra, ms != null ? `${fmt(ms, 1)}% MS` : 'MS pendente'];
               return { cor: COR_COLHIDO, tracejado: !t.colheitaFinalizadaEm, rotuloExtra: linhas.join('\n') };
             }
             const u = ultimaPorTalhao.get(t.id);
@@ -213,7 +216,7 @@ export default function Mapa() {
         )}
         <p className="dica oculta-cel">
           {paraColeta ? 'Toque no talhão para iniciar a coleta.' : 'Toque no talhão para ver as informações dele (área, capim, coletas e colheita).'}
-          {visao === 'amostragem' && ' A cor e a MS de cada talhão são da amostragem mais recente com MS aferida, de campo ou de caminhão.'}
+          {visao === 'amostragem' && ' A cor e a MS de cada talhão são da amostragem mais recente com MS aferida, de campo ou de caminhão; nos de colheita finalizada, a MS média da colheita.'}
         </p>
         {visao === 'colheita' ? (
           <p className="dica legenda-mapa legenda-colheita">
@@ -244,7 +247,7 @@ export default function Mapa() {
             <span className="rotulo-curto">fora do ponto</span>
           </span>{' '}
           <span className="selo" style={{ background: COR_COLHIDO, color: '#1f2e25' }}>
-            <span className="rotulo-longo">cinza: em colheita ou colhido (t/ha da colheita e MS da amostragem mais recente)</span>
+            <span className="rotulo-longo">cinza: em colheita (MS da amostragem mais recente) ou colhido (MS média da colheita)</span>
             <span className="rotulo-curto">colheita</span>
           </span>
         </p>
