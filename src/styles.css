@@ -1194,3 +1194,23 @@ tr.linha-grafico-ms > td { padding: 0.5rem 0.5rem 1rem; text-align: left; backgr
 @media (max-width: 700px) {
   .abas button { min-height: 44px; padding: 0.5rem 0.3rem; font-size: 0.95rem; }
 }
+
+/* ---- Painel ---- */
+.linha-resumo { margin: 0.4rem 0 0.6rem; font-size: 0.92rem; }
+.linha-resumo .selo { font-size: 0.72rem; vertical-align: 1px; }
+.barra-fazenda { height: 12px; border-radius: 999px; background: #e6ece2; overflow: hidden; margin: 0.2rem 0 0.3rem; }
+.barra-fazenda > div { height: 100%; background: var(--verde); border-radius: 999px; }
+.pct-colhido { font-size: 1.15rem; color: var(--verde-escuro); }
+.indicadores.grade-kpi.kpi-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.abas.abas-compactas { margin: 0 0 0.4rem; }
+.abas.abas-compactas button { padding: 0.4rem; font-size: 0.9rem; }
+button.selo-semaforo { border: 2px solid transparent; cursor: pointer; font: inherit; font-size: 0.8rem; font-weight: 600; padding: 0.15rem 0.55rem; min-height: 0; }
+button.selo-semaforo.ativo { border-color: var(--texto); }
+button.selo-semaforo.apagado { opacity: 0.4; }
+@media (max-width: 700px) {
+  .indicadores.grade-kpi.kpi-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .abas.abas-compactas button { min-height: 40px; }
+  .semaforo-resumo button.selo-semaforo { min-height: 34px; padding: 0.2rem 0.65rem; font-size: 0.82rem; }
+  .semaforo-resumo { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+}
+.link-talhao-ms, .linhas-ms button.link { text-decoration: none; }

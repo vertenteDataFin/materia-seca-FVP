@@ -93,6 +93,8 @@ export default function Painel() {
   const { podeVerSilos } = usePermissoes();
   const FILTRO_VAZIO = { semaforo: '' as Semaforo | '', capim: '', busca: '', data: '' };
   const [filtro, setFiltro] = useState(FILTRO_VAZIO);
+  // Produtividade: só a área amostrada (medida) ou a fazenda toda (estimativa)
+  const [visao, setVisao] = useState<'medida' | 'total'>('medida');
   const [ordem, setOrdem] = useState<{ col: Coluna; asc: boolean } | null>(null);
   // Filtro aberto no título da coluna (computador); fecha ao clicar fora.
   const [filtroAberto, setFiltroAberto] = useState<Coluna | null>(null);
@@ -250,6 +252,65 @@ export default function Painel() {
     </select>
   );
 
+  // Colheita em primeiro: barra do quanto da fazenda já foi colhido e os 4 números do dia a dia
+  const emAndamento = [...colheita.porTalhao.values()].filter((a) => !a.finalizada).map((a) => nomeComSigla(a.talhao.nome, a.talhao.fazenda));
+  const pctBarra = Math.min(100, pctColhidoFazenda ?? 0);
+  const cartaoColheita = (
+    <div className="cartao painel-colheita">
+      <div className="cabecalho-cartao">
+        <h2>Colheita</h2>
+        <span className="links-cabecalho">
+          {podeVerSilos && <Link to="/silos">Silos →</Link>}
+          <Link to="/colheita">Cargas →</Link>
+        </span>
+      </div>
+      {!colheita.porTalhao.size && !colheita.nAmostrasColheita ? (
+        <p className="vazio">Nenhuma carga nem amostra de caminhão ainda. A colheita aparece aqui com o relatório do Agro 1 e a amostragem de colheita.</p>
+      ) : (
+        <>
+          <div className="barra-fazenda" role="img" aria-label={`${fmt(pctColhidoFazenda, 0)}% da área colhida`}>
+            <div style={{ width: `${pctBarra}%` }} />
+          </div>
+          <p className="linha-resumo">
+            <strong className="pct-colhido">{fmt(pctColhidoFazenda, pctColhidoFazenda != null && pctColhidoFazenda < 10 ? 1 : 0)}% colhido</strong>{' '}
+            <span className="mudo">· {fmt(colheita.areaColhidaHa, 0)} de {fmt(areaTotal, 0)} ha</span>
+            {emAndamento.length > 0 && <span className="em-colheita"> · em colheita: <strong>{emAndamento.join(', ')}</strong></span>}
+          </p>
+          <div className="indicadores grade-kpi kpi-4">
+            <div className="kpi-ha"><Indicador rotulo="Ritmo" valor={fmt(colheita.ritmoTdia, 0)} unidade="t/dia" /></div>
+            <div className="kpi-ha">
+              <Indicador
+                rotulo="Término previsto"
+                valor={previsao ? fmtData(previsao.data).slice(0, 5) : '—'}
+                unidade={previsao ? `~${previsao.dias} dia${previsao.dias === 1 ? '' : 's'}` : pctColhidoFazenda != null && pctColhidoFazenda >= 99.9 ? 'concluída' : ''}
+              />
+            </div>
+            <Indicador rotulo="MN entregue" valor={fmt(colheita.tMV, 0)} unidade="t" />
+            <Indicador rotulo="MS da colheita" valor={fmt(colheita.msColheitaPct)} unidade="%" />
+          </div>
+          <p className="linha-resumo mudo">
+            <small>
+              {colheita.pesadas} carga{colheita.pesadas === 1 ? '' : 's'} em {colheita.diasAtivos} dia{colheita.diasAtivos === 1 ? '' : 's'} ·{' '}
+              {colheita.finalizados} talhão(ões) finalizado(s) · {colheita.nAmostrasColheita} amostra(s) de caminhão
+              {colheita.pendentes > 0 && <> · <strong>{colheita.pendentes} aguardando pesagem</strong></>}
+            </small>
+          </p>
+          <p className="dica">
+            A MS da colheita vem dos caminhões amostrados (média do talhão no dia da carga); só na falta deles, da amostragem de campo. A matéria
+            natural por hectare vem sempre da amostragem de campo. Talhão com colheita finalizada conta a área toda.
+            {previsao && (
+              <>
+                {' '}Término previsto em {fmtData(previsao.data)}: faltam {fmt(previsao.faltamHa, 1)} ha, no ritmo de {fmt(previsao.haPorDia, 1)} ha por dia
+                corrido (área colhida ÷ dias desde a primeira carga, com os dias parados); muda conforme o ritmo.
+              </>
+            )}
+            {colheita.semReferencia > 0 && <> {colheita.semReferencia} talhão(ões) com carga sem amostragem de campo ficam fora da área colhida.</>}
+          </p>
+        </>
+      )}
+    </div>
+  );
+
   if (!dados.talhoes.length) {
     return (
       <>
@@ -266,43 +327,52 @@ export default function Painel() {
   return (
     <>
       <h1>Painel de produção</h1>
+      {cartaoColheita}
       <div className="cartao">
-        <h2>Resumo de produtividade</h2>
-
-        {/* 1) Só o que foi medido: talhões com coleta */}
-        <h3 className="bloco-kpi">
-          Área amostrada <span className="selo selo-ideal">medida</span>
-          <small className="mudo">
-            {fmt(areaComMV, 2)} ha de {fmt(areaTotal, 2)} ha{pctAmostrada != null ? ` (${fmt(pctAmostrada, 0)}% da área)` : ''}
-          </small>
-        </h3>
-        <div className="indicadores grade-kpi">
-          <div className="kpi-ha"><Indicador rotulo="Matéria natural" valor={fmt(mvTHa, 1)} unidade="t/ha" /></div>
-          <div className="kpi-ha"><Indicador rotulo="Matéria seca" valor={fmt(msTHa, 1)} unidade="t MS/ha" /></div>
-          <div className="kpi-ha"><Indicador rotulo="Silagem" valor={fmt(silagemTHa, 1)} unidade="t/ha" /></div>
-          <Indicador rotulo="Matéria natural total" valor={fmt(mvTotal)} unidade="t" />
-          <Indicador rotulo="Matéria seca total" valor={fmt(msTotal)} unidade="t" />
-          <Indicador rotulo="Silagem total" valor={fmt(silagemTotal)} unidade="t" />
-          <Indicador rotulo="Área amostrada" valor={fmt(areaComMV, 2)} unidade="ha" />
-          <Indicador rotulo="MS média" valor={fmt(msPonderada)} unidade="%" />
-          <Indicador rotulo="Volume de silo" valor={fmt(volumeTotal, 0)} unidade="m³" />
+        <div className="cabecalho-cartao">
+          <h2>Produtividade</h2>
+        </div>
+        <div className="abas abas-compactas" role="tablist" aria-label="Área considerada">
+          <button type="button" role="tab" aria-selected={visao === 'medida'} className={visao === 'medida' ? 'ativa' : ''} onClick={() => setVisao('medida')}>
+            Área amostrada
+          </button>
+          <button type="button" role="tab" aria-selected={visao === 'total'} className={visao === 'total' ? 'ativa' : ''} onClick={() => setVisao('total')}>
+            Fazenda toda
+          </button>
         </div>
 
-        {/* 2) Fazenda inteira: o medido + extrapolação para os talhões sem coleta */}
-        <h3 className="bloco-kpi">
-          Área total <span className="selo selo-alto">estimativa</span>
-          <small className="mudo">
-            {fmt(areaTotal, 2)} ha · {fmt(areaSemMV, 2)} ha sem coleta ({talhoesSemColeta} {talhoesSemColeta === 1 ? 'talhão' : 'talhões'}) estimados pela média
-          </small>
-        </h3>
-        <div className="indicadores grade-kpi kpi-estimativa">
-          <Indicador rotulo="Matéria natural total" valor={fmt(mvTotalFazenda)} unidade="t" />
-          <Indicador rotulo="Matéria seca total" valor={fmt(msTotalFazenda)} unidade="t" />
-          <Indicador rotulo="Silagem total" valor={fmt(silagemTotalFazenda)} unidade="t" />
-          <Indicador rotulo="Área total" valor={fmt(areaTotal, 2)} unidade="ha" />
-          <Indicador rotulo="Área sem coleta" valor={fmt(areaSemMV, 2)} unidade="ha" />
-          <Indicador rotulo="Volume de silo" valor={fmt(volumeFazenda, 0)} unidade="m³" />
-        </div>
+        {visao === 'medida' ? (
+          <>
+            {/* Só o que foi medido: talhões com coleta */}
+            <p className="linha-resumo">
+              <span className="selo selo-ideal">medida</span> {fmt(areaComMV, 0)} de {fmt(areaTotal, 0)} ha{pctAmostrada != null ? ` (${fmt(pctAmostrada, 0)}%)` : ''} · MS média{' '}
+              <strong>{fmt(msPonderada)}%</strong>
+            </p>
+            <div className="indicadores grade-kpi">
+              <div className="kpi-ha"><Indicador rotulo="Matéria natural" valor={fmt(mvTHa, 1)} unidade="t/ha" /></div>
+              <div className="kpi-ha"><Indicador rotulo="Matéria seca" valor={fmt(msTHa, 1)} unidade="t MS/ha" /></div>
+              <div className="kpi-ha"><Indicador rotulo="Silagem" valor={fmt(silagemTHa, 1)} unidade="t/ha" /></div>
+              <Indicador rotulo="MN total" valor={fmt(mvTotal, 0)} unidade="t" />
+              <Indicador rotulo="MS total" valor={fmt(msTotal, 0)} unidade="t" />
+              <Indicador rotulo="Silagem total" valor={fmt(silagemTotal, 0)} unidade="t" />
+            </div>
+            <p className="linha-resumo mudo"><small>Volume de silo: {fmt(volumeTotal, 0)} m³</small></p>
+          </>
+        ) : (
+          <>
+            {/* Fazenda inteira: o medido + extrapolação para os talhões sem coleta */}
+            <p className="linha-resumo">
+              <span className="selo selo-alto">estimativa</span> {fmt(areaTotal, 0)} ha · {fmt(areaSemMV, 0)} ha sem coleta ({talhoesSemColeta}{' '}
+              {talhoesSemColeta === 1 ? 'talhão' : 'talhões'}) pela média
+            </p>
+            <div className="indicadores grade-kpi kpi-estimativa">
+              <Indicador rotulo="MN total" valor={fmt(mvTotalFazenda, 0)} unidade="t" />
+              <Indicador rotulo="MS total" valor={fmt(msTotalFazenda, 0)} unidade="t" />
+              <Indicador rotulo="Silagem total" valor={fmt(silagemTotalFazenda, 0)} unidade="t" />
+            </div>
+            <p className="linha-resumo mudo"><small>Volume de silo: {fmt(volumeFazenda, 0)} m³</small></p>
+          </>
+        )}
 
         <p className="dica">
           <strong>Área amostrada:</strong> só talhões com coleta, pela coleta mais recente de cada um (t/ha = média ponderada pela área desses talhões).{' '}
@@ -315,58 +385,22 @@ export default function Painel() {
 
       <div className="cartao">
         <div className="cabecalho-cartao">
-          <h2>Resumo de colheita</h2>
-          <span className="links-cabecalho">
-            {podeVerSilos && <Link to="/silos">Silos →</Link>}
-            <Link to="/colheita">Abrir colheita →</Link>
-          </span>
-        </div>
-        {!colheita.porTalhao.size && !colheita.nAmostrasColheita ? (
-          <p className="vazio">Nenhuma carga nem amostra de caminhão ainda. A colheita aparece aqui com o relatório do Agro 1 e a amostragem de colheita.</p>
-        ) : (
-          <>
-            <div className="indicadores grade-kpi">
-              <div className="kpi-ha"><Indicador rotulo="Área colhida" valor={fmt(colheita.areaColhidaHa, 1)} unidade="ha" /></div>
-              <div className="kpi-ha">
-                <Indicador rotulo="Colhido" valor={fmt(pctColhidoFazenda, pctColhidoFazenda != null && pctColhidoFazenda < 10 ? 1 : 0)} unidade="% da área" />
-              </div>
-              <div className="kpi-ha"><Indicador rotulo="Ritmo" valor={fmt(colheita.ritmoTdia, 0)} unidade="t/dia" /></div>
-              <div className="kpi-ha">
-                <Indicador
-                  rotulo="Término previsto"
-                  valor={previsao ? fmtData(previsao.data).slice(0, 5) : '—'}
-                  unidade={previsao ? `~${previsao.dias} dia${previsao.dias === 1 ? '' : 's'} · faltam ${fmt(previsao.faltamHa, 0)} ha` : pctColhidoFazenda != null && pctColhidoFazenda >= 99.9 ? 'colheita concluída' : ''}
-                />
-              </div>
-              <Indicador rotulo="Matéria natural entregue" valor={fmt(colheita.tMV)} unidade="t" />
-              <Indicador rotulo="MS da colheita" valor={fmt(colheita.msColheitaPct)} unidade="% (caminhões)" />
-            </div>
-            <p className="dica">
-              {colheita.pesadas} carga{colheita.pesadas === 1 ? '' : 's'} pesada{colheita.pesadas === 1 ? '' : 's'} em {colheita.diasAtivos} dia
-              {colheita.diasAtivos === 1 ? '' : 's'} · {colheita.emColheita} talhão(ões) em colheita, {colheita.finalizados} finalizado(s) ·{' '}
-              {colheita.nAmostrasColheita} amostra(s) de caminhão com MS
-              {colheita.pendentes > 0 && <> · <strong>{colheita.pendentes} aguardando pesagem</strong></>}. A MS da colheita vem dos caminhões amostrados
-              (média do talhão no dia da carga); só na falta deles, da amostragem de campo. A matéria natural por hectare vem sempre da amostragem de campo.
-              Talhão com colheita finalizada conta a área toda.
-              {previsao && (
-                <>
-                  {' '}<strong>Término previsto em {fmtData(previsao.data)}</strong>: faltam {fmt(previsao.faltamHa, 1)} ha de {fmt(areaTotal, 1)} ha, no ritmo de{' '}
-                  {fmt(previsao.haPorDia, 1)} ha por dia corrido (área colhida ÷ dias desde a primeira carga, com os dias parados); muda conforme o ritmo.
-                </>
-              )}
-              {colheita.semReferencia > 0 && <> {colheita.semReferencia} talhão(ões) com carga sem amostragem de campo ficam fora da área colhida.</>}
-            </p>
-          </>
-        )}
-      </div>
-
-      <div className="cartao">
-        <div className="cabecalho-cartao">
-          <h2>Resumo por talhão</h2>
+          <h2>Talhões</h2>
+          {/* tocar num selo filtra a lista por ele; tocar de novo tira o filtro */}
           <span className="semaforo-resumo">
-            <span className="selo" style={{ background: COR_SEMAFORO.verde, color: '#fff' }}>{contagem.verde} pronto(s)</span>{' '}
-            <span className="selo" style={{ background: COR_SEMAFORO.amarelo, color: '#3a2e00' }}>{contagem.amarelo} sem MS</span>{' '}
-            <span className="selo" style={{ background: COR_SEMAFORO.vermelho, color: '#fff' }}>{contagem.vermelho} fora do ponto</span>
+            {([['verde', 'pronto(s)', '#fff'], ['amarelo', 'sem MS', '#3a2e00'], ['vermelho', 'fora do ponto', '#fff']] as const).map(([s, rotulo, cor]) => (
+              <button
+                key={s}
+                type="button"
+                className={`selo selo-semaforo${filtro.semaforo === s ? ' ativo' : ''}${filtro.semaforo && filtro.semaforo !== s ? ' apagado' : ''}`}
+                style={{ background: COR_SEMAFORO[s], color: cor }}
+                aria-pressed={filtro.semaforo === s}
+                title={filtro.semaforo === s ? 'Mostrar todos' : 'Mostrar só estes'}
+                onClick={() => setFiltro({ ...filtro, semaforo: filtro.semaforo === s ? '' : s })}
+              >
+                {contagem[s]} {rotulo}
+              </button>
+            ))}
           </span>
         </div>
         <p className="dica">
@@ -401,7 +435,7 @@ export default function Painel() {
           <div className="filtros-cel">
             {campoCapim}
             {campoData}
-            {campoMS}
+            {/* a situação da MS filtra pelos selos do semáforo, no título */}
           </div>
         </div>
         <div className="rolagem">

@@ -395,7 +395,8 @@ function LinhasMS({ series, faixa, p, abertos, alternar }: {
 
 /** Tabela de MS por talhão e data (padrão); tocar no talhão abre o gráfico dele logo abaixo. Alterna para todos os gráficos. */
 export default function GraficoMS({ series, parametros }: { series: SerieMS[]; parametros: Parametros }) {
-  const [tabela, setTabela] = useState(true);
+  // celular: começa nas linhas (uma por talhão, com o minigráfico), mais compactas; computador: na tabela
+  const [tabela, setTabela] = useState(() => !window.matchMedia('(max-width: 700px)').matches);
   const [abertos, setAbertos] = useState<Set<string>>(new Set());
   const alternar = (id: string) =>
     setAbertos((a) => {
