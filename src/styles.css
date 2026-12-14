@@ -1333,3 +1333,16 @@ button.selo-semaforo.apagado { opacity: 0.4; }
 @media (max-width: 700px) {
   .acoes.acoes-milho > button, .acoes.acoes-milho > .botao { flex: 1 1 0; min-width: 0; padding-left: 0.3rem; padding-right: 0.3rem; font-size: 0.9rem; }
 }
+
+/* ---- Painel: indicadores em lista (como o resumo do talhão), no lugar dos cards ---- */
+.lista-indicadores { width: 100%; max-width: 560px; border-collapse: collapse; background: #fff; border: 1px solid var(--borda); border-radius: 8px; margin: 0.5rem 0; font-size: 0.98rem; }
+.lista-indicadores th, .lista-indicadores td { padding: 0.55rem 0.6rem; border-bottom: 1px solid var(--borda); }
+.lista-indicadores tbody tr:last-child > th, .lista-indicadores tbody tr:last-child > td { border-bottom: none; }
+.lista-indicadores tbody th { font-size: inherit; text-transform: none; letter-spacing: 0; font-weight: 500; color: var(--texto); text-align: left; white-space: normal; }
+.lista-indicadores thead th { padding-top: 0.35rem; padding-bottom: 0.35rem; font-size: 0.72rem; }
+.lista-indicadores td.n { text-align: right; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.lista-indicadores td.n small { font-weight: 500; color: var(--mudo); }
+.lista-indicadores tr.destaque td.n { color: var(--verde); }
+@media (max-width: 700px) {
+  .lista-indicadores th, .lista-indicadores td { padding: 0.6rem 0.5rem; }
+}

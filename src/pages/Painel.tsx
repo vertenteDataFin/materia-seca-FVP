@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { amostrasPorColeta, ultimaColetaPorTalhao, useDados } from '../dados';
 import { estimativaTalhao, resumoColeta, statusMS, type ResumoColeta } from '../calc';
 import { compararNomes, type Coleta, type Talhao } from '../tipos';
-import { Bolinha, Indicador } from '../components';
+import { Bolinha, ListaIndicadores } from '../components';
 import { fmt, fmtData, hoje } from '../util';
 import { useParametros } from '../parametros';
 import { usePermissoes } from '../permissoes';
@@ -276,18 +276,22 @@ export default function Painel() {
             <span className="mudo">· {fmt(colheita.areaColhidaHa, 0)} de {fmt(areaTotal, 0)} ha</span>
             {emAndamento.length > 0 && <span className="em-colheita"> · em colheita: <strong>{emAndamento.join(', ')}</strong></span>}
           </p>
-          <div className="indicadores grade-kpi kpi-4">
-            <div className="kpi-ha"><Indicador rotulo="Ritmo" valor={fmt(colheita.ritmoTdia, 0)} unidade="t/dia" /></div>
-            <div className="kpi-ha">
-              <Indicador
-                rotulo="Término previsto"
-                valor={previsao ? fmtData(previsao.data).slice(0, 5) : '—'}
-                unidade={previsao ? `~${previsao.dias} dia${previsao.dias === 1 ? '' : 's'}` : pctColhidoFazenda != null && pctColhidoFazenda >= 99.9 ? 'concluída' : ''}
-              />
-            </div>
-            <Indicador rotulo="MN entregue" valor={fmt(colheita.tMV, 0)} unidade="t" />
-            <Indicador rotulo="MS da colheita" valor={fmt(colheita.msColheitaPct)} unidade="%" />
-          </div>
+          <ListaIndicadores
+            linhas={[
+              { rotulo: 'Ritmo', valores: [{ valor: fmt(colheita.ritmoTdia, 0), unidade: 't/dia' }], destaque: true },
+              {
+                rotulo: 'Término previsto',
+                valores: [
+                  previsao
+                    ? { valor: fmtData(previsao.data).slice(0, 5), unidade: `(~${previsao.dias} dia${previsao.dias === 1 ? '' : 's'})` }
+                    : { valor: pctColhidoFazenda != null && pctColhidoFazenda >= 99.9 ? 'concluída' : '—' },
+                ],
+                destaque: true,
+              },
+              { rotulo: 'MN entregue', valores: [{ valor: fmt(colheita.tMV, 0), unidade: 't' }] },
+              { rotulo: 'MS da colheita', valores: [{ valor: fmt(colheita.msColheitaPct), unidade: '%' }] },
+            ]}
+          />
           <p className="linha-resumo mudo">
             <small>
               {colheita.pesadas} carga{colheita.pesadas === 1 ? '' : 's'} em {colheita.diasAtivos} dia{colheita.diasAtivos === 1 ? '' : 's'} ·{' '}
@@ -348,15 +352,15 @@ export default function Painel() {
               <span className="selo selo-ideal">medida</span> {fmt(areaComMV, 0)} de {fmt(areaTotal, 0)} ha{pctAmostrada != null ? ` (${fmt(pctAmostrada, 0)}%)` : ''} · MS média{' '}
               <strong>{fmt(msPonderada)}%</strong>
             </p>
-            <div className="indicadores grade-kpi">
-              <div className="kpi-ha"><Indicador rotulo="Matéria natural" valor={fmt(mvTHa, 1)} unidade="t/ha" /></div>
-              <div className="kpi-ha"><Indicador rotulo="Matéria seca" valor={fmt(msTHa, 1)} unidade="t MS/ha" /></div>
-              <div className="kpi-ha"><Indicador rotulo="Silagem" valor={fmt(silagemTHa, 1)} unidade="t/ha" /></div>
-              <Indicador rotulo="MN total" valor={fmt(mvTotal, 0)} unidade="t" />
-              <Indicador rotulo="MS total" valor={fmt(msTotal, 0)} unidade="t" />
-              <Indicador rotulo="Silagem total" valor={fmt(silagemTotal, 0)} unidade="t" />
-            </div>
-            <p className="linha-resumo mudo"><small>Volume de silo: {fmt(volumeTotal, 0)} m³</small></p>
+            <ListaIndicadores
+              colunas={['por ha', 'total']}
+              linhas={[
+                { rotulo: 'Matéria natural', valores: [{ valor: fmt(mvTHa, 1), unidade: 't' }, { valor: fmt(mvTotal, 0), unidade: 't' }] },
+                { rotulo: 'Matéria seca', valores: [{ valor: fmt(msTHa, 1), unidade: 't' }, { valor: fmt(msTotal, 0), unidade: 't' }] },
+                { rotulo: 'Silagem', valores: [{ valor: fmt(silagemTHa, 1), unidade: 't' }, { valor: fmt(silagemTotal, 0), unidade: 't' }] },
+                { rotulo: 'Volume de silo', valores: [{ valor: '' }, { valor: fmt(volumeTotal, 0), unidade: 'm³' }] },
+              ]}
+            />
           </>
         ) : (
           <>
@@ -365,12 +369,15 @@ export default function Painel() {
               <span className="selo selo-alto">estimativa</span> {fmt(areaTotal, 0)} ha · {fmt(areaSemMV, 0)} ha sem coleta ({talhoesSemColeta}{' '}
               {talhoesSemColeta === 1 ? 'talhão' : 'talhões'}) pela média
             </p>
-            <div className="indicadores grade-kpi kpi-estimativa">
-              <Indicador rotulo="MN total" valor={fmt(mvTotalFazenda, 0)} unidade="t" />
-              <Indicador rotulo="MS total" valor={fmt(msTotalFazenda, 0)} unidade="t" />
-              <Indicador rotulo="Silagem total" valor={fmt(silagemTotalFazenda, 0)} unidade="t" />
-            </div>
-            <p className="linha-resumo mudo"><small>Volume de silo: {fmt(volumeFazenda, 0)} m³</small></p>
+            <ListaIndicadores
+              colunas={['total']}
+              linhas={[
+                { rotulo: 'Matéria natural', valores: [{ valor: fmt(mvTotalFazenda, 0), unidade: 't' }] },
+                { rotulo: 'Matéria seca', valores: [{ valor: fmt(msTotalFazenda, 0), unidade: 't' }] },
+                { rotulo: 'Silagem', valores: [{ valor: fmt(silagemTotalFazenda, 0), unidade: 't' }] },
+                { rotulo: 'Volume de silo', valores: [{ valor: fmt(volumeFazenda, 0), unidade: 'm³' }] },
+              ]}
+            />
           </>
         )}
 

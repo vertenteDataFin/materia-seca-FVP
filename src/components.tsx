@@ -157,6 +157,41 @@ export function Bolinha({ cor, titulo }: { cor: Semaforo; titulo?: string }) {
   return <span className={`bolinha bolinha-${cor}`} title={titulo ?? ROTULO_SEMAFORO[cor]} aria-label={titulo ?? ROTULO_SEMAFORO[cor]} />;
 }
 
+/** Um valor da lista de indicadores: número já formatado e unidade (some quando o valor é "—"). */
+export interface ValorIndicador { valor: string; unidade?: string }
+
+/**
+ * Indicadores em lista (uma linha por indicador: nome à esquerda, valor à direita), no estilo do resumo do talhão.
+ * Com `colunas`, cada linha leva um valor por coluna (ex.: "por ha" e "total").
+ */
+export function ListaIndicadores({ linhas, colunas }: { linhas: { rotulo: string; valores: ValorIndicador[]; destaque?: boolean }[]; colunas?: string[] }) {
+  return (
+    <table className="lista-indicadores">
+      {colunas && (
+        <thead>
+          <tr>
+            <th />
+            {colunas.map((c) => <th key={c} className="n">{c}</th>)}
+          </tr>
+        </thead>
+      )}
+      <tbody>
+        {linhas.map((l) => (
+          <tr key={l.rotulo} className={l.destaque ? 'destaque' : undefined}>
+            <th>{l.rotulo}</th>
+            {l.valores.map((v, i) => (
+              <td key={i} className="n">
+                {v.valor}
+                {v.unidade && v.valor !== '—' && <small> {v.unidade}</small>}
+              </td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 export function Indicador({ rotulo, valor, unidade }: { rotulo: string; valor: string; unidade?: string }) {
   return (
     <div className="indicador">
