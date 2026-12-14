@@ -244,27 +244,30 @@ function Casca({ repo, usuario, permissoes }: { repo: Repositorio; usuario?: Use
 
 /**
  * Navegação. No computador, todas as telas na barra do topo. No celular, barra fixa embaixo com as 3 telas do dia a dia
- * (Painel, Amostragem, Colheita) e "Mais", que abre as outras (Silos, Talhões, Mapa, Config.).
+ * (Mapa, Amostragem, Colheita) e "Mais", que abre as outras (Painel, Silos, Talhões, Config.).
  */
 export function NavPrincipal({ podeVerSilos }: { podeVerSilos: boolean }) {
   const [maisAberto, setMaisAberto] = useState(false);
   const { pathname } = useLocation();
   useEffect(() => setMaisAberto(false), [pathname]);
-  const extras = [
+  type Item = { to: string; icone: 'painel' | 'mapa' | 'lab' | 'colheita' | 'silo' | 'talhoes' | 'config'; rotulo: string; celular?: boolean };
+  // ordem da barra do computador; "celular" = aba fixa na barra de baixo, o resto vai para o Mais
+  const itens: Item[] = [
+    { to: '/', icone: 'painel', rotulo: 'Painel' },
+    { to: '/mapa', icone: 'mapa', rotulo: 'Mapa', celular: true },
+    { to: '/coletas', icone: 'lab', rotulo: 'Amostragem', celular: true },
+    { to: '/colheita', icone: 'colheita', rotulo: 'Colheita', celular: true },
     ...(podeVerSilos ? [{ to: '/silos', icone: 'silo' as const, rotulo: 'Silos' }] : []),
-    { to: '/talhoes', icone: 'talhoes' as const, rotulo: 'Talhões' },
-    { to: '/mapa', icone: 'mapa' as const, rotulo: 'Mapa' },
-    { to: '/config', icone: 'config' as const, rotulo: 'Config.' },
+    { to: '/talhoes', icone: 'talhoes', rotulo: 'Talhões' },
+    { to: '/config', icone: 'config', rotulo: 'Config.' },
   ];
-  const emExtra = extras.some((x) => pathname.startsWith(x.to));
+  const extras = itens.filter((x) => !x.celular);
+  const emExtra = extras.some((x) => (x.to === '/' ? pathname === '/' : pathname.startsWith(x.to)));
   return (
     <>
       <nav className="nav-principal">
-        <NavLink to="/" end><Icone nome="painel" className="icone" /><span>Painel</span></NavLink>
-        <NavLink to="/coletas"><Icone nome="lab" className="icone" /><span>Amostragem</span></NavLink>
-        <NavLink to="/colheita"><Icone nome="colheita" className="icone" /><span>Colheita</span></NavLink>
-        {extras.map((x) => (
-          <NavLink key={x.to} to={x.to} className="nav-extra"><Icone nome={x.icone} className="icone" /><span>{x.rotulo}</span></NavLink>
+        {itens.map((x) => (
+          <NavLink key={x.to} to={x.to} end={x.to === '/'} className={x.celular ? undefined : 'nav-extra'}><Icone nome={x.icone} className="icone" /><span>{x.rotulo}</span></NavLink>
         ))}
         <button type="button" className={`nav-mais${emExtra || maisAberto ? ' active' : ''}`} aria-expanded={maisAberto} onClick={() => setMaisAberto((v) => !v)}>
           <Icone nome="mais" className="icone" /><span>Mais</span>
@@ -274,7 +277,7 @@ export function NavPrincipal({ podeVerSilos }: { podeVerSilos: boolean }) {
         <div className="folha-mais-fundo" onClick={() => setMaisAberto(false)}>
           <div className="folha-mais" role="menu" onClick={(e) => e.stopPropagation()}>
             {extras.map((x) => (
-              <NavLink key={x.to} to={x.to} role="menuitem"><Icone nome={x.icone} className="icone" /><span>{x.rotulo}</span></NavLink>
+              <NavLink key={x.to} to={x.to} end={x.to === '/'} role="menuitem"><Icone nome={x.icone} className="icone" /><span>{x.rotulo}</span></NavLink>
             ))}
           </div>
         </div>
