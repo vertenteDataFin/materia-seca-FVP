@@ -3,9 +3,11 @@ import { createRoot } from 'react-dom/client';
 import { registerSW } from 'virtual:pwa-register';
 import App from './App';
 import { recarregarVersaoNova } from './carregarModulo';
+import { ativarDicasRecolhiveis } from './dicas';
 import './styles.css';
 
 registerSW({ immediate: true });
+ativarDicasRecolhiveis();
 
 // Parte do app de uma versão antiga que não existe mais no site (o app foi atualizado): recarrega na versão nova.
 window.addEventListener('vite:preloadError', (e) => {

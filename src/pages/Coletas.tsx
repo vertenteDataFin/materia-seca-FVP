@@ -21,10 +21,27 @@ const CLASSE_STATUS: Record<StatusColeta, string> = { semPontos: '', campo: 'sel
  * Amostragem: no topo, as amostras aguardando MS (laboratório); embaixo, as coletas.
  * Nova coleta começa pelo Mapa ou pela lista de talhões.
  */
+type Aba = 'campo' | 'caminhao' | 'milho';
+const ABAS: { id: Aba; rotulo: string; icone: 'campo' | 'caminhao' | 'milho' }[] = [
+  { id: 'campo', rotulo: 'Campo', icone: 'campo' },
+  { id: 'caminhao', rotulo: 'Caminhão', icone: 'caminhao' },
+  { id: 'milho', rotulo: 'Milho', icone: 'milho' },
+];
+
 export default function Coletas() {
   const dados = useDados();
   const navigate = useNavigate();
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
+  // Uma lista por vez: a da aba escolhida (guardada no endereço); um link para uma amostra abre a aba dela.
+  const aba: Aba = (ABAS.some((a) => a.id === params.get('aba')) ? params.get('aba') : params.get('milho') ? 'milho' : params.get('colheita') ? 'caminhao' : 'campo') as Aba;
+  const escolherAba = (a: Aba) => {
+    const p = new URLSearchParams(params);
+    p.set('aba', a);
+    p.delete('milho');
+    p.delete('colheita');
+    p.delete('coleta');
+    setParams(p, { replace: true });
+  };
   const parametros = useParametros();
   const [filtro, setFiltro] = useState('');
   const [de, setDe] = useState('');
@@ -103,7 +120,15 @@ export default function Coletas() {
       <FilaPesagem destaque={params.get('pesagem')} />
       <FilaMS destaque={params.get('coleta')} destaqueColheita={params.get('colheita')} />
 
-      <div className="cartao">
+      <div className="abas" role="tablist" aria-label="Tipo de amostragem">
+        {ABAS.map((a) => (
+          <button key={a.id} type="button" role="tab" aria-selected={aba === a.id} className={aba === a.id ? 'ativa' : ''} onClick={() => escolherAba(a.id)}>
+            <Icone nome={a.icone} /> {a.rotulo}
+          </button>
+        ))}
+      </div>
+
+      {aba === 'campo' && <div className="cartao">
         <div className="cabecalho-cartao cabecalho-filtro">
           <h2>Amostragem de campo</h2>
           <ImagemDoDia dados={dados} parametros={parametros} />
@@ -201,10 +226,10 @@ export default function Coletas() {
             <button type="button" className="link" onClick={() => setVerTodas(false)}>Mostrar só os últimos 7 dias</button>
           </p>
         )}
-      </div>
+      </div>}
 
-      <AmostrasColheitaCard destaque={params.get('colheita')} />
-      <AmostrasMilhoCard destaque={params.get('milho')} />
+      {aba === 'caminhao' && (dados.amostrasColheita.length ? <AmostrasColheitaCard destaque={params.get('colheita')} /> : <div className="cartao"><p className="vazio">Nenhuma amostra de caminhão.</p></div>)}
+      {aba === 'milho' && (dados.amostrasMilho.length ? <AmostrasMilhoCard destaque={params.get('milho')} /> : <div className="cartao"><p className="vazio">Nenhuma amostra de milho reidratado.</p></div>)}
     </>
   );
 }

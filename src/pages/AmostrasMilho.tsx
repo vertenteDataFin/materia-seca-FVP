@@ -12,6 +12,7 @@ import { compartilharOuBaixarImagem } from '../imagemAmostraColheita';
 import { BotaoFoto, MAX_FOTOS, MiniaturasFotos } from '../FotosAmostraMilho';
 import { DIAS_FOTO, excluirFotosDaAmostra, imagemDaFoto, useFotosMilho } from '../fotosMilho';
 import GraficoMSMilho from '../GraficoMSMilho';
+import { fmtData } from '../util';
 
 const LIMITE = 40;
 
@@ -20,14 +21,28 @@ export default function AmostrasMilhoCard({ destaque }: { destaque: string | nul
   const dados = useDados();
   const { podeExcluir } = usePermissoes();
   const [aberta, setAberta] = useState<string | null>(destaque);
+  const [diaEscolhido, setDia] = useState<string | null>(null);
   if (!dados || !dados.amostrasMilho.length) return null;
-  const lista = dados.amostrasMilho.slice(0, LIMITE);
+  // Um dia por vez (como na amostragem de colheita): o escolhido; senão o da amostra em destaque; senão o mais recente.
+  const porDia = new Map<string, number>();
+  for (const a of dados.amostrasMilho) porDia.set(a.coletadaEm.slice(0, 10), (porDia.get(a.coletadaEm.slice(0, 10)) ?? 0) + 1);
+  const dias = [...porDia.keys()].sort().reverse();
+  const doDestaque = dados.amostrasMilho.find((a) => a.id === destaque)?.coletadaEm.slice(0, 10);
+  const dia = diaEscolhido && porDia.has(diaEscolhido) ? diaEscolhido : doDestaque ?? dias[0];
+  const lista = dados.amostrasMilho
+    .filter((a) => a.coletadaEm.startsWith(dia))
+    .sort((a, b) => b.coletadaEm.localeCompare(a.coletadaEm))
+    .slice(0, LIMITE);
 
   return (
     <div className="cartao amostras-colheita">
       <div className="cabecalho-cartao">
         <h2>Milho reidratado</h2>
-        <span className="mudo">{dados.amostrasMilho.length}</span>
+        <select value={dia} onChange={(e) => { setDia(e.target.value); setAberta(null); }} aria-label="Dia das amostras">
+          {dias.map((d) => (
+            <option key={d} value={d}>{fmtData(d)} ({porDia.get(d)})</option>
+          ))}
+        </select>
       </div>
       <GraficoMSMilho amostras={dados.amostrasMilho} />
       <p className="dica"><LegendaMilho /></p>
@@ -82,7 +97,7 @@ export default function AmostrasMilhoCard({ destaque }: { destaque: string | nul
           </tbody>
         </table>
       </div>
-      {dados.amostrasMilho.length > LIMITE && <p className="dica">Mostrando as {LIMITE} mais recentes.</p>}
+      {(porDia.get(dia) ?? 0) > LIMITE && <p className="dica">Mostrando as {LIMITE} mais recentes do dia.</p>}
     </div>
   );
 }

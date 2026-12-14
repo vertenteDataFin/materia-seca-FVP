@@ -1141,3 +1141,56 @@ tr.linha-grafico-ms > td { padding: 0.5rem 0.5rem 1rem; text-align: left; backgr
 .sincronizar-agro .tabela-agro-totais { margin: 0.5rem 0; }
 .importar-balanca > .cabecalho-cartao { flex-wrap: nowrap; }
 .importar-balanca > .cabecalho-cartao .icone-acao { flex: none; }
+
+/* ---- Navegação: no celular, 3 abas + Mais (folha com as outras telas) ---- */
+.nav-mais { display: none; }
+.folha-mais-fundo { display: none; }
+@media (max-width: 700px) {
+  .topo nav .nav-extra { display: none; }
+  .topo nav .nav-mais {
+    display: flex; flex-direction: column; align-items: center; gap: 0.15rem;
+    background: none; border: none; color: white; opacity: 0.85; min-height: 0;
+    padding: 0.4rem 0.05rem; font-size: 0.75rem; font-weight: 400; border-radius: 10px;
+  }
+  .topo nav .nav-mais.active { background: var(--verde-escuro); opacity: 1; }
+  .topo nav a, .topo nav .nav-mais { font-size: 0.75rem; padding: 0.4rem 0.05rem; gap: 0.15rem; border-radius: 10px; }
+  .topo nav a .icone, .topo nav .nav-mais .icone { font-size: 1.5rem; }
+  .folha-mais-fundo {
+    display: block; position: fixed; inset: 0; z-index: 1090; background: rgba(0, 0, 0, 0.35);
+  }
+  .folha-mais {
+    position: absolute; left: 0.6rem; right: 0.6rem;
+    bottom: calc(4.4rem + env(safe-area-inset-bottom));
+    background: white; border-radius: 16px; padding: 0.5rem;
+    display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.4rem;
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
+  }
+  .folha-mais a {
+    display: flex; align-items: center; gap: 0.6rem; padding: 0.9rem 0.8rem; border-radius: 12px;
+    color: var(--texto); text-decoration: none; font-weight: 600; background: var(--fundo);
+  }
+  .folha-mais a .icone { font-size: 1.4rem; color: var(--verde); }
+  .folha-mais a.active { background: var(--verde-claro); color: var(--verde-escuro); }
+}
+
+/* Explicações no celular: 3 linhas (com "…"); um toque abre o texto inteiro */
+@media (max-width: 700px) {
+  p.dica:not(.aberta) {
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; cursor: pointer;
+  }
+}
+
+/* Abas (controle segmentado): uma lista por vez */
+.abas {
+  display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 0.25rem;
+  background: #e6ece2; border-radius: 12px; padding: 0.25rem; margin: 0 0 0.75rem;
+}
+.abas button {
+  border: none; background: none; border-radius: 9px; padding: 0.55rem 0.4rem; font-weight: 600; color: var(--mudo);
+  display: flex; align-items: center; justify-content: center; gap: 0.35rem; min-height: 0;
+}
+.abas button:hover { background: rgba(255, 255, 255, 0.6); }
+.abas button.ativa { background: white; color: var(--verde-escuro); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15); }
+@media (max-width: 700px) {
+  .abas button { min-height: 44px; padding: 0.5rem 0.3rem; font-size: 0.95rem; }
+}
