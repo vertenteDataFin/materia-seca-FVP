@@ -4,7 +4,8 @@ import { amostrasPorColeta, useDados } from '../dados';
 import { compararColetasDesc, type Coleta } from '../tipos';
 import { resumoColeta, statusMS } from '../calc';
 import { MenuTalhao } from '../components';
-import { fmt } from '../util';
+import { fmt, fmtData } from '../util';
+import { msAtualPorTalhao, type MSAtual } from '../msAtual';
 import { useParametros } from '../parametros';
 import MapaTalhoes from '../MapaTalhoes';
 import { COR_SEMAFORO, semaforoDe } from '../semaforo';
@@ -82,6 +83,12 @@ export default function Mapa() {
     return m;
   }, [dados]);
 
+  // MS atual de cada talhão: a da amostragem mais recente, de campo ou de caminhão
+  const msAtual = useMemo(
+    () => (dados ? msAtualPorTalhao(dados.coletas, amostrasPorColeta(dados.amostras), dados.amostrasColheita) : new Map<string, MSAtual>()),
+    [dados],
+  );
+
   // Andamento da colheita por talhão (mesmo cálculo do Painel e da página Colheita)
   const colheita = useMemo(
     () => (dados ? resumoColheita(dados.talhoes, dados.cargas, dados.coletas, amostrasPorColeta(dados.amostras), dados.amostrasColheita) : null),
@@ -103,11 +110,11 @@ export default function Mapa() {
         <div className="cartao">
           <MenuTalhao talhao={selecionado} aoRegistros={() => navigate(`/talhoes?talhao=${selecionado.id}`)} semAmostragem={motivoSemAmostragem(selecionado, dados.cargas)} />
           <p className="dica" style={{ marginTop: '0.75rem' }}>
-            {u
-              ? u.msPct != null
-                ? `Última coleta com MS: ${new Date(u.c.data + 'T00:00').toLocaleDateString('pt-BR')} · MS ${fmt(u.msPct, 1)}%`
-                : `Última coleta: ${new Date(u.c.data + 'T00:00').toLocaleDateString('pt-BR')} · MS pendente`
-              : 'Sem coleta registrada ainda.'}
+            {(() => {
+              const m = msAtual.get(selecionado.id);
+              if (m) return `MS ${fmt(m.msPct, 1)}% · amostragem de ${m.origem === 'caminhão' ? `caminhão (${m.n} amostra${m.n === 1 ? '' : 's'})` : 'campo'} de ${fmtData(m.data)}`;
+              return u ? `Última coleta: ${fmtData(u.c.data)} · MS pendente` : 'Sem coleta registrada ainda.';
+            })()}
           </p>
           <div className="acoes">
             <button onClick={() => setSelecionadoId(null)}>← Voltar ao mapa</button>
@@ -149,21 +156,20 @@ export default function Mapa() {
             if (visao === 'colheita') return corDaColheita(colheita?.porTalhao.get(t.id));
             // amostragem: os em colheita ou finalizados ficam cinza-esverdeado (não recebem mais amostragem),
             // com a produtividade e a MS ponderada da colheita
+            // a MS é sempre a da amostragem mais recente, de campo ou de caminhão
+            const m = msAtual.get(t.id);
             const semAmostra = motivoSemAmostragem(t, dados.cargas);
             if (semAmostra) {
               const n = numerosDaColheita(colheita?.porTalhao.get(t.id));
-              const linhas = [
-                n.tMVha != null ? `${fmt(n.tMVha, 1)} t/ha` : semAmostra,
-                n.msPct != null ? `${fmt(n.msPct, 1)}% MS` : 'MS pendente',
-              ];
+              const linhas = [n.tMVha != null ? `${fmt(n.tMVha, 1)} t/ha` : semAmostra, m ? `${fmt(m.msPct, 1)}% MS` : 'MS pendente'];
               return { cor: COR_COLHIDO, tracejado: !t.colheitaFinalizadaEm, rotuloExtra: linhas.join('\n') };
             }
             const u = ultimaPorTalhao.get(t.id);
-            const s = u ? statusMS(u.msPct, parametros) : null;
+            const s = m ? statusMS(m.msPct, parametros) : u ? statusMS(null, parametros) : null;
             return {
               cor: COR_SEMAFORO[semaforoDe(s)],
-              tracejado: !u || u.msPct == null,
-              rotuloExtra: u?.msPct != null ? `${fmt(u.msPct, 0)}% MS` : u ? 'MS pendente' : 'sem coleta',
+              tracejado: !m,
+              rotuloExtra: m ? `${fmt(m.msPct, 0)}% MS` : u ? 'MS pendente' : 'sem coleta',
             };
           }}
         />
@@ -207,7 +213,7 @@ export default function Mapa() {
         )}
         <p className="dica oculta-cel">
           {paraColeta ? 'Toque no talhão para iniciar a coleta.' : 'Toque no talhão para ver as informações dele (área, capim, coletas e colheita).'}
-          {visao === 'amostragem' && ' A cor e a MS de cada talhão são da última coleta com MS aferida.'}
+          {visao === 'amostragem' && ' A cor e a MS de cada talhão são da amostragem mais recente com MS aferida, de campo ou de caminhão.'}
         </p>
         {visao === 'colheita' ? (
           <p className="dica legenda-mapa legenda-colheita">
@@ -238,7 +244,7 @@ export default function Mapa() {
             <span className="rotulo-curto">fora do ponto</span>
           </span>{' '}
           <span className="selo" style={{ background: COR_COLHIDO, color: '#1f2e25' }}>
-            <span className="rotulo-longo">cinza: em colheita ou colhido (t/ha e MS da colheita)</span>
+            <span className="rotulo-longo">cinza: em colheita ou colhido (t/ha da colheita e MS da amostragem mais recente)</span>
             <span className="rotulo-curto">colheita</span>
           </span>
         </p>
