@@ -243,8 +243,8 @@ function Casca({ repo, usuario, permissoes }: { repo: Repositorio; usuario?: Use
 }
 
 /**
- * Navegação. No computador, todas as telas na barra do topo. No celular, barra fixa embaixo com as 3 telas do dia a dia
- * (Mapa, Amostragem, Colheita) e "Mais", que abre as outras (Painel, Silos, Talhões, Config.).
+ * Navegação. No computador, todas as telas na barra do topo. No celular, barra fixa embaixo com Painel, Mapa,
+ * Amostragem e Colheita, e "Mais", que abre as outras (Silos, Talhões, Config.).
  */
 export function NavPrincipal({ podeVerSilos }: { podeVerSilos: boolean }) {
   const [maisAberto, setMaisAberto] = useState(false);
@@ -253,7 +253,7 @@ export function NavPrincipal({ podeVerSilos }: { podeVerSilos: boolean }) {
   type Item = { to: string; icone: 'painel' | 'mapa' | 'lab' | 'colheita' | 'silo' | 'talhoes' | 'config'; rotulo: string; celular?: boolean };
   // ordem da barra do computador; "celular" = aba fixa na barra de baixo, o resto vai para o Mais
   const itens: Item[] = [
-    { to: '/', icone: 'painel', rotulo: 'Painel' },
+    { to: '/', icone: 'painel', rotulo: 'Painel', celular: true },
     { to: '/mapa', icone: 'mapa', rotulo: 'Mapa', celular: true },
     { to: '/coletas', icone: 'lab', rotulo: 'Amostragem', celular: true },
     { to: '/colheita', icone: 'colheita', rotulo: 'Colheita', celular: true },
