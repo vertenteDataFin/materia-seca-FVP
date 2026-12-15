@@ -1496,5 +1496,5 @@ tr.arrastavel > td, tr.arrastavel > th { touch-action: pan-y; }
 .gps-progresso { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.4rem; margin: 0.5rem 0; font-size: 0.95em; }
 .barra-campo .gps-progresso { grid-column: 1 / -1; margin: 0 0 0.2rem; }
 
-.legenda-milho-tabela { margin: 0.4rem 0 0.8rem; max-width: 640px; }
+.legenda-milho-tabela { margin: 0.4rem 0 0.8rem; }
 .legenda-milho-tabela td { font-variant-numeric: tabular-nums; white-space: nowrap; }
