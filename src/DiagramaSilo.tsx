@@ -10,6 +10,9 @@ import { fmt, fmtData } from './util';
  * Ao lado, a quantidade de cada capim e de cada talhão no silo.
  */
 
+/** Capacidade de cada trincheira (m³), para desenhar quanto já foi ocupado. */
+export const CAPACIDADE_TRINCHEIRA_M3 = 11000;
+
 const MATIZES = [140, 30, 205, 280, 350, 55, 175, 240];
 
 export interface GrupoCapim {
@@ -83,15 +86,19 @@ export default function DiagramaSilo({ s }: { s: RelatorioSilo }) {
   };
   const linhaRampa = (a: number) => xsChave(a).filter((x) => alturaEm(a, x) > 0 || x <= a + r).map((x) => pt(x, alturaEm(a, x))).join(' ');
 
+  // ocupação: volume estimado sobre a capacidade da trincheira (sem volume, desenha como cheia)
+  const ocupacao = s.volumeM3 != null ? Math.min(1, s.volumeM3 / CAPACIDADE_TRINCHEIRA_M3) : 1;
+  const falta = s.volumeM3 != null ? Math.max(0, CAPACIDADE_TRINCHEIRA_M3 - s.volumeM3) : null;
+
   // pedaços: dia a dia e, dentro do dia, os talhões na ordem em que as cargas saíram
   let acum = 0;
   const pedacos = s.camadas.flatMap((c) => {
     const ordem = [...new Set(c.lista.map((l) => l.talhao))];
     const partes = c.porTalhao.slice().sort((p, q) => (ordem.indexOf(p.nome) + 99 * +(ordem.indexOf(p.nome) < 0)) - (ordem.indexOf(q.nome) + 99 * +(ordem.indexOf(q.nome) < 0)));
     return partes.map((p) => {
-      const a0 = frenteDa(acum / total);
+      const a0 = frenteDa((acum / total) * ocupacao);
       acum += p.tMV;
-      return { dia: c.dia, p, a0, a1: frenteDa(acum / total) };
+      return { dia: c.dia, p, a0, a1: frenteDa((acum / total) * ocupacao) };
     });
   });
   // fronteiras onde muda o talhão (linha tracejada) e datas no topo, sem encostar uma na outra
@@ -104,14 +111,26 @@ export default function DiagramaSilo({ s }: { s: RelatorioSilo }) {
   let ultimoX = -Infinity;
   const rotulos = marcas.filter((m, i) => {
     const x = xTexto(m.a);
-    if (i > 0 && x - ultimoX < fonte * 3.2) return false;
+    // a primeira data é alinhada à esquerda: precisa de mais espaço até a seguinte
+    if (i > 0 && x - ultimoX < fonte * (ultimoX <= 0 ? 4.4 : 3.2)) return false;
     ultimoX = x;
     return true;
   });
   const fim = pedacos[pedacos.length - 1];
+  // data do fim no topo da face de trabalho (substitui a última data se não couber)
+  const xFim = xTexto(fim.a1);
+  if (ocupacao < 1 && rotulos[rotulos.length - 1].dia !== fim.dia) {
+    while (rotulos.length > 1 && xFim - xTexto(rotulos[rotulos.length - 1].a) < fonte * (rotulos.length === 1 ? 4.4 : 3.2)) rotulos.pop();
+    rotulos.push({ dia: fim.dia, a: fim.a1 });
+  }
 
   return (
     <div className="diagrama-silo">
+      <p className="ocupacao-silo">
+        {s.volumeM3 != null
+          ? <>Ocupação <strong>{fmt(ocupacao * 100, 0)}%</strong> · {t0(s.volumeM3)} de {t0(CAPACIDADE_TRINCHEIRA_M3)} m³{falta ? ` (faltam ${t0(falta)} m³)` : ''}</>
+          : <>Capacidade {t0(CAPACIDADE_TRINCHEIRA_M3)} m³</>}
+      </p>
       <svg viewBox={`0 0 ${W} ${Hv}`} role="img" aria-label={`Enchimento de ${s.silo} por talhão e capim`}>
         <rect x={x0} y={topo} width={w} height={h} fill="#f3f1ea" />
         {pedacos.map((x, i) => (
@@ -129,7 +148,7 @@ export default function DiagramaSilo({ s }: { s: RelatorioSilo }) {
           return <text key={i} x={x} y={topo - 5} fontSize={fonte} fill="#666" textAnchor={i === 0 ? 'start' : x > x0 + w - fonte * 2 ? 'end' : 'middle'}>{fmtData(m.dia).slice(0, 5)}</text>;
         })}
         <text x={x0} y={Hv - 3} fontSize={fonte} fill="#888">cabeceira</text>
-        <text x={x0 + Math.min(w, fim.a1 + r)} y={Hv - 3} fontSize={fonte} fill="#888" textAnchor="end">{`frente · ${fmtData(fim.dia).slice(0, 5)}`}</text>
+        <text x={x0 + w} y={Hv - 3} fontSize={fonte} fill="#888" textAnchor="end">frente</text>
       </svg>
       <table className="legenda-silo">
         <tbody>
@@ -151,7 +170,7 @@ export default function DiagramaSilo({ s }: { s: RelatorioSilo }) {
           ))}
         </tbody>
       </table>
-      <small className="mudo nota-diagrama">Trincheira vista de lado: a massa entra da cabeceira para a frente, em rampa. Cada faixa é proporcional à massa verde que entrou; as datas marcam onde mudou o talhão.</small>
+      <small className="mudo nota-diagrama">Trincheira vista de lado: a massa entra da cabeceira para a frente, em rampa. Cada faixa é proporcional à massa verde que entrou; a parte vazia é o que falta até 11.000 m³. As datas marcam onde mudou o talhão.</small>
     </div>
   );
 }

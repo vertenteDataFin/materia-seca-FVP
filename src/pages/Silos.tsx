@@ -107,7 +107,6 @@ function CartaoSilo({ s, aberto, alternar, resumo, rotulo, gerando, pdf }: {
           ]}
         />
       )}
-      {s.camadas.length > 0 && <DiagramaSilo s={s} />}
       {s.alertas.length > 0 ? (
         <ul className="alertas-silo">{s.alertas.map((a) => <li key={a}>{a}</li>)}</ul>
       ) : (
@@ -119,6 +118,12 @@ function CartaoSilo({ s, aberto, alternar, resumo, rotulo, gerando, pdf }: {
       </div>
       {aberto && (
         <div className="detalhe-silo">
+          {s.camadas.length > 0 && (
+            <>
+              <h3>Enchimento por capim e talhão</h3>
+              <DiagramaSilo s={s} />
+            </>
+          )}
           <ul className="resumo-silo">{resumo.map((r) => <li key={r}>{r}</li>)}</ul>
           {s.origem.length > 0 && (
             <>
