@@ -3,6 +3,7 @@ import type { Parametros } from './calc';
 import { FAIXAS_IDEAIS_PENN, PENEIRAS } from './amostragemColheita';
 import { MS_MILHO } from './milhoReidratado';
 import type { RelatorioSilo, RelatorioSilos } from './relatorioSilos';
+import { CAPACIDADE_TRINCHEIRA_M3, desenhoSilo, type Ponto } from './desenhoSilo';
 import { fmt, fmtData, hoje } from './util';
 
 const VERDE: [number, number, number] = [47, 107, 58];
@@ -102,6 +103,79 @@ export async function gerarPdfSilos(rel: RelatorioSilos, p: Parametros, rotuloPe
     y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 5;
   };
 
+  /** Trincheira vista de lado (a mesma geometria da tela) e, à direita, capins e talhões com toneladas e %. */
+  const diagrama = (s: RelatorioSilo) => {
+    const d = desenhoSilo(s, { w: 600, h: 130, r: 130, fonte: 12 });
+    if (!d) return;
+    const larguraDesenho = 165;
+    const k = larguraDesenho / d.W;
+    const linhasLegenda = d.grupos.reduce((n, g) => n + 1 + g.talhoes.length, 0);
+    const alturaLegenda = linhasLegenda * 5 + 2;
+    titulo('Enchimento por capim e talhão', 11, 14 + Math.max(d.Hv * k, alturaLegenda) + 10);
+    doc.setFont('helvetica', 'normal').setFontSize(9).setTextColor(...TEXTO);
+    doc.text(
+      latin(s.volumeM3 != null
+        ? `Ocupação ${fmt(d.ocupacao * 100, 0)}% · ${t0(s.volumeM3)} de ${t0(CAPACIDADE_TRINCHEIRA_M3)} m³${d.falta ? ` (faltam ${t0(d.falta)} m³)` : ''}`
+        : `Capacidade ${t0(CAPACIDADE_TRINCHEIRA_M3)} m³`),
+      M, y + 3,
+    );
+    y += 6;
+    const X = (x: number) => M + x * k;
+    const Y = (v: number) => y + v * k;
+    const poligono = (pts: Ponto[], estilo: 'F' | 'S' | 'FD', fechado: boolean) => {
+      const deltas = pts.slice(1).map((p, i) => [(p[0] - pts[i][0]) * k, (p[1] - pts[i][1]) * k]);
+      doc.lines(deltas, X(pts[0][0]), Y(pts[0][1]), [1, 1], estilo, fechado);
+    };
+    doc.setFillColor('#f3f1ea');
+    doc.rect(X(d.x0), Y(d.topo), d.w * k, (d.yb - d.topo) * k, 'F');
+    doc.setLineWidth(0.15);
+    for (const f of d.faixas) {
+      doc.setFillColor(f.cor).setDrawColor(f.cor);
+      poligono(f.pts, 'FD', true);
+    }
+    doc.setDrawColor(255, 255, 255).setLineWidth(0.3).setLineDashPattern([1.2, 0.9], 0);
+    for (const ps of d.rampas) poligono(ps, 'S', false);
+    doc.setDrawColor(138, 138, 138).setLineWidth(0.2).setLineDashPattern([0.6, 0.9], 0);
+    doc.line(X(d.x0), Y(d.topo), X(d.x0 + d.w), Y(d.topo));
+    doc.setLineDashPattern([], 0).setDrawColor(91, 91, 91).setLineWidth(0.6);
+    doc.lines([[d.w * k, 0]], X(d.x0), Y(d.yb), [1, 1], 'S', false);
+    doc.line(X(d.x0), Y(d.yb), X(d.x0), Y(d.topo - 4));
+    const pt = (d.fonte * k) / 0.3528;
+    doc.setFont('helvetica', 'normal').setFontSize(pt).setTextColor(102, 102, 102);
+    for (const m of d.rotulos) doc.text(m.texto, X(m.x), Y(d.topo - 5), { align: m.alinhamento });
+    doc.setTextColor(136, 136, 136);
+    doc.text('cabeceira', X(d.x0), Y(d.Hv - 3));
+    doc.text('frente', X(d.x0 + d.w), Y(d.Hv - 3), { align: 'right' });
+
+    // legenda: capins e talhões
+    const lx = M + larguraDesenho + 10, lw = largura - M - lx;
+    let ly = y + 1;
+    for (const g of d.grupos) {
+      doc.setFont('helvetica', 'bold').setFontSize(8.5).setTextColor(...TEXTO);
+      doc.text(latin(g.capim.toUpperCase()), lx, ly + 3.5);
+      doc.text(`${t0(g.tMV)} t`, lx + lw - 12, ly + 3.5, { align: 'right' });
+      doc.text(`${fmt(g.pct, 0)}%`, lx + lw, ly + 3.5, { align: 'right' });
+      ly += 5;
+      doc.setDrawColor(...BORDA).setLineWidth(0.2).line(lx, ly, lx + lw, ly);
+      for (const t of g.talhoes) {
+        doc.setFillColor(t.cor).rect(lx + 2, ly + 1.2, 3, 3, 'F');
+        doc.setFont('helvetica', 'normal').setFontSize(8.5).setTextColor(...TEXTO);
+        doc.text(latin(t.nome), lx + 7, ly + 3.8, { maxWidth: lw - 32 });
+        doc.text(`${t0(t.tMV)} t`, lx + lw - 12, ly + 3.8, { align: 'right' });
+        doc.setTextColor(...MUDO).text(`${fmt(t.pct, 0)}%`, lx + lw, ly + 3.8, { align: 'right' });
+        ly += 5;
+        doc.setDrawColor(...BORDA).line(lx, ly, lx + lw, ly);
+      }
+    }
+    y = Math.max(y + d.Hv * k, ly) + 3;
+    doc.setFont('helvetica', 'normal').setFontSize(8).setTextColor(...MUDO);
+    doc.text(
+      latin(`Trincheira vista de lado: a massa entra da cabeceira para a frente, em rampa. Cada faixa é proporcional à massa verde que entrou; a parte vazia é o que falta até ${t0(CAPACIDADE_TRINCHEIRA_M3)} m³. As datas marcam onde mudou o talhão.`),
+      M, y + 3, { maxWidth: largura - 2 * M },
+    );
+    y += 10;
+  };
+
   const silos = rel.silos.filter((s) => !apenas || s.silo === apenas);
   doc.setFont('helvetica', 'bold').setFontSize(16).setTextColor(...VERDE);
   doc.text(apenas ? `Formação do silo · ${apenas}` : 'Formação dos silos (trincheiras)', M, y + 6);
@@ -149,6 +223,7 @@ export async function gerarPdfSilos(rel: RelatorioSilos, p: Parametros, rotuloPe
     marcadores(resumoSilo(s, p, rotuloPeFdn));
     titulo('Alertas', 11);
     marcadores(s.alertas.length ? s.alertas : ['Nenhum alerta.'], s.alertas.length ? VERMELHO : TEXTO);
+    diagrama(s);
     if (s.origem.length) {
       titulo('Origem (talhões)', 11, 22 + s.origem.length * 7);
       tabela(
