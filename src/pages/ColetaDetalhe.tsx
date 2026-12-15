@@ -4,9 +4,10 @@ import { adicionarAmostra, atualizarAmostra, atualizarColeta, excluirAmostra, ex
 import type { Amostra, Coleta, Talhao } from '../tipos';
 import { estimativaTalhao, lancarSeco, producaoPonto, resumoColeta, statusMS, teorMS, teorUmidade, UMIDO_PADRAO_G } from '../calc';
 import { AvisoQuadro, CampoNumero, SeloMS, useCelular } from '../components';
-import { capturarPosicao, dentroDoTalhao, fmtCoord, origemPosicao, ROTULO_ORIGEM } from '../geo';
+import { dentroDoTalhao, fmtCoord, origemPosicao, ROTULO_ORIGEM } from '../geo';
 import { Icone } from '../Icone';
 import MapaTalhoes, { type Marcador } from '../MapaTalhoes';
+import { ProgressoGps, useCapturaGps } from '../gps';
 import { fmt, fmtData } from '../util';
 import { useParametros } from '../parametros';
 import { podeRemoverPonto, usePermissoes } from '../permissoes';
@@ -25,6 +26,8 @@ export default function ColetaDetalhe() {
   const permissoes = usePermissoes();
   const { podeExcluir, podeRegistrar } = permissoes;
   const [editandoPontos, setEditandoPontos] = useState(() => podeRegistrar && !!dados && !dados.amostras.some((a) => a.coletaId === coletaId));
+  // GPS ligado só enquanto edita os pontos
+  const gps = useCapturaGps({ aquecer: editandoPontos });
 
   if (!dados) return null;
   const coleta = dados.coletas.find((c) => c.id === coletaId);
@@ -46,7 +49,7 @@ export default function ColetaDetalhe() {
     setCapturando(amostraId);
     setErroGps('');
     try {
-      const p = await capturarPosicao();
+      const p = await gps.capturar();
       atualizarAmostra(amostraId, { lat: p.lat, lng: p.lng, precisaoM: p.precisaoM, capturadoEm: p.capturadoEm, origemPos: 'gps' });
     } catch (e) {
       setErroGps((e as Error).message);
@@ -231,6 +234,7 @@ export default function ColetaDetalhe() {
           o seco da subamostra de {UMIDO_PADRAO_G} g (já sem a tara) dá a MS e normalmente é lançado em <Link to={`/coletas?coleta=${coletaId}`}>Aguardando MS (Amostragem)</Link>, mas
           MN e seco também podem ser editados aqui (a MN fica em {UMIDO_PADRAO_G} g se não for informada). <strong>Novo ponto aqui</strong> cria um ponto na sua posição GPS.
         </p>
+        {capturando != null && <ProgressoGps precisao={gps.precisao} usarAgora={gps.usarAgora} />}
         {erroGps && <p className="aviso">{erroGps} — o ponto foi criado sem posição; use o botão <Icone nome="atualizar" titulo="atualizar posição" /> do ponto para tentar de novo.</p>}
         {nFora > 0 && <p className="aviso">{nFora} ponto(s) com GPS fora do contorno do talhão (marcados em vermelho). Confira o talhão da coleta.</p>}
 

@@ -3,12 +3,12 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useDados } from '../dados';
 import { criarColeta } from '../coletas';
 import { usePermissoes } from '../permissoes';
-import { capturarPosicao, type Posicao } from '../geo';
+import type { Posicao } from '../geo';
+import { ProgressoGps, useCapturaGps } from '../gps';
 import { talhoesPorPosicao } from '../talhaoPorGps';
 import { motivoSemAmostragem, talhoesParaAmostragem } from '../colheita';
 import type { Talhao } from '../tipos';
 import { fmt, hoje } from '../util';
-import { Icone } from '../Icone';
 
 /**
  * Coleta de campo (padrão), passo 1: o GPS já diz em que talhão a pessoa está.
@@ -22,12 +22,13 @@ export default function ColetaRapida() {
   const [lendo, setLendo] = useState(true);
   const [erro, setErro] = useState('');
   const [outroId, setOutroId] = useState('');
+  const gps = useCapturaGps();
 
   async function lerGps() {
     setLendo(true);
     setErro('');
     try {
-      setPos(await capturarPosicao());
+      setPos(await gps.capturar());
     } catch (e) {
       setErro((e as Error).message);
     } finally {
@@ -65,7 +66,7 @@ export default function ColetaRapida() {
 
       <div className="cartao">
         {lendo ? (
-          <p className="gps-lendo"><Icone nome="gps" /> Procurando você no mapa…</p>
+          <ProgressoGps precisao={gps.precisao} usarAgora={gps.usarAgora} />
         ) : aqui ? (
           <>
             <p className="mudo">Você está no</p>

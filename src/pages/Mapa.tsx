@@ -11,7 +11,8 @@ import MapaTalhoes from '../MapaTalhoes';
 import { COR_SEMAFORO, semaforoDe } from '../semaforo';
 import { motivoSemAmostragem, numerosDaColheita, progressoColheita, resumoColheita, type AndamentoTalhao } from '../colheita';
 import { Icone } from '../Icone';
-import { capturarPosicao, type Posicao } from '../geo';
+import type { Posicao } from '../geo';
+import { ProgressoGps, useCapturaGps } from '../gps';
 import { talhoesPorPosicao } from '../talhaoPorGps';
 
 /**
@@ -57,11 +58,13 @@ export default function Mapa() {
   const [posicao, setPosicao] = useState<Posicao | null>(null);
   const [lendoGps, setLendoGps] = useState(false);
   const [erroGps, setErroGps] = useState('');
+  // o Mapa abre com o app: não liga o GPS sozinho, só no toque
+  const gps = useCapturaGps({ aquecer: false });
   async function cadeEu() {
     setLendoGps(true);
     setErroGps('');
     try {
-      setPosicao(await capturarPosicao());
+      setPosicao(await gps.capturar());
     } catch (e) {
       setErroGps((e as Error).message);
     } finally {
@@ -177,6 +180,7 @@ export default function Mapa() {
           }}
         />
         </div>
+        {lendoGps && <ProgressoGps precisao={gps.precisao} usarAgora={gps.usarAgora} />}
         {erroGps && (
           <p className="aviso">
             {erroGps}{' '}

@@ -4,8 +4,9 @@ import { useDados } from '../dados';
 import type { Amostra } from '../tipos';
 import { adicionarPonto, posicionarPonto, removerPonto } from '../coletas';
 import { producaoPonto } from '../calc';
-import { capturarPosicao, dentroDoTalhao, fmtCoord, origemPosicao, ROTULO_ORIGEM, type OrigemPosicao, type Posicao } from '../geo';
+import { dentroDoTalhao, fmtCoord, origemPosicao, ROTULO_ORIGEM, type OrigemPosicao, type Posicao } from '../geo';
 import MapaTalhoes, { type Marcador } from '../MapaTalhoes';
+import { ProgressoGps, useCapturaGps } from '../gps';
 import { codigoAmostra } from '../fluxo';
 import { fmt, fmtData } from '../util';
 import { podeRemoverPonto, usePermissoes } from '../permissoes';
@@ -25,6 +26,7 @@ export default function ColetaPontos() {
   const [lendo, setLendo] = useState(false);
   const [erro, setErro] = useState('');
   const [alvoId, setAlvoId] = useState<string | null>(null);
+  const gps = useCapturaGps();
 
   if (!dados) return null;
   const coleta = dados.coletas.find((c) => c.id === coletaId);
@@ -75,7 +77,7 @@ export default function ColetaPontos() {
     setLendo(true);
     setErro('');
     try {
-      aplicar(await capturarPosicao(), 'gps');
+      aplicar(await gps.capturar(), 'gps');
     } catch (e) {
       setErro((e as Error).message);
     } finally {
@@ -180,6 +182,7 @@ export default function ColetaPontos() {
       )}
 
       <div className="barra-campo">
+        {lendo && <ProgressoGps precisao={gps.precisao} usarAgora={gps.usarAgora} />}
         <button type="button" className="primario botao-grande" onClick={pontoGps} disabled={lendo}>
           {lendo ? 'Lendo GPS…' : <><Icone nome="gps" /> Ponto no meu GPS</>}
         </button>
