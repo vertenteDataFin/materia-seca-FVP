@@ -4,8 +4,8 @@ import { useCelular } from './components';
 import { fmt, fmtData } from './util';
 
 /**
- * Desenho da trincheira em corte: cada dia de enchimento é uma camada (da base ao topo, altura
- * proporcional à massa verde do dia), dividida na largura pelos talhões que entraram naquele dia.
+ * Desenho da trincheira vista de lado, enchendo em rampa da cabeceira para a frente: cada talhão de
+ * cada dia é uma faixa diagonal com área proporcional à massa verde.
  * Cores por capim (um tom por capim, variando a claridade entre os talhões do mesmo capim).
  * Ao lado, a quantidade de cada capim e de cada talhão no silo.
  */
@@ -53,60 +53,83 @@ export default function DiagramaSilo({ s }: { s: RelatorioSilo }) {
   const total = s.camadas.reduce((x, c) => x + c.tMV, 0);
   if (!total) return null;
 
-  // trincheira em corte: fundo mais estreito que a boca (no celular, menos unidades para o texto não ficar miúdo)
-  const [W, H, recuo, fonte] = celular ? [300, 150, 20, 11] : [600, 220, 40, 12];
-  const folga = fonte * 3.6;
-  const forma = `M${recuo},${H} L${W - recuo},${H} L${W},0 L0,0 Z`;
-  const idClip = `clip-silo-${s.silo.replace(/\W/g, '')}`;
-  let y = H;
-  const faixas = s.camadas.map((c) => {
-    const h = (c.tMV / total) * H;
-    y -= h;
-    let x = 0;
-    const partes = c.porTalhao.map((p) => {
-      const w = (p.tMV / c.tMV) * W;
-      const r = { ...p, x, w };
-      x += w;
-      return r;
+  // Trincheira vista de lado, como no simulador: a massa entra da cabeceira para a frente, em rampa.
+  // Cada dia é a faixa diagonal entre a rampa do fim do dia anterior e a do fim do dia; a última rampa
+  // é a face de trabalho. Altura exagerada para ver as camadas.
+  const [w, h, r, fonte] = celular ? [300, 90, 70, 11] : [600, 130, 130, 12];
+  const x0 = 8, topo = fonte + 8, yb = topo + h;
+  const W = x0 + w + 6, Hv = yb + fonte + 8;
+  const areaTotal = (w - r) * h + (r * h) / 2;
+  const alturaEm = (a: number, x: number) => (x <= a ? h : x >= a + r ? 0 : h * (1 - (x - a) / r));
+  const areaAte = (a: number) => {
+    // integral de alturaEm(a, x) para x em [0, w]
+    const plano = Math.max(0, Math.min(a, w)) * h;
+    const u1 = Math.max(0, a), u2 = Math.min(w, a + r);
+    const rampa = u2 > u1 ? h * ((u2 - u1) - ((u2 - a) ** 2 - (u1 - a) ** 2) / (2 * r)) : 0;
+    return plano + rampa;
+  };
+  const frenteDa = (f: number) => {
+    if (f <= 0) return -r;
+    let lo = -r, hi = w - r;
+    for (let k = 0; k < 40; k++) { const m = (lo + hi) / 2; if (areaAte(m) / areaTotal < f) lo = m; else hi = m; }
+    return (lo + hi) / 2;
+  };
+  const xsChave = (...as: number[]) => [...new Set([0, w, ...as.flatMap((a) => [a, a + r])].map((x) => Math.max(0, Math.min(w, x))))].sort((p, q) => p - q);
+  const pt = (x: number, alt: number) => `${(x0 + x).toFixed(1)},${(yb - alt).toFixed(1)}`;
+  /** Polígono entre a rampa a0 (embaixo/atrás) e a rampa a1 (em cima/à frente). */
+  const faixa = (a0: number, a1: number) => {
+    const xs = xsChave(a0, a1);
+    return [...xs.map((x) => pt(x, alturaEm(a1, x))), ...xs.slice().reverse().map((x) => pt(x, alturaEm(a0, x)))].join(' ');
+  };
+  const linhaRampa = (a: number) => xsChave(a).filter((x) => alturaEm(a, x) > 0 || x <= a + r).map((x) => pt(x, alturaEm(a, x))).join(' ');
+
+  // pedaços: dia a dia e, dentro do dia, os talhões na ordem em que as cargas saíram
+  let acum = 0;
+  const pedacos = s.camadas.flatMap((c) => {
+    const ordem = [...new Set(c.lista.map((l) => l.talhao))];
+    const partes = c.porTalhao.slice().sort((p, q) => (ordem.indexOf(p.nome) + 99 * +(ordem.indexOf(p.nome) < 0)) - (ordem.indexOf(q.nome) + 99 * +(ordem.indexOf(q.nome) < 0)));
+    return partes.map((p) => {
+      const a0 = frenteDa(acum / total);
+      acum += p.tMV;
+      return { dia: c.dia, p, a0, a1: frenteDa(acum / total) };
     });
-    return { c, y, h, partes };
   });
-  // datas só onde muda o talhão (início de cada trecho) e no topo, sem encostar uma na outra
-  const chave = (i: number) => faixas[i].c.porTalhao.map((p) => p.talhaoId).sort().join('|');
-  const marcas = faixas
-    .map((f, i) => ({ dia: f.c.dia, y: f.y + f.h, muda: i === 0 || chave(i) !== chave(i - 1) }))
-    .filter((m) => m.muda);
-  const topo = faixas[faixas.length - 1];
-  if (marcas[marcas.length - 1].dia !== topo.c.dia) marcas.push({ dia: topo.c.dia, y: topo.y, muda: true });
-  let ultimo = Infinity;
-  const rotulos = marcas.filter((m) => {
-    if (ultimo - m.y < fonte + 2) return false;
-    ultimo = m.y;
+  // fronteiras onde muda o talhão (linha tracejada) e datas no topo, sem encostar uma na outra
+  const marcas: { dia: string; a: number }[] = [];
+  pedacos.forEach((x, i) => {
+    if (i === 0) marcas.push({ dia: x.dia, a: x.a0 });
+    else if (x.p.talhaoId !== pedacos[i - 1].p.talhaoId) marcas.push({ dia: x.dia, a: x.a0 });
+  });
+  const xTexto = (a: number) => Math.max(0, Math.min(w, a));
+  let ultimoX = -Infinity;
+  const rotulos = marcas.filter((m, i) => {
+    const x = xTexto(m.a);
+    if (i > 0 && x - ultimoX < fonte * 3.2) return false;
+    ultimoX = x;
     return true;
   });
+  const fim = pedacos[pedacos.length - 1];
 
   return (
     <div className="diagrama-silo">
-      <svg viewBox={`-2 -2 ${W + folga + 4} ${H + 4}`} role="img" aria-label={`Enchimento de ${s.silo} por talhão e capim`}>
-        <defs>
-          <clipPath id={idClip}><path d={forma} /></clipPath>
-        </defs>
-        <g clipPath={`url(#${idClip})`}>
-          {faixas.map((f) =>
-            f.partes.map((p) => (
-              <rect key={`${f.c.dia}-${p.talhaoId}`} x={p.x} y={f.y} width={p.w + 0.5} height={f.h + 0.5} fill={cor.get(p.talhaoId) ?? '#999'}>
-                <title>{`${fmtData(f.c.dia)} · ${p.nome} · ${t0(p.tMV)} t`}</title>
-              </rect>
-            )),
-          )}
-          {marcas.filter((m) => m.y > 0.5 && m.y < H - 0.5).map((m) => (
-            <line key={m.dia} x1={0} x2={W} y1={m.y} y2={m.y} stroke="#fff" strokeOpacity={0.8} strokeWidth={1} strokeDasharray="4 3" />
-          ))}
-        </g>
-        <path d={forma} fill="none" stroke="#5b5b5b" strokeWidth={2} />
-        {rotulos.map((m, i) => (
-          <text key={`${m.dia}-${i}`} x={W + 5} y={Math.min(H, Math.max(fonte * 0.8, m.y + fonte * 0.35))} fontSize={fonte} fill="#666">{fmtData(m.dia).slice(0, 5)}</text>
+      <svg viewBox={`0 0 ${W} ${Hv}`} role="img" aria-label={`Enchimento de ${s.silo} por talhão e capim`}>
+        <rect x={x0} y={topo} width={w} height={h} fill="#f3f1ea" />
+        {pedacos.map((x, i) => (
+          <polygon key={i} points={faixa(x.a0, x.a1)} fill={cor.get(x.p.talhaoId) ?? '#999'} stroke={cor.get(x.p.talhaoId) ?? '#999'} strokeWidth={0.6}>
+            <title>{`${fmtData(x.dia)} · ${x.p.nome} · ${t0(x.p.tMV)} t`}</title>
+          </polygon>
         ))}
+        {marcas.slice(1).map((m, i) => (
+          <polyline key={i} points={linhaRampa(m.a)} fill="none" stroke="#fff" strokeOpacity={0.85} strokeWidth={1} strokeDasharray="4 3" />
+        ))}
+        <polyline points={`${x0 + w},${topo} ${x0},${topo}`} fill="none" stroke="#8a8a8a" strokeWidth={1} strokeDasharray="2 3" />
+        <polyline points={`${x0 + w},${yb} ${x0},${yb} ${x0},${topo - 4}`} fill="none" stroke="#5b5b5b" strokeWidth={2.5} />
+        {rotulos.map((m, i) => {
+          const x = x0 + xTexto(m.a);
+          return <text key={i} x={x} y={topo - 5} fontSize={fonte} fill="#666" textAnchor={i === 0 ? 'start' : x > x0 + w - fonte * 2 ? 'end' : 'middle'}>{fmtData(m.dia).slice(0, 5)}</text>;
+        })}
+        <text x={x0} y={Hv - 3} fontSize={fonte} fill="#888">cabeceira</text>
+        <text x={x0 + Math.min(w, fim.a1 + r)} y={Hv - 3} fontSize={fonte} fill="#888" textAnchor="end">{`frente · ${fmtData(fim.dia).slice(0, 5)}`}</text>
       </svg>
       <table className="legenda-silo">
         <tbody>
@@ -128,7 +151,7 @@ export default function DiagramaSilo({ s }: { s: RelatorioSilo }) {
           ))}
         </tbody>
       </table>
-      <small className="mudo nota-diagrama">Camadas por dia, da base ao topo; a altura de cada uma é proporcional à massa verde do dia.</small>
+      <small className="mudo nota-diagrama">Trincheira vista de lado: a massa entra da cabeceira para a frente, em rampa. Cada faixa é proporcional à massa verde que entrou; as datas marcam onde mudou o talhão.</small>
     </div>
   );
 }
