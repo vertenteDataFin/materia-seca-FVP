@@ -454,4 +454,10 @@ button.marca.ativa { outline: 2px solid #e0a100; outline-offset: 1px; }
 .acoes-fechamento { display: flex; gap: 1.2rem; justify-content: flex-end; margin: 0.35rem 0 0.45rem; }
 .acoes-fechamento button.link { text-decoration: underline; font-weight: 600; }
 
-.botoes-relatorio { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+.botoes-relatorio { display: flex; gap: 0.4rem; flex-wrap: wrap; align-items: center; }
+.filtro-talhoes { position: relative; }
+.filtro-talhoes > summary { cursor: pointer; list-style: none; border: 1px solid var(--borda, #d9dfd5); border-radius: 8px; padding: 0.35rem 0.7rem; background: #fff; white-space: nowrap; }
+.filtro-talhoes > summary::after { content: ' ▾'; color: #888; }
+.filtro-talhoes-lista { position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; background: #fff; border: 1px solid var(--borda, #d9dfd5); border-radius: 8px; box-shadow: 0 6px 18px rgba(0,0,0,.12); padding: 0.5rem 0.7rem; min-width: 220px; max-height: 320px; overflow-y: auto; display: flex; flex-direction: column; gap: 0.3rem; }
+.filtro-talhoes-lista label { display: flex; align-items: center; gap: 0.4rem; white-space: nowrap; cursor: pointer; }
+.filtro-talhoes-acoes { display: flex; gap: 0.8rem; padding-bottom: 0.3rem; border-bottom: 1px solid var(--borda, #d9dfd5); }

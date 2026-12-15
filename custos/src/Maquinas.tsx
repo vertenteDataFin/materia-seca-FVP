@@ -45,6 +45,10 @@ export function Maquinas({ dados, usuario }: { dados: DadosCustos; usuario: stri
   const semForma = faturas.reduce((s, f) => s + f.semForma, 0);
   const [gerando, setGerando] = useState<'pdf' | 'xlsx' | null>(null);
   const [erroRel, setErroRel] = useState('');
+  // talhões fora do relatório (o padrão é todos; talhão novo já entra)
+  const [fora, setFora] = useState<Set<string>>(new Set());
+  const doRelatorio = faturas.filter((f) => !fora.has(f.talhao.id));
+  const alternar = (id: string) => setFora((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   async function gerar(fn: () => Promise<void>, tipo: 'pdf' | 'xlsx' = 'pdf') {
     setGerando(tipo);
     setErroRel('');
@@ -62,8 +66,23 @@ export function Maquinas({ dados, usuario }: { dados: DadosCustos; usuario: stri
         <h2>Máquinas · {PRESTADOR_MAQUINAS}</h2>
         {faturas.length > 0 && (
           <div className="botoes-relatorio">
-            <button onClick={() => gerar(() => baixarMaquinasPdf(faturas, tot))} disabled={!!gerando}>{gerando === 'pdf' ? 'Gerando…' : 'PDF'}</button>
-            <button onClick={() => gerar(() => baixarMaquinasXlsx(faturas), 'xlsx')} disabled={!!gerando}>{gerando === 'xlsx' ? 'Gerando…' : 'Excel'}</button>
+            <details className="filtro-talhoes">
+              <summary>Talhões: {fora.size === 0 ? 'todos' : `${doRelatorio.length} de ${faturas.length}`}</summary>
+              <div className="filtro-talhoes-lista">
+                <div className="filtro-talhoes-acoes">
+                  <button type="button" className="link" onClick={() => setFora(new Set())}>todos</button>
+                  <button type="button" className="link" onClick={() => setFora(new Set(faturas.map((f) => f.talhao.id)))}>nenhum</button>
+                </div>
+                {faturas.map((f) => (
+                  <label key={f.talhao.id}>
+                    <input type="checkbox" checked={!fora.has(f.talhao.id)} onChange={() => alternar(f.talhao.id)} />
+                    {f.talhao.nome}
+                  </label>
+                ))}
+              </div>
+            </details>
+            <button onClick={() => gerar(() => baixarMaquinasPdf(doRelatorio, totaisMaquinas(doRelatorio)))} disabled={!!gerando || !doRelatorio.length}>{gerando === 'pdf' ? 'Gerando…' : 'PDF'}</button>
+            <button onClick={() => gerar(() => baixarMaquinasXlsx(doRelatorio), 'xlsx')} disabled={!!gerando || !doRelatorio.length}>{gerando === 'xlsx' ? 'Gerando…' : 'Excel'}</button>
           </div>
         )}
       </div>
