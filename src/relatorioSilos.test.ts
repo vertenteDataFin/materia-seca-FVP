@@ -72,7 +72,7 @@ describe('relatório de formação dos silos', () => {
       CONFIG_FDN_PADRAO,
     );
     const c = r2.silos[0].camadas[0];
-    expect(c.porTalhao).toEqual([{ nome: 'Talhão 1 - PD', cargas: 1, tMV: 30 }, { nome: 'Talhão 2 - PD', cargas: 1, tMV: 10 }]);
+    expect(c.porTalhao).toEqual([{ talhaoId: 'a', nome: 'Talhão 1 - PD', cargas: 1, tMV: 30 }, { talhaoId: 'b', nome: 'Talhão 2 - PD', cargas: 1, tMV: 10 }]);
     expect(c.alertas[0]).toBe('mistura de 2 talhões no dia');
     expect(r2.silos[0].alertas.some((a) => a.startsWith('Mistura de talhões na mesma camada em 1 dia(s): 01/12 (Talhão 1 - PD 30 t, Talhão 2 - PD 10 t)'))).toBe(true);
   });
