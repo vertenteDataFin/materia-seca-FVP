@@ -14,6 +14,7 @@ import {
   type FormaDia,
 } from '../../src/custoMaquinas';
 import { fmt, fmtData, hoje } from '../../src/util';
+import { baixarMaquinasPdf, baixarMaquinasXlsx } from './relatorioMaquinas';
 import { salvarFaturaPaga, salvarFormasColher, salvarPctColhedora, salvarTratorDia, type DadosCustos } from './dados';
 
 const real = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -42,9 +43,31 @@ export function Maquinas({ dados, usuario }: { dados: DadosCustos; usuario: stri
   const tot = totaisMaquinas(faturas);
   const [aberto, setAberto] = useState<string | null>(null);
   const semForma = faturas.reduce((s, f) => s + f.semForma, 0);
+  const [gerando, setGerando] = useState<'pdf' | 'xlsx' | null>(null);
+  const [erroRel, setErroRel] = useState('');
+  async function gerar(fn: () => Promise<void>, tipo: 'pdf' | 'xlsx' = 'pdf') {
+    setGerando(tipo);
+    setErroRel('');
+    try {
+      await fn();
+    } catch (err) {
+      setErroRel(`Não foi possível gerar o relatório: ${(err as Error).message}`);
+    } finally {
+      setGerando(null);
+    }
+  }
   return (
     <section className="cartao maquinas">
-      <div className="cabecalho"><h2>Máquinas · {PRESTADOR_MAQUINAS}</h2></div>
+      <div className="cabecalho">
+        <h2>Máquinas · {PRESTADOR_MAQUINAS}</h2>
+        {faturas.length > 0 && (
+          <div className="botoes-relatorio">
+            <button onClick={() => gerar(() => baixarMaquinasPdf(faturas, tot))} disabled={!!gerando}>{gerando === 'pdf' ? 'Gerando…' : 'PDF'}</button>
+            <button onClick={() => gerar(() => baixarMaquinasXlsx(faturas), 'xlsx')} disabled={!!gerando}>{gerando === 'xlsx' ? 'Gerando…' : 'Excel'}</button>
+          </div>
+        )}
+      </div>
+      {erroRel && <p className="erro">{erroRel}</p>}
       <p className="dica longa">
         Por hectare colhido, conforme a forma de colher de cada dia:{' '}
         {FORMAS_COLHER.map((x, i) => <Fragment key={x.forma}>{i ? '; ' : ''}<strong>{x.rotulo.toLowerCase()}</strong> {real(x.porHa)}/ha</Fragment>)}; mais a

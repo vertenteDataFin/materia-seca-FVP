@@ -454,3 +454,4 @@ button.marca.ativa { outline: 2px solid #e0a100; outline-offset: 1px; }
 .acoes-fechamento { display: flex; gap: 1.2rem; justify-content: flex-end; margin: 0.35rem 0 0.45rem; }
 .acoes-fechamento button.link { text-decoration: underline; font-weight: 600; }
 
+.botoes-relatorio { display: flex; gap: 0.4rem; flex-wrap: wrap; }
