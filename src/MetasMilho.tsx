@@ -1,5 +1,6 @@
 import { METAS_MILHO, MS_MILHO,situacaoMSMilho, TEXTO_SITUACAO_MS_MILHO, type GranulometriaMilho } from './milhoReidratado';
 import { fmt } from './util';
+import { useCelular } from './components';
 
 /** Meta que cobre só esta peneira (6 mm); nas outras a meta é da soma, mostrada em MetasMilho. */
 function metaSo(i: number) {
@@ -76,15 +77,33 @@ export function ListaMetasMilho({ g, ms, comResultado = false }: { g?: Granulome
   );
 }
 
-/** Legenda das metas do milho reidratado. */
+/** Legenda das metas do milho reidratado: no celular em lista; no PC transposta (uma coluna por medida). */
 export function LegendaMilho() {
+  const celular = useCelular();
   return (
-    <div className="legenda-milho-lista">
+    <div className={celular ? 'legenda-milho-lista' : 'legenda-milho-tabela'}>
       <div className="legenda-milho-cab">
         <strong>Metas</strong>
         <small className="mudo"><span className="penn-ok">verde</span> dentro · <span className="penn-fora">vermelho</span> fora</small>
       </div>
-      <ListaMetasMilho />
+      {celular ? (
+        <ListaMetasMilho />
+      ) : (
+        <table>
+          <thead>
+            <tr>
+              <th>MS</th>
+              {METAS_MILHO.map((m) => <th key={m.chave}>{m.rotulo}</th>)}
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>{MS_MILHO.meta} a {MS_MILHO.max}%</td>
+              {METAS_MILHO.map((m) => <td key={m.chave}>{m.texto}</td>)}
+            </tr>
+          </tbody>
+        </table>
+      )}
     </div>
   );
 }
