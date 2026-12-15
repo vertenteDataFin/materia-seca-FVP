@@ -40,7 +40,7 @@ export interface CamadaSilo {
   tMVacumulado: number;
   talhoes: string[];
   /** Toneladas de cada talhão no dia (mais de um = mistura na camada). */
-  porTalhao: { nome: string; cargas: number; tMV: number }[];
+  porTalhao: { talhaoId: string; nome: string; cargas: number; tMV: number }[];
   /** Cargas do dia, na ordem de saída, para conferir talhão e silo com o relatório da balança. */
   lista: { saidaEm: string; romaneio: string; placa: string; talhao: string; tMV: number; msPct: number | null }[];
   /** MS do dia: média das cargas ponderada pelo peso (só as que têm MS). */
@@ -216,7 +216,7 @@ export function relatorioSilos(
       if (!doDia.length) alertas.push('sem amostra de caminhão');
       const nomeT = (id: string) => talhoes.get(id)?.nome ?? 'talhão removido';
       const porTalhaoDia = [...new Set(ls.map((l) => l.c.talhaoId))]
-        .map((id) => { const x = ls.filter((l) => l.c.talhaoId === id); return { nome: nomeT(id), cargas: x.length, tMV: x.reduce((s, l) => s + l.t, 0) }; })
+        .map((id) => { const x = ls.filter((l) => l.c.talhaoId === id); return { talhaoId: id, nome: nomeT(id), cargas: x.length, tMV: x.reduce((s, l) => s + l.t, 0) }; })
         .sort((a, b) => b.tMV - a.tMV);
       if (porTalhaoDia.length > 1) alertas.unshift(`mistura de ${porTalhaoDia.length} talhões no dia`);
       return {

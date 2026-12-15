@@ -4,6 +4,7 @@ import { useDados } from '../dados';
 import { useParametros } from '../parametros';
 import { rotuloPeFdn, useConfigFdn } from '../fdn';
 import { ListaIndicadores } from '../components';
+import DiagramaSilo from '../DiagramaSilo';
 import { FAIXAS_IDEAIS_PENN, PENEIRAS, classePenn } from '../amostragemColheita';
 import { MS_MILHO } from '../milhoReidratado';
 import { relatorioSilos, type RelatorioSilo } from '../relatorioSilos';
@@ -106,6 +107,7 @@ function CartaoSilo({ s, aberto, alternar, resumo, rotulo, gerando, pdf }: {
           ]}
         />
       )}
+      {s.camadas.length > 0 && <DiagramaSilo s={s} />}
       {s.alertas.length > 0 ? (
         <ul className="alertas-silo">{s.alertas.map((a) => <li key={a}>{a}</li>)}</ul>
       ) : (
