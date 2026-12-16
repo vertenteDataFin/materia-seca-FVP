@@ -1,4 +1,4 @@
-import { porTalhao, valorEmAberto, type CargaExtrato, type Extrato, type FechamentoConta } from '../../src/extratoFrete';
+import { porTalhao, textoInteirar, valorEmAberto, type CargaExtrato, type Extrato, type FechamentoConta, type Inteirar, type LinhaConta } from '../../src/extratoFrete';
 import { fmtData, hoje } from '../../src/util';
 import type { DadosBancariosMotorista } from './dados';
 
@@ -29,34 +29,6 @@ function texto(ctx: Ctx, t: string, x: number, y: number, tam: number, cor: stri
   const alt = tam * 1.35;
   linhas.forEach((l, i) => ctx.fillText(l, x, y + i * alt));
   return linhas.length * alt;
-}
-
-/** Explicação do erro de cálculo num quadro (como foi, como deveria ser, a diferença e de onde vem). */
-function quadroExplicacao(ctx: Ctx, linhas: string[], x: number, y: number, largura: number): number {
-  const pad = 22;
-  const estilo = (t: string): [number, number, string] =>
-    /^[A-ZÇÃÉ ]{6,}/.test(t) ? [19, 700, '#8a5a00'] : t.startsWith('=') ? [21, 700, COR.texto] : [21, 400, COR.texto];
-  const alturas = linhas.map((t) => {
-    if (!t) return 10;
-    const [tam, peso] = estilo(t);
-    fonte(ctx, tam, peso);
-    return quebrar(ctx, t, largura - 2 * pad).length * tam * 1.35;
-  });
-  const titulo = 34;
-  const total = titulo + alturas.reduce((s, h) => s + h, 0) + 2 * pad;
-  retangulo(ctx, x, y, largura, total, 12, '#fffaf3', '#efd9b8');
-  ctx.fillStyle = '#d98b2b';
-  ctx.fillRect(x, y + 6, 6, total - 12);
-  texto(ctx, 'Explicação do erro de cálculo', x + pad, y + pad + 22, 23, COR.vermelho, 700);
-  let yy = y + pad + titulo + 20;
-  linhas.forEach((t, i) => {
-    if (t) {
-      const [tam, peso, cor] = estilo(t);
-      texto(ctx, t, x + pad + (t.startsWith('•') ? 12 : 0), yy, tam, cor, peso, 'left', largura - 2 * pad - (t.startsWith('•') ? 12 : 0));
-    }
-    yy += alturas[i];
-  });
-  return total;
 }
 
 function quebrar(ctx: Ctx, t: string, largura: number): string[] {
@@ -159,8 +131,8 @@ function desenhar(ctx: Ctx, e: Extrato, banco: Partial<DadosBancariosMotorista>)
   y += 30;
   if (e.ajusteNota) {
     linha('Valor a pagar (calculado)', real(e.aPagar));
-    if (e.ajusteNota > 0) linha('(+) Acréscimo: diferença no valor da nota (erro de cálculo)', `+ ${real(e.ajusteNota)}`, COR.azul);
-    else linha('(−) Desconto: diferença no valor da nota (erro de cálculo)', `− ${real(-e.ajusteNota)}`, COR.vermelho);
+    if (e.ajusteNota > 0) linha('(+) Acréscimo: ajuste no valor da nota', `+ ${real(e.ajusteNota)}`, COR.azul);
+    else linha('(−) Desconto: ajuste no valor da nota', `− ${real(-e.ajusteNota)}`, COR.vermelho);
     ctx.fillStyle = COR.texto;
     ctx.fillRect(M, y - 10, interno, 3);
     y += 30;
@@ -361,15 +333,15 @@ function desenharConta(ctx: Ctx, f: FechamentoConta, caminhao: string, valorNota
   ctx.fillStyle = COR.borda;
   ctx.fillRect(M, y - 34, interno, 2);
   if (!f.movimentos.length) linha('Sem movimentação no período.', '', COR.mudo);
-  for (const l of f.movimentos) {
-    const valor = l.credito ? `+ ${real(l.credito)}` : `− ${real(l.debito)}`;
-    const cor = l.credito ? COR.texto : l.tipo === 'pagamento' ? COR.texto : COR.vermelho;
+  for (const l0 of f.movimentos) {
+    const l = { ...l0, ...linhaParaImagem(l0, f) };
+    const valor = l.credito ? `+ ${real(l.credito)}` : l.debito ? `− ${real(l.debito)}` : '';
+    const cor = l.credito ? COR.texto : l.tipo === 'pagamento' || !l.debito ? COR.texto : COR.vermelho;
     texto(ctx, fmtData(l.data).slice(0, 5), M, y, 24, COR.mudo, 600);
     const h = texto(ctx, l.descricao, M + 96, y, 26, cor, l.tipo === 'pagamento' ? 700 : 400, 'left', interno - 350);
     texto(ctx, valor, cValor, y, 26, l.credito ? COR.verde : COR.vermelho, 600, 'right');
     y += h;
     if (l.detalhe) y += texto(ctx, l.detalhe, M + 96, y - 2, 20, COR.mudo, 400, 'left', interno - 350);
-    if (l.explicacao?.length) y += 6 + quadroExplicacao(ctx, l.explicacao, M + 96, y + 6, interno - 96) + 10;
     y += 14;
   }
   ctx.fillStyle = COR.borda;
@@ -377,13 +349,15 @@ function desenharConta(ctx: Ctx, f: FechamentoConta, caminhao: string, valorNota
   y += 30;
   linha(`Saldo em ${fmtData(f.ate)}`, sinal(f.saldo), COR.texto, 700);
   for (const p of f.abertos) {
+    const int = f.inteiradas?.[p.id];
     linha(
-      `(−) Nota já emitida, ainda não paga: cargas de ${fmtData(p.periodo.de).slice(0, 5)} a ${fmtData(p.periodo.ate).slice(0, 5)}${p.notaFiscal?.numero ? ` · nota ${p.notaFiscal.numero}` : ''}${f.inteiradas?.[p.id] ? ` (sem os ${real(f.inteiradas[p.id].coberto)} que pagam cargas seguintes)` : ''}`,
-      `− ${real(valorEmAberto(p, f.inteiradas?.[p.id]))}`,
+      `(−) Nota já emitida, ainda não paga: cargas de ${fmtData(p.periodo.de).slice(0, 5)} a ${fmtData(p.periodo.ate).slice(0, 5)}${p.notaFiscal?.numero ? ` · nota ${p.notaFiscal.numero}` : ''}`,
+      `− ${real(valorEmAberto(p, int))}`,
       COR.mudo,
+      400,
+      28,
+      int ? `também contempla as cargas: ${cargasContempladas(int)} (já descontadas do frete delas acima)` : undefined,
     );
-    const ex = f.explicacoes?.[p.id];
-    if (ex?.length) y += quadroExplicacao(ctx, ex, M + 40, y - 10, interno - 40) + 14;
   }
   const ajuste = Math.round((valorNota - f.valorNota) * 100) / 100;
   if (Math.abs(ajuste) >= 0.01) linha(ajuste > 0 ? '(+) Ajuste no valor da nota' : '(−) Ajuste no valor da nota', ajuste > 0 ? `+ ${real(ajuste)}` : `− ${real(-ajuste)}`, ajuste > 0 ? COR.azul : COR.vermelho);
@@ -406,6 +380,32 @@ function desenharConta(ctx: Ctx, f: FechamentoConta, caminhao: string, valorNota
 }
 
 const sinal = (v: number) => (v < 0 ? `− ${real(-v)}` : real(v));
+
+/** Cargas que entraram numa nota anterior, por dia: "01/12: 2 cargas (20,60 t) = R$ 280,00; ...". */
+function cargasContempladas(i: Inteirar): string {
+  return textoInteirar(i).map((s) => s.replace(/^• /, '')).join('; ');
+}
+
+/**
+ * Na imagem que vai ao motorista não se fala do erro de cálculo da nota anterior: só quais cargas foram
+ * contempladas nela (e saíram do frete do dia).
+ */
+export function linhaParaImagem(l: LinhaConta, f: FechamentoConta): Partial<LinhaConta> {
+  if (l.tipo === 'frete' && l.detalhe)
+    return { detalhe: l.detalhe.replace(/ já pagos na nota (.*?) para inteirar o valor dela/, ' já contemplados na nota $1 do fechamento anterior') };
+  if (l.tipo === 'ajuste') {
+    const int = l.pagamentoId ? f.inteiradas?.[l.pagamentoId] : undefined;
+    const ref = l.detalhe?.match(/cargas de \d\d\/\d\d a \d\d\/\d\d/)?.[0];
+    const nota = int?.pagamento.notaFiscal?.numero;
+    if (int)
+      return {
+        descricao: `Cargas contempladas na nota do fechamento anterior${ref ? ` (${ref})` : ''}${nota ? ` · nota ${nota}` : ''}`,
+        detalhe: `${cargasContempladas(int)}${int.falta >= 0.01 ? `; a nota também contempla ${real(int.falta)} das próximas cargas` : ''}`,
+      };
+    return { descricao: `Ajuste no valor da nota anterior${ref ? ` (${ref})` : ''}`, detalhe: undefined };
+  }
+  return {};
+}
 function anterior(data: string): string {
   const dt = new Date(`${data}T12:00:00`);
   dt.setDate(dt.getDate() - 1);
