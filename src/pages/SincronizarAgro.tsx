@@ -27,6 +27,8 @@ export default function SincronizarAgro({ arquivos, aoFechar }: { arquivos: File
   const [nomes, setNomes] = useState<string[]>([]);
   const [linhas, setLinhas] = useState<LinhaAgro[] | null>(null);
   const [origens, setOrigens] = useState<Record<string, string>>({});
+  // talhão do Agro dividido por data (ex.: PD - TALHAO 18 até 01/12 no 18A, a partir de 14/12 no 18A-4)
+  const [divisoes, setDivisoes] = useState<Record<string, { aPartir: string; talhaoId: string }>>({});
   const [erro, setErro] = useState('');
   const [lendo, setLendo] = useState(false);
   const [feito, setFeito] = useState('');
@@ -37,7 +39,11 @@ export default function SincronizarAgro({ arquivos, aoFechar }: { arquivos: File
     const t = talhoes.find((x) => x.id === id);
     return t ? nomeComSigla(t.nome, t.fazenda) : 'talhão removido';
   };
-  const plano = linhas ? planoAgro(linhas, dados.cargas, (l) => origens[l.talhaoAgro] || undefined) : null;
+  const talhaoDe = (l: LinhaAgro): string | undefined => {
+    const d = divisoes[l.talhaoAgro];
+    return (d && l.dia >= d.aPartir ? d.talhaoId : origens[l.talhaoAgro]) || undefined;
+  };
+  const plano = linhas ? planoAgro(linhas, dados.cargas, talhaoDe) : null;
 
   async function ler(fs: File[]) {
     setErro('');
@@ -62,6 +68,7 @@ export default function SincronizarAgro({ arquivos, aoFechar }: { arquivos: File
       const inicial: Record<string, string> = {};
       for (const l of unicas) if (!(l.talhaoAgro in inicial)) inicial[l.talhaoAgro] = sugerirTalhao(l.textoTalhao, talhoes)?.talhaoId ?? NAO;
       setOrigens(inicial);
+      setDivisoes({});
     } catch (e) {
       setLinhas(null);
       setErro(`Não foi possível ler: ${(e as Error).message}`);
@@ -86,7 +93,7 @@ export default function SincronizarAgro({ arquivos, aoFechar }: { arquivos: File
       const v = veiculoDaCarga(dados!.veiculos, l.placa, '');
       const motorista = (v && motoristaNaData(v, l.pesadoEm)) || l.motoristaRelatorio;
       return {
-        talhaoId: origens[l.talhaoAgro],
+        talhaoId: talhaoDe(l)!,
         saidaEm: l.pesadoEm,
         placa: v ? normalizarPlaca(v.placa) : l.placa,
         ...(motorista ? { motorista } : {}),
@@ -122,7 +129,7 @@ export default function SincronizarAgro({ arquivos, aoFechar }: { arquivos: File
       const kg = k?.campos.pesoBrutoKg != null ? k.campos.pesoBrutoKg - (k.campos.taraKg ?? 0) : liquidoKg(c)!;
       const x = g(id); x.depois += kg / 1000; x.nDepois++;
     }
-    for (const l of plano.incluir) { const x = g(origens[l.talhaoAgro]); x.depois += (l.totalKg - l.taraKg) / 1000; x.nDepois++; }
+    for (const l of plano.incluir) { const x = g(talhaoDe(l)!); x.depois += (l.totalKg - l.taraKg) / 1000; x.nDepois++; }
     return [...m.entries()].map(([id, x]) => ({ id, ...x })).sort((a, b) => nomeTalhao(a.id).localeCompare(nomeTalhao(b.id), 'pt-BR', { numeric: true }));
   })();
   // Possível pesagem repetida: mesmo caminhão, dia, peso cheio e tara de outro romaneio (o Agro 1 manda; só avisa)
@@ -168,18 +175,52 @@ export default function SincronizarAgro({ arquivos, aoFechar }: { arquivos: File
           <div className="origens">
             <h3>Talhão do Agro 1 → talhão do app</h3>
             {origensLista.map((o) => {
-              const n = linhas.filter((l) => l.talhaoAgro === o).length;
+              const ls = linhas.filter((l) => l.talhaoAgro === o);
+              const d = divisoes[o];
+              const diasO = [...new Set(ls.map((l) => l.dia))].sort();
+              const opcoes = talhoes.map((t) => <option key={t.id} value={t.id}>{nomeComSigla(t.nome, t.fazenda)}</option>);
+              const nAte = d ? ls.filter((l) => l.dia < d.aPartir).length : ls.length;
+              const nDepois = ls.length - nAte;
+              const ultimoAntes = d ? diasO.filter((x) => x < d.aPartir).at(-1) : undefined;
+              const cargas = (n: number) => `${n} carga${n === 1 ? '' : 's'}`;
               return (
-                <label key={o} className="origem">
-                  <span><code className="codigo">{o}</code> <small className="mudo">({n} carga{n === 1 ? '' : 's'})</small></span>
-                  <select value={origens[o] ?? NAO} onChange={(e) => setOrigens({ ...origens, [o]: e.target.value })}>
-                    <option value={NAO}>— não está no app —</option>
-                    {talhoes.map((t) => <option key={t.id} value={t.id}>{nomeComSigla(t.nome, t.fazenda)}</option>)}
-                  </select>
-                </label>
+                <div key={o} className="origem-agro">
+                  <label className="origem">
+                    <span>
+                      <code className="codigo">{o}</code>{' '}
+                      <small className="mudo">({d ? `${cargas(nAte)}, até ${ultimoAntes ? fmtData(ultimoAntes) : '—'}` : cargas(ls.length)})</small>
+                    </span>
+                    <select value={origens[o] ?? NAO} onChange={(e) => setOrigens({ ...origens, [o]: e.target.value })}>
+                      <option value={NAO}>— não está no app —</option>
+                      {opcoes}
+                    </select>
+                  </label>
+                  {d ? (
+                    <label className="origem divisao-agro">
+                      <span>
+                        a partir de{' '}
+                        <select value={d.aPartir} onChange={(e) => setDivisoes({ ...divisoes, [o]: { ...d, aPartir: e.target.value } })}>
+                          {diasO.slice(1).map((x) => <option key={x} value={x}>{fmtData(x)}</option>)}
+                        </select>{' '}
+                        <small className="mudo">({cargas(nDepois)})</small>{' '}
+                        <button type="button" className="link" onClick={() => { const r = { ...divisoes }; delete r[o]; setDivisoes(r); }}>tirar divisão</button>
+                      </span>
+                      <select value={d.talhaoId} onChange={(e) => setDivisoes({ ...divisoes, [o]: { ...d, talhaoId: e.target.value } })}>
+                        <option value={NAO}>— escolha o talhão —</option>
+                        {opcoes}
+                      </select>
+                    </label>
+                  ) : (
+                    diasO.length > 1 && (
+                      <button type="button" className="link" onClick={() => setDivisoes({ ...divisoes, [o]: { aPartir: diaDepoisDoIntervalo(diasO), talhaoId: NAO } })}>
+                        dividir por data (parte das cargas em outro talhão)
+                      </button>
+                    )
+                  )}
+                </div>
               );
             })}
-            {origensLista.some((o) => !origens[o]) && (
+            {origensLista.some((o) => !origens[o] || (divisoes[o] && !divisoes[o].talhaoId)) && (
               <p className="dica">Talhão que não está no app: cadastre-o em Talhões e escolha o arquivo de novo, ou as cargas dele ficam de fora.</p>
             )}
           </div>
@@ -251,7 +292,7 @@ export default function SincronizarAgro({ arquivos, aoFechar }: { arquivos: File
                   </td>
                   <td>{fmtSaida(l.pesadoEm)}</td>
                   <td>{l.placa || '—'}</td>
-                  <td>{nomeTalhao(origens[l.talhaoAgro])}</td>
+                  <td>{nomeTalhao(talhaoDe(l)!)}</td>
                   <td className="n">{fmt((l.totalKg - l.taraKg) / 1000, 2)}</td>
                 </tr>
               ))}
@@ -267,6 +308,14 @@ export default function SincronizarAgro({ arquivos, aoFechar }: { arquivos: File
       )}
     </div>
   );
+}
+
+/** Dia que começa depois do maior intervalo sem carga (ex.: 28/11 a 01/12 e depois 14/12 → 14/12): sugestão para dividir. */
+function diaDepoisDoIntervalo(dias: string[]): string {
+  const ms = (d: string) => Date.parse(`${d}T12:00:00Z`);
+  let i = 1;
+  for (let k = 2; k < dias.length; k++) if (ms(dias[k]) - ms(dias[k - 1]) > ms(dias[i]) - ms(dias[i - 1])) i = k;
+  return dias[i];
 }
 
 /** Lista recolhível; abre sozinha quando é curta. */

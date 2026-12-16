@@ -1498,3 +1498,7 @@ tr.arrastavel > td, tr.arrastavel > th { touch-action: pan-y; }
 
 .legenda-milho-tabela { margin: 0.4rem 0 0.8rem; }
 .legenda-milho-tabela td { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.importar-balanca .origem-agro { display: grid; gap: 0.3rem; justify-items: start; }
+.importar-balanca .origem-agro > label.origem { width: 100%; }
+.importar-balanca .divisao-agro { padding-left: 1rem; border-left: 3px solid var(--verde); }
+.importar-balanca .divisao-agro select:first-of-type { width: auto; display: inline-block; }
