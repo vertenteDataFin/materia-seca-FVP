@@ -4,8 +4,8 @@ import type { DadosBancariosMotorista } from './dados';
 
 /**
  * Imagem (PNG) do extrato de frete de um motorista, para mandar a ele (WhatsApp) emitir a nota fiscal no
- * valor a pagar: resumo por talhão, a conta (frete − diesel − descontos), o motivo de cada desconto e os
- * dados bancários para o pagamento.
+ * valor a pagar: resumo por talhão, a conta (frete − diesel − descontos) e o motivo de cada desconto
+ * (sem os dados bancários).
  */
 const LARGURA = 1080;
 const M = 56;
@@ -59,7 +59,7 @@ function retangulo(ctx: Ctx, x: number, y: number, w: number, h: number, r: numb
   }
 }
 
-function desenhar(ctx: Ctx, e: Extrato, banco: Partial<DadosBancariosMotorista>): number {
+function desenhar(ctx: Ctx, e: Extrato): number {
   const interno = LARGURA - 2 * M;
   ctx.fillStyle = COR.fundo;
   ctx.fillRect(0, 0, LARGURA, ctx.canvas.height);
@@ -155,7 +155,7 @@ function desenhar(ctx: Ctx, e: Extrato, banco: Partial<DadosBancariosMotorista>)
     }
   }
 
-  y = desenharBanco(ctx, banco, y);
+  y += 16;
   y += texto(
     ctx,
     e.aPagar > 0 ? `Emitir a nota fiscal no valor de ${real(e.aPagar)}.` : 'Sem valor a pagar neste período (o frete foi todo descontado): não é preciso emitir nota fiscal.',
@@ -168,45 +168,17 @@ function desenhar(ctx: Ctx, e: Extrato, banco: Partial<DadosBancariosMotorista>)
   return y + 30;
 }
 
-/** Quadro dos dados bancários; devolve o y depois dele. */
-function desenharBanco(ctx: Ctx, banco: Partial<DadosBancariosMotorista>, y: number): number {
-  const interno = LARGURA - 2 * M;
-  y += 16;
-  const campos: [string, string | undefined][] = [
-    ['Titular da conta', banco.nomeConta],
-    ['Banco', banco.banco],
-    ['Agência', banco.agencia],
-    ['Conta', banco.conta],
-    ['PIX', banco.pix],
-  ];
-  const preenchidos = campos.filter(([, v]) => v);
-  const altBanco = 70 + Math.max(1, Math.ceil(preenchidos.length / 2)) * 74;
-  retangulo(ctx, M, y, interno, altBanco, 18, '#f7f9f5', COR.borda);
-  texto(ctx, 'Dados bancários para o pagamento', M + 28, y + 46, 28, COR.texto, 700);
-  if (!preenchidos.length) {
-    texto(ctx, 'Dados bancários não cadastrados.', M + 28, y + 100, 26, COR.vermelho);
-  } else {
-    preenchidos.forEach(([rotulo, valor], i) => {
-      const x = M + 28 + (i % 2) * (interno / 2);
-      const yy = y + 96 + Math.floor(i / 2) * 74;
-      texto(ctx, rotulo, x, yy, 21, COR.mudo, 600);
-      texto(ctx, valor ?? '', x, yy + 32, 27, COR.texto, 600, 'left', interno / 2 - 40);
-    });
-  }
-  return y + altBanco + 34;
-}
-
-
 /** Gera o PNG do extrato (desenha uma vez para medir a altura e de novo no tamanho certo). */
-export async function gerarImagemExtrato(e: Extrato, banco: Partial<DadosBancariosMotorista>): Promise<Blob> {
+/** banco: não vai mais na imagem (mantido para não mudar quem chama). */
+export async function gerarImagemExtrato(e: Extrato, _banco?: Partial<DadosBancariosMotorista>): Promise<Blob> {
   const rascunho = document.createElement('canvas');
   rascunho.width = LARGURA;
   rascunho.height = 6000;
-  const altura = Math.ceil(desenhar(rascunho.getContext('2d')!, e, banco));
+  const altura = Math.ceil(desenhar(rascunho.getContext('2d')!, e));
   const canvas = document.createElement('canvas');
   canvas.width = LARGURA;
   canvas.height = altura;
-  desenhar(canvas.getContext('2d')!, e, banco);
+  desenhar(canvas.getContext('2d')!, e);
   return new Promise((ok, falha) => canvas.toBlob((b) => (b ? ok(b) : falha(new Error('Não foi possível gerar a imagem.'))), 'image/png'));
 }
 
@@ -299,7 +271,7 @@ export function mensagemFechamento(a: { caminhao: string; titular: string; f: Fe
  * Imagem do extrato da conta corrente (o que vai ao motorista no fechamento): saldo anterior, a movimentação
  * desde o último fechamento, as notas já emitidas e ainda não pagas, e o valor desta nota.
  */
-function desenharConta(ctx: Ctx, f: FechamentoConta, caminhao: string, valorNota: number, banco: Partial<DadosBancariosMotorista>): number {
+function desenharConta(ctx: Ctx, f: FechamentoConta, caminhao: string, valorNota: number): number {
   const interno = LARGURA - 2 * M;
   ctx.fillStyle = COR.fundo;
   ctx.fillRect(0, 0, LARGURA, ctx.canvas.height);
@@ -366,7 +338,7 @@ function desenharConta(ctx: Ctx, f: FechamentoConta, caminhao: string, valorNota
   y += 30;
   linha('Valor da nota', real(valorNota), COR.texto, 800, 36);
 
-  y = desenharBanco(ctx, banco, y);
+  y += 16;
   y += texto(
     ctx,
     valorNota > 0 ? `Emitir a nota fiscal no valor de ${real(valorNota)}.` : 'Sem valor a pagar agora: não é preciso emitir nota fiscal (o saldo passa para o próximo fechamento).',
@@ -412,14 +384,14 @@ function anterior(data: string): string {
   return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
 }
 
-export async function gerarImagemConta(f: FechamentoConta, caminhao: string, valorNota: number, banco: Partial<DadosBancariosMotorista>): Promise<Blob> {
+export async function gerarImagemConta(f: FechamentoConta, caminhao: string, valorNota: number, _banco?: Partial<DadosBancariosMotorista>): Promise<Blob> {
   const rascunho = document.createElement('canvas');
   rascunho.width = LARGURA;
   rascunho.height = 9000;
-  const altura = Math.ceil(desenharConta(rascunho.getContext('2d')!, f, caminhao, valorNota, banco));
+  const altura = Math.ceil(desenharConta(rascunho.getContext('2d')!, f, caminhao, valorNota));
   const canvas = document.createElement('canvas');
   canvas.width = LARGURA;
   canvas.height = altura;
-  desenharConta(canvas.getContext('2d')!, f, caminhao, valorNota, banco);
+  desenharConta(canvas.getContext('2d')!, f, caminhao, valorNota);
   return new Promise((ok, falha) => canvas.toBlob((b) => (b ? ok(b) : falha(new Error('Não foi possível gerar a imagem.'))), 'image/png'));
 }
