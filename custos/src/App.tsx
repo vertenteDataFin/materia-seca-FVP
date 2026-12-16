@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
 import { onAuthStateChanged, signInWithEmailAndPassword, signOut, type User } from 'firebase/auth';
 import { obterFirebase } from '../../src/firebase';
 import { ehGestorPagamento } from '../../src/firebaseConfig';
@@ -57,6 +57,44 @@ const real = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', curre
 function numeroCaminhao(dados: DadosCustos, placas: string[]): number {
   const ns = placas.map((p) => dados.veiculos.find((v) => normalizarPlaca(v.placa) === normalizarPlaca(p))?.numero).filter((n): n is number => n != null);
   return ns.length ? Math.min(...ns) : Number.MAX_SAFE_INTEGER;
+}
+/** Ordem das listas de motoristas: a mesma em todas as páginas e guardada no aparelho. */
+type Ordem = 'caminhao' | 'nome';
+const CHAVE_ORDEM = 'custos.ordemMotoristas';
+const ouvintesOrdem = new Set<() => void>();
+function lerOrdem(): Ordem {
+  try {
+    return localStorage.getItem(CHAVE_ORDEM) === 'nome' ? 'nome' : 'caminhao';
+  } catch {
+    return 'caminhao';
+  }
+}
+function gravarOrdem(o: Ordem) {
+  try {
+    localStorage.setItem(CHAVE_ORDEM, o);
+  } catch { /* sem armazenamento: vale só nesta sessão */ }
+  ouvintesOrdem.forEach((f) => f());
+}
+function useOrdem(): Ordem {
+  return useSyncExternalStore((f) => { ouvintesOrdem.add(f); return () => ouvintesOrdem.delete(f); }, lerOrdem, () => 'caminhao' as Ordem);
+}
+function SeletorOrdem() {
+  const ordem = useOrdem();
+  return (
+    <label className="seletor-ordem">
+      Ordenar por
+      <select value={ordem} onChange={(e) => gravarOrdem(e.target.value as Ordem)}>
+        <option value="caminhao">nº do caminhão</option>
+        <option value="nome">nome do motorista</option>
+      </select>
+    </label>
+  );
+}
+/** Compara dois motoristas pela ordem escolhida (o outro critério desempata). */
+function compararMotoristas(dados: DadosCustos, ordem: Ordem, a: { nome: string; placas: string[] }, b: { nome: string; placas: string[] }): number {
+  const porNome = a.nome.localeCompare(b.nome, 'pt-BR', { sensitivity: 'base' });
+  const porCaminhao = numeroCaminhao(dados, a.placas) - numeroCaminhao(dados, b.placas);
+  return ordem === 'nome' ? porNome || porCaminhao : porCaminhao || porNome;
 }
 /** "9 · BWQ8D01" */
 function textoCaminhoes(dados: DadosCustos, placas: string[]): string {
@@ -320,12 +358,13 @@ export function Extratos({ dados: todos }: { dados: DadosCustos }) {
   const { periodo, campos } = usePeriodo(dados);
   const [aberto, setAberto] = useState<string | null>(null);
   const [gerando, setGerando] = useState(false);
+  const ordem = useOrdem();
   const extratos = useMemo(
     () =>
       motoristasDoPeriodo(dados, periodo, dados.pagamentos)
         .map((m) => extratoComLancamento(dados, m, periodo, []))
-        .sort((a, b) => numeroCaminhao(dados, a.placas) - numeroCaminhao(dados, b.placas) || a.motorista.localeCompare(b.motorista)),
-    [dados, periodo],
+        .sort((a, b) => compararMotoristas(dados, ordem, { nome: a.motorista, placas: a.placas }, { nome: b.motorista, placas: b.placas })),
+    [dados, periodo, ordem],
   );
   const totais = extratos.reduce(
     (s, e) => {
@@ -356,7 +395,10 @@ export function Extratos({ dados: todos }: { dados: DadosCustos }) {
     <section className="cartao">
       <div className="cabecalho">
         <h2>Extratos por caminhão <small className="mudo">(consulta)</small></h2>
-        {extratos.length > 0 && <button onClick={pdfDeTodos} disabled={gerando}>{gerando ? 'Gerando…' : 'PDF de todos'}</button>}
+        <div className="botoes-relatorio">
+          <SeletorOrdem />
+          {extratos.length > 0 && <button onClick={pdfDeTodos} disabled={gerando}>{gerando ? 'Gerando…' : 'PDF de todos'}</button>}
+        </div>
       </div>
       {campos}
       <p className="dica longa">
@@ -908,14 +950,19 @@ export function Pagamentos({ dados, usuario }: { dados: DadosCustos; usuario: st
     setPrevia(null);
   }
 
-  // período mais recente primeiro; dentro do período, pelo nº do caminhão
+  // por nº do caminhão: período mais recente primeiro e, dentro dele, pelo nº; por nome: o motorista e, dele, o mais recente primeiro
+  const ordem = useOrdem();
   const lista = [...dados.pagamentos]
-    .sort((a, b) => b.periodo.de.localeCompare(a.periodo.de) || numeroCaminhao(dados, [a.placa]) - numeroCaminhao(dados, [b.placa]) || a.motorista.localeCompare(b.motorista))
+    .sort((a, b) => {
+      const mot = compararMotoristas(dados, ordem, { nome: a.motorista, placas: [a.placa] }, { nome: b.motorista, placas: [b.placa] });
+      const per = b.periodo.de.localeCompare(a.periodo.de);
+      return ordem === 'nome' ? mot || per : per || mot;
+    })
     .map((p) => ({ p, x: estaPago(p) ? diferencaDoPagamento(dados, p, dados.pagamentos) : null }));
   const aguardando = lista.filter(({ p }) => !estaPago(p)).length;
   return (
     <section className="cartao">
-      <div className="cabecalho"><h2>Notas e pagamentos</h2></div>
+      <div className="cabecalho"><h2>Notas e pagamentos</h2><SeletorOrdem /></div>
       <p className="dica longa">
         Cada extrato informado aguarda a nota fiscal do motorista e depois o pagamento. Depois de pago, a diferença é recalculada com os dados de hoje (faixa certa de cada
         talhão e cargas corrigidas): o que foi pago a mais é descontado no próximo extrato, com o motivo.
@@ -1024,6 +1071,7 @@ export function ContaCorrente({ dados, usuario, modo, aberto, setAberto }: {
   const [ateEscolhido, setAte] = useState('');
   const operacoes = modo === 'operacoes';
   const ate = (!operacoes && ateEscolhido) || '9999-12-31';
+  const ordem = useOrdem();
   const contas = useMemo(() => {
     const titulares = motoristasDoPeriodo(dados, { de: INICIO_COLHEITA, ate }, dados.pagamentos);
     for (const l of dados.lancamentosConta) if (!titulares.some((t) => chaveMotorista(t) === chaveMotorista(l.motorista))) titulares.push(l.motorista);
@@ -1037,12 +1085,12 @@ export function ContaCorrente({ dados, usuario, modo, aberto, setAberto }: {
         return { m, placas, linhas, creditos: soma('credito'), debitos: soma('debito'), saldo: contabeis.length ? contabeis[contabeis.length - 1].saldo : 0, abertos };
       })
       .filter((x) => x.linhas.length)
-      .sort((a, b) => numeroCaminhao(dados, a.placas) - numeroCaminhao(dados, b.placas) || a.m.localeCompare(b.m));
-  }, [dados, ate]);
+      .sort((a, b) => compararMotoristas(dados, ordem, { nome: a.m, placas: a.placas }, { nome: b.m, placas: b.placas }));
+  }, [dados, ate, ordem]);
   const total = contas.reduce((s, x) => s + x.saldo, 0);
   return (
     <section className="cartao">
-      <div className="cabecalho"><h2>{operacoes ? 'Operações por caminhão' : 'Conta corrente por caminhão'}</h2></div>
+      <div className="cabecalho"><h2>{operacoes ? 'Operações por caminhão' : 'Conta corrente por caminhão'}</h2><SeletorOrdem /></div>
       {operacoes ? (
         <p className="dica longa">
           Abra o caminhão para lançar <strong>descontos e acréscimos</strong>, acompanhar as <strong>notas em aberto</strong> (nota fiscal e pagamento), fazer o
@@ -1207,13 +1255,13 @@ function ContaDoCaminhao({ dados, titular, placas, linhas, abertos, usuario, mod
   );
 }
 
-/** Titulares com conta (carga, lançamento ou desconto à mão) e as placas de cada um, na ordem do nº do caminhão. */
-function titularesDasContas(dados: DadosCustos): { m: string; placas: string[] }[] {
+/** Titulares com conta (carga, lançamento ou desconto à mão) e as placas de cada um, na ordem escolhida. */
+function titularesDasContas(dados: DadosCustos, ordem: Ordem): { m: string; placas: string[] }[] {
   const titulares = motoristasDoPeriodo(dados, { de: INICIO_COLHEITA, ate: '9999-12-31' }, dados.pagamentos);
   for (const l of dados.lancamentosConta) if (!titulares.some((t) => chaveMotorista(t) === chaveMotorista(l.motorista))) titulares.push(l.motorista);
   return titulares
     .map((m) => ({ m, placas: [...new Set(dados.cargas.filter((x) => chaveMotorista(responsavelDaCarga(dados, x)) === chaveMotorista(m)).map((x) => x.placa ?? ''))].filter(Boolean) }))
-    .sort((a, b) => numeroCaminhao(dados, a.placas) - numeroCaminhao(dados, b.placas) || a.m.localeCompare(b.m));
+    .sort((a, b) => compararMotoristas(dados, ordem, { nome: a.m, placas: a.placas }, { nome: b.m, placas: b.placas }));
 }
 
 /**
@@ -1224,14 +1272,15 @@ function FechamentoGeral({ dados, usuario }: { dados: DadosCustos; usuario: stri
   const [ate, setAte] = useState(hoje());
   const [msg, setMsg] = useState('');
   const [ocupado, setOcupado] = useState('');
+  const ordem = useOrdem();
   const linhas = useMemo(
     () =>
-      titularesDasContas(dados).map(({ m, placas }) => {
+      titularesDasContas(dados, ordem).map(({ m, placas }) => {
         const f = fechamentoDaConta(dados, m, dados.pagamentos, dados.lancamentosConta, ate);
         const desde = f.desde === '0000-01-01' ? f.movimentos[0]?.data : f.desde;
         return { m, placas, f, desde, banco: bancoDe(dados, m) };
       }),
-    [dados, ate],
+    [dados, ate, ordem],
   );
   const aFaturar = linhas.filter((x) => x.f.valorNota > 0 && x.desde && x.desde <= ate);
   const total = Math.round(aFaturar.reduce((s, x) => s + x.f.valorNota, 0) * 100) / 100;
@@ -1278,7 +1327,7 @@ function FechamentoGeral({ dados, usuario }: { dados: DadosCustos; usuario: stri
   }
   return (
     <section className="cartao fechamento-geral">
-      <div className="cabecalho"><h2>Fechamento do período</h2></div>
+      <div className="cabecalho"><h2>Fechamento do período</h2><SeletorOrdem /></div>
       <p className="dica longa">
         O mesmo período para todos os caminhões, como no relatório de pagamento da colheita: escolha até quando vão as cargas e confira o valor da nota de cada
         caminhão. Cada caminhão emite a sua nota fiscal (o emitente e o CNPJ ficam registrados na nota); o pagamento vai para a conta do titular.

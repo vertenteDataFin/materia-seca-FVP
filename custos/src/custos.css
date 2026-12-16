@@ -21,7 +21,7 @@ h1, h2, h3, h4 { margin: 0 0 0.5rem; }
 .vazio { color: var(--mudo); text-align: center; padding: 1rem; }
 .carregando { text-align: center; color: var(--mudo); padding: 3rem; }
 .cartao { background: #fff; border: 1px solid var(--borda); border-radius: 12px; padding: 1rem 1.2rem; margin-bottom: 1rem; }
-.cabecalho { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.cabecalho { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; flex-wrap: wrap; }
 button { font: inherit; border: 1px solid var(--borda); background: #fff; border-radius: 8px; padding: 0.45rem 0.9rem; cursor: pointer; }
 button.primario { background: var(--verde); color: #fff; border-color: var(--verde); }
 button:disabled { opacity: 0.55; cursor: default; }
@@ -455,6 +455,8 @@ button.marca.ativa { outline: 2px solid #e0a100; outline-offset: 1px; }
 .acoes-fechamento button.link { text-decoration: underline; font-weight: 600; }
 
 .botoes-relatorio { display: flex; gap: 0.4rem; flex-wrap: wrap; align-items: center; }
+.seletor-ordem { display: flex; align-items: center; gap: 0.4rem; white-space: nowrap; font-size: 0.9rem; color: #555; }
+.seletor-ordem select { font: inherit; padding: 0.3rem 0.4rem; border: 1px solid var(--borda); border-radius: 8px; background: #fff; }
 .filtro-talhoes { position: relative; }
 .filtro-talhoes > summary { cursor: pointer; list-style: none; border: 1px solid var(--borda, #d9dfd5); border-radius: 8px; padding: 0.35rem 0.7rem; background: #fff; white-space: nowrap; }
 .filtro-talhoes > summary::after { content: ' ▾'; color: #888; }
