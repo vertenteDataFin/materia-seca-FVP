@@ -19,9 +19,9 @@ import {
   type MSColheitaTalhao,
   type OpcaoReferencia,
 } from '../colheita';
-import type { Carga, Talhao } from '../tipos';
+import type { Carga, Talhao, Veiculo } from '../tipos';
 import VeiculosCard from '../VeiculosCard';
-import { textoPeriodo, veiculoDaPlaca } from '../veiculos';
+import { motoristaNaData, textoPeriodo, veiculoDaPlaca } from '../veiculos';
 import { SILOS } from '../silos';
 import SincronizarAgro from './SincronizarAgro';
 import FormRelatorioPagamento from '../FormRelatorioPagamento';
@@ -341,6 +341,7 @@ export default function Colheita() {
                         c={c}
                         nomeTalhao={nome(c.talhaoId)}
                         talhoes={dados.talhoes}
+                        veiculos={dados.veiculos}
                         aberta={editando === c.id}
                         alternar={() => setEditando(editando === c.id ? null : c.id)}
                         podePesar={podePesar}
@@ -870,6 +871,7 @@ function LinhaPesada({
   c,
   nomeTalhao,
   talhoes,
+  veiculos,
   aberta,
   alternar,
   podePesar,
@@ -879,6 +881,7 @@ function LinhaPesada({
   c: Carga;
   nomeTalhao: string;
   talhoes: Talhao[];
+  veiculos: Veiculo[];
   aberta: boolean;
   alternar: () => void;
   podePesar: boolean;
@@ -937,6 +940,33 @@ function LinhaPesada({
                   </select>
                 </label>
               )}
+              <label>
+                Caminhão
+                {podePesar ? (
+                  <select
+                    value={normalizarPlaca(c.placa)}
+                    aria-label="Caminhão da carga"
+                    onChange={(e) => {
+                      const v = veiculos.find((x) => normalizarPlaca(x.placa) === e.target.value);
+                      if (!v) return;
+                      const motorista = motoristaNaData(v, c.saidaEm.slice(0, 10));
+                      if (confirm(`Passar esta carga para o caminhão ${v.numero != null ? `${v.numero} · ` : ''}${v.placa}${motorista ? ` (${motorista})` : ''}? Muda no frete e no extrato do motorista.`))
+                        atualizarCarga(c.id, { placa: normalizarPlaca(v.placa), ...(motorista ? { motorista } : {}) });
+                    }}
+                  >
+                    {!veiculos.some((x) => normalizarPlaca(x.placa) === normalizarPlaca(c.placa)) && <option value={normalizarPlaca(c.placa)}>{c.placa || '— sem caminhão'}</option>}
+                    {[...veiculos]
+                      .sort((a, b) => (a.numero ?? Infinity) - (b.numero ?? Infinity) || a.placa.localeCompare(b.placa))
+                      .map((v) => (
+                        <option key={v.id} value={normalizarPlaca(v.placa)}>
+                          {v.numero != null ? `${v.numero} · ` : ''}{v.placa} · {motoristaNaData(v, c.saidaEm.slice(0, 10)) || v.motorista}
+                        </option>
+                      ))}
+                  </select>
+                ) : (
+                  <strong>{c.placa || '—'}</strong>
+                )}
+              </label>
               <label>
                 Silo
                 {podeRegistrar ? (
