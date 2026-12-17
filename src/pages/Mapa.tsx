@@ -14,6 +14,9 @@ import { Icone } from '../Icone';
 import type { Posicao } from '../geo';
 import { ProgressoGps, useCapturaGps } from '../gps';
 import { talhoesPorPosicao } from '../talhaoPorGps';
+import { usePermissoes } from '../permissoes';
+import { resumoAdubacao, useAdubacoes, type ResumoAdubacao, type SituacaoAdubacao } from '../adubacao';
+import AdubacaoTalhao, { textoDose, textoSituacao } from '../AdubacaoTalhao';
 
 /**
  * Mapa dos talhões. Pela navegação, tocar no talhão abre as informações dele (página Talhões).
@@ -32,6 +35,17 @@ const COR_COLHEITA = {
   finalizada: '#0b2a5e',
 };
 
+/** Mapa da adubação (depois do corte). */
+const COR_ADUBACAO: Record<SituacaoAdubacao, string> = { semCorte: '#9aa0a6', aguardando: '#e6862e', parcial: '#a1d99b', completa: '#2f8f46' };
+
+function corDaAdubacao(r: ResumoAdubacao): { cor: string; tracejado: boolean; rotuloExtra: string } {
+  const dose = r.situacao === 'parcial' || r.situacao === 'completa' ? textoDose(r) : '';
+  return { cor: COR_ADUBACAO[r.situacao], tracejado: r.situacao === 'semCorte', rotuloExtra: [textoSituacao(r), dose].filter(Boolean).join('\n') };
+}
+
+type Visao = 'amostragem' | 'colheita' | 'adubacao';
+const VISOES: Visao[] = ['amostragem', 'colheita', 'adubacao'];
+
 /** Mapa da amostragem: talhão em colheita ou já colhido (não recebe mais amostragem de campo). */
 const COR_COLHIDO = '#8fa89a';
 
@@ -48,9 +62,15 @@ export default function Mapa() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const paraColeta = params.get('nova') === 'coleta';
-  // Mapa de amostragem (MS) ou de colheita (% colhido); fica na URL para o voltar do navegador manter a escolha.
-  const visao: 'amostragem' | 'colheita' = !paraColeta && params.get('visao') === 'colheita' ? 'colheita' : 'amostragem';
-  const trocarVisao = (v: 'amostragem' | 'colheita') => setParams(v === 'colheita' ? { visao: 'colheita' } : {}, { replace: true });
+  const { podeVerAdubacao } = usePermissoes();
+  // Mapa de amostragem (MS), de colheita (% colhido) ou de adubação (só GESTORES_ADUBACAO, em teste);
+  // fica na URL para o voltar do navegador manter a escolha.
+  const visoes = podeVerAdubacao ? VISOES : VISOES.filter((v) => v !== 'adubacao');
+  const pedida = params.get('visao') as Visao | null;
+  const visao: Visao = !paraColeta && pedida && visoes.includes(pedida) ? pedida : 'amostragem';
+  const trocarVisao = (v: Visao) => setParams(v === 'amostragem' ? {} : { visao: v }, { replace: true });
+  const { adubacoes, erro: erroAdubacao } = useAdubacoes(podeVerAdubacao && visao === 'adubacao');
+  const [talhaoAdubacaoId, setTalhaoAdubacaoId] = useState<string | null>(null);
   const parametros = useParametros();
   const [selecionadoId, setSelecionadoId] = useState<string | null>(null);
   const dados = useDados();
@@ -99,6 +119,11 @@ export default function Mapa() {
   );
 
   if (!dados) return null;
+  const resumoAdub = (t: (typeof dados.talhoes)[number]) => resumoAdubacao(t, adubacoes ?? []);
+  const talhaoAdubacao = visao === 'adubacao' ? (dados.talhoes.find((t) => t.id === talhaoAdubacaoId) ?? null) : null;
+  if (talhaoAdubacao) {
+    return <AdubacaoTalhao key={talhaoAdubacao.id} talhao={talhaoAdubacao} resumo={resumoAdub(talhaoAdubacao)} aoVoltar={() => setTalhaoAdubacaoId(null)} />;
+  }
   const selecionado = paraColeta ? (dados.talhoes.find((t) => t.id === selecionadoId) ?? null) : null;
   const proximos = posicao ? talhoesPorPosicao(dados.talhoes, posicao) : [];
   const ondeEstou = proximos[0]?.dentro ? proximos[0].talhao : null;
@@ -130,9 +155,14 @@ export default function Mapa() {
   return (
     <div className="pagina-mapa">
       <div className="titulo-linha">
-        <h1>{paraColeta ? 'Nova coleta — escolha o talhão' : visao === 'colheita' ? 'Mapa da colheita' : 'Mapa da amostragem'}</h1>
+        <h1>{paraColeta ? 'Nova coleta — escolha o talhão' : visao === 'colheita' ? 'Mapa da colheita' : visao === 'adubacao' ? 'Mapa da adubação' : 'Mapa da amostragem'}</h1>
         {!paraColeta && (
-          <div className={`seletor-mapa${visao === 'colheita' ? ' na-direita' : ''}`} role="radiogroup" aria-label="Qual mapa">
+          <div
+            className={`seletor-mapa visao-${visao}`}
+            role="radiogroup"
+            aria-label="Qual mapa"
+            style={{ '--n': visoes.length, '--i': visoes.indexOf(visao) } as React.CSSProperties}
+          >
             <span className="seletor-mapa-trilho" aria-hidden="true" />
             <button type="button" role="radio" aria-checked={visao === 'amostragem'} onClick={() => trocarVisao('amostragem')}>
               <Icone nome="lab" /> Amostragem
@@ -140,6 +170,11 @@ export default function Mapa() {
             <button type="button" role="radio" aria-checked={visao === 'colheita'} onClick={() => trocarVisao('colheita')}>
               <Icone nome="colheita" /> Colheita
             </button>
+            {podeVerAdubacao && (
+              <button type="button" role="radio" aria-checked={visao === 'adubacao'} onClick={() => trocarVisao('adubacao')}>
+                <Icone nome="adubo" /> Adubação
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -152,11 +187,12 @@ export default function Mapa() {
           posicaoUsuario={posicao}
           talhoes={dados.talhoes}
           selecionadoId={selecionadoId}
-          aoSelecionar={(t) => (paraColeta ? setSelecionadoId(t.id) : navigate(`/talhoes?talhao=${t.id}`))}
+          aoSelecionar={(t) => (paraColeta ? setSelecionadoId(t.id) : visao === 'adubacao' ? setTalhaoAdubacaoId(t.id) : navigate(`/talhoes?talhao=${t.id}`))}
           altura="min(70vh, 640px)"
           className="mapa-principal"
           estilo={(t) => {
             if (visao === 'colheita') return corDaColheita(colheita?.porTalhao.get(t.id));
+            if (visao === 'adubacao') return corDaAdubacao(resumoAdub(t));
             // amostragem: os em colheita ou finalizados ficam cinza-esverdeado (não recebem mais amostragem),
             // com a produtividade e a MS ponderada da colheita
             // a MS é sempre a da amostragem mais recente, de campo ou de caminhão
@@ -219,10 +255,20 @@ export default function Mapa() {
           </div>
         )}
         <p className="dica oculta-cel">
-          {paraColeta ? 'Toque no talhão para iniciar a coleta.' : 'Toque no talhão para ver as informações dele (área, capim, coletas e colheita).'}
+          {paraColeta ? 'Toque no talhão para iniciar a coleta.' : visao === 'adubacao' ? 'Toque no talhão para informar a adubação (data, quantidade e área).' : 'Toque no talhão para ver as informações dele (área, capim, coletas e colheita).'}
           {visao === 'amostragem' && ' A cor e a MS de cada talhão são da amostragem mais recente com MS aferida, de campo ou de caminhão; nos de colheita finalizada, a MS média da colheita.'}
         </p>
-        {visao === 'colheita' ? (
+        {visao === 'adubacao' ? (
+          <>
+            {erroAdubacao && <p className="aviso">{erroAdubacao}</p>}
+            <p className="dica legenda-mapa legenda-colheita">
+              <span className="selo" style={{ background: COR_ADUBACAO.aguardando, color: '#fff' }}>colhido, aguardando adubação</span>{' '}
+              <span className="selo" style={{ background: COR_ADUBACAO.parcial, color: '#173d1f' }}>parte da área adubada</span>{' '}
+              <span className="selo" style={{ background: COR_ADUBACAO.completa, color: '#fff' }}>adubado</span>{' '}
+              <span className="selo" style={{ background: COR_ADUBACAO.semCorte, color: '#fff' }}>aguardando o corte</span>
+            </p>
+          </>
+        ) : visao === 'colheita' ? (
           <p className="dica legenda-mapa legenda-colheita">
             {COR_COLHEITA.faixas.map((f) => (
               <span key={f.rotulo} className="selo" style={{ background: f.cor, color: f.ate <= 50 ? '#0b2a5e' : '#fff' }}>{f.rotulo}</span>

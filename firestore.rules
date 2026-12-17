@@ -181,6 +181,24 @@ service cloud.firestore {
         && request.resource.data.liquidoPago is number;
     }
 
+    // Quem vê e registra a adubação no mapa (em teste). Mantenha igual a GESTORES_ADUBACAO em src/firebaseConfig.ts.
+    function gestoresAdubacao() {
+      return ['marialauragcardoso@gmail.com', 'cristhiane.viol@fazendavertente.com.br'];
+    }
+
+    // Adubação depois do corte (informada à mão): só os gestores de adubação leem, registram e excluem.
+    match /fazendas/{fid}/adubacoes/{id} {
+      allow read, delete: if ehMembro(fid) && email() in gestoresAdubacao();
+      allow create, update: if ehMembro(fid) && email() in gestoresAdubacao()
+        && request.resource.data.keys().hasOnly(['talhaoId', 'data', 'quantidade', 'unidade', 'areaHa', 'produto', 'observacoes', 'autor', 'criadoEm'])
+        && request.resource.data.talhaoId is string
+        && request.resource.data.data is string
+        && request.resource.data.quantidade is number && request.resource.data.quantidade > 0
+        && request.resource.data.unidade in ['t', 'kg', 'm³', 'L']
+        && request.resource.data.areaHa is number && request.resource.data.areaHa > 0
+        && request.resource.data.autor == email();
+    }
+
     // Fotos das amostras de milho reidratado (reduzidas no celular, ficam 7 dias): todo membro lê e envia;
     // excluem administrador e membro, quem enviou e, depois dos 7 dias, qualquer membro (limpeza automática do app).
     match /fazendas/{fid}/fotosMilho/{id} {

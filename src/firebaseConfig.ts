@@ -92,6 +92,15 @@ export function ehLeitorSilos(email: string | null | undefined): boolean {
   return !!email && LEITORES_SILOS.includes(email.trim().toLowerCase());
 }
 
+/**
+ * Quem vê e registra a adubação no mapa (em teste). Mantenha igual a gestoresAdubacao() em firestore.rules.
+ */
+export const GESTORES_ADUBACAO: string[] = ['marialauragcardoso@gmail.com', 'cristhiane.viol@fazendavertente.com.br'];
+
+export function ehGestorAdubacao(email: string | null | undefined): boolean {
+  return !!email && GESTORES_ADUBACAO.includes(email.trim().toLowerCase());
+}
+
 export function ehEditorAmostras(email: string | null | undefined): boolean {
   return !!email && EDITORES_AMOSTRAS.includes(email.trim().toLowerCase());
 }

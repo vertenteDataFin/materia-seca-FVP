@@ -1,6 +1,6 @@
 import { createContext, useContext } from 'react';
 import type { Papel } from './membros';
-import { ehEditorAmostras, ehExcluidorCargasPesadas, ehFinalizadorColheita, ehGestorPagamento, ehGestorVeiculos, ehImportadorBalanca, ehLeitorSilos, ehTestadorPrototipo } from './firebaseConfig';
+import { ehEditorAmostras, ehExcluidorCargasPesadas, ehFinalizadorColheita, ehGestorPagamento, ehGestorVeiculos, ehImportadorBalanca, ehGestorAdubacao, ehLeitorSilos, ehTestadorPrototipo } from './firebaseConfig';
 
 export interface Permissoes {
   papel: Papel;
@@ -30,6 +30,8 @@ export interface Permissoes {
   podeTestarPrototipo: boolean;
   /** Vê o relatório de formação dos silos (e-mails em LEITORES_SILOS). */
   podeVerSilos: boolean;
+  /** Vê e registra a adubação no mapa (e-mails em GESTORES_ADUBACAO). */
+  podeVerAdubacao: boolean;
   /** Nome de quem está logado (cadastro em Pessoas com acesso ou nome da conta); '' se não houver. Preenche "Responsável". */
   nomeUsuario: string;
 }
@@ -55,6 +57,7 @@ export function permissoesDoPapel(papel: Papel, email?: string | null): Permisso
     podeEditarAmostras: ehEditorAmostras(email) && podeRegistrar,
     podeTestarPrototipo: ehTestadorPrototipo(email),
     podeVerSilos: ehLeitorSilos(email),
+    podeVerAdubacao: ehGestorAdubacao(email),
     nomeUsuario: '',
   };
 }
@@ -70,6 +73,7 @@ export const PERMISSOES_LOCAL: Permissoes = {
   podeEditarAmostras: true,
   podeTestarPrototipo: true,
   podeVerSilos: true,
+  podeVerAdubacao: true,
 };
 
 /**
