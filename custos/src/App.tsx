@@ -118,6 +118,13 @@ function extratoComLancamento(dados: DadosCustos, motorista: string, periodo: Pe
   return Math.abs(ajuste) >= 0.01 ? { ...e, ajusteNota: ajuste } : e;
 }
 
+/** Descontos e acréscimos lançados na conta corrente do caminhão (diesel, adiantamento…) com data dentro do período. */
+function lancadosNaConta(dados: DadosCustos, motorista: string, p: Periodo): AjusteManual[] {
+  return dados.lancamentosConta
+    .filter((l) => chaveMotorista(l.motorista) === chaveMotorista(motorista) && l.data >= p.de && l.data <= p.ate && l.valor > 0)
+    .map((l) => ({ tipo: l.tipo, valor: l.valor, obs: l.obs }));
+}
+
 /** Descontos e acréscimos do extrato: diesel, acertos de pagamentos anteriores e a diferença do valor da nota (positivo = acréscimo). */
 const ajustesDo = (e: Extrato) => Math.round((-e.diesel + totalAjustes(e.ajustes) - e.totalAcertos + (e.ajusteNota ?? 0)) * 100) / 100;
 
@@ -362,7 +369,7 @@ export function Extratos({ dados: todos }: { dados: DadosCustos }) {
   const extratos = useMemo(
     () =>
       motoristasDoPeriodo(dados, periodo, dados.pagamentos)
-        .map((m) => extratoComLancamento(dados, m, periodo, []))
+        .map((m) => extratoComLancamento(dados, m, periodo, lancadosNaConta(dados, m, periodo)))
         .sort((a, b) => compararMotoristas(dados, ordem, { nome: a.motorista, placas: a.placas }, { nome: b.motorista, placas: b.placas })),
     [dados, periodo, ordem],
   );
@@ -410,7 +417,7 @@ export function Extratos({ dados: todos }: { dados: DadosCustos }) {
       ) : (
         <table className="tabela extratos">
           <thead>
-            <tr><th>Motorista</th><th>Caminhão</th><th className="n">Toneladas</th><th className="n">Frete</th><th className="n">Descontos / acréscimos</th><th className="n">A pagar</th><th>Situação</th></tr>
+            <tr><th>Motorista</th><th>Caminhão</th><th className="n">Toneladas</th><th className="n">Frete</th><th className="n">Descontos / acréscimos</th><th className="n">A pagar</th><th>Situação</th><th></th></tr>
           </thead>
           <tbody>
             {extratos.map((e) => (
@@ -421,7 +428,7 @@ export function Extratos({ dados: todos }: { dados: DadosCustos }) {
             <tr>
               <td>Todos</td><td></td><td className="n">{fmt(totais.t, 1)}</td><td className="n">{real(totais.frete)}</td>
               <td className="n">{totais.acertos < -0.005 ? `− ${real(-totais.acertos)}` : totais.acertos > 0.005 ? `+ ${real(totais.acertos)}` : '—'}</td>
-              <td className="n">{real(totais.pagar)}{totais.pago > 0 && <div className="mudo"><small>já pago {real(totais.pago)}</small></div>}</td><td></td>
+              <td className="n">{real(totais.pagar)}{totais.pago > 0 && <div className="mudo"><small>já pago {real(totais.pago)}</small></div>}</td><td></td><td></td>
             </tr>
           </tfoot>
         </table>
@@ -469,10 +476,13 @@ function ExtratoLinha({ dados, e, aberto, alternar }: { dados: DadosCustos; e: E
           )}
         </td>
         <td><span className={`situacao ${sit.classe}`}>{sit.texto}</span></td>
+        <td className="acoes-linha">
+          <button className="link" disabled={gerando} onClick={(ev) => { ev.stopPropagation(); void imagem(); }}>{gerando ? 'gerando…' : 'imagem'}</button>
+        </td>
       </tr>
       {aberto && (
         <tr className="detalhe">
-          <td colSpan={7}>
+          <td colSpan={8}>
             <div className="extrato">
               {e.motoristas.length > 1 && (
                 <p className="dica">
