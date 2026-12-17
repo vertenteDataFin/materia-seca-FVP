@@ -524,6 +524,7 @@ th.th-fdnfe { text-transform: none; }
 .campo-com-unidade select { width: auto; flex: none; }
 /* formulário da adubação: títulos numa linha só, caixas alinhadas logo abaixo */
 .form-adubacao { align-items: start; }
+.doses-adubo { list-style: none; margin: 0.4rem 0 0.8rem; padding: 0; display: grid; gap: 0.25rem; }
 .form-adubacao label { justify-content: flex-start; }
 .form-adubacao .rotulo-campo { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 1.2em; }
 .form-adubacao input, .form-adubacao select { box-sizing: border-box; height: 2.6rem; }

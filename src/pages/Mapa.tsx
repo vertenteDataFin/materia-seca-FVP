@@ -39,7 +39,7 @@ const COR_COLHEITA = {
 const COR_ADUBACAO: Record<SituacaoAdubacao, string> = { semCorte: '#9aa0a6', aguardando: '#e6862e', parcial: '#a1d99b', completa: '#2f8f46' };
 
 function corDaAdubacao(r: ResumoAdubacao): { cor: string; tracejado: boolean; rotuloExtra: string } {
-  const dose = r.situacao === 'parcial' || r.situacao === 'completa' ? textoDose(r) : '';
+  const dose = r.situacao === 'parcial' || r.situacao === 'completa' ? textoDose(r, '\n') : '';
   return { cor: COR_ADUBACAO[r.situacao], tracejado: r.situacao === 'semCorte', rotuloExtra: [textoSituacao(r), dose].filter(Boolean).join('\n') };
 }
 

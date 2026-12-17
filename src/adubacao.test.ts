@@ -20,7 +20,17 @@ describe('adubação', () => {
     expect(parcial.fracao).toBeCloseTo(0.5);
     const completa = resumoAdubacao(t, [ad('1', 'a', '2026-12-12', 8, 20), ad('2', 'a', '2026-12-13', 8, 19)]);
     expect(completa.situacao).toBe('completa');
-    expect(completa.totais.t).toBe(16);
+    expect(completa.porProduto[0].totais.t).toBe(16);
     expect(completa.ultimaData).toBe('2026-12-13');
+  });
+
+  it('ureia e KCl na mesma área não somam a área duas vezes', () => {
+    const t = { id: 'a', areaHa: 40, colheitaFinalizadaEm: '2026-12-10' };
+    const u = { ...ad('1', 'a', '2026-12-12', 6000, 40), unidade: 'kg' as const, produto: 'Ureia' };
+    const k = { ...ad('2', 'a', '2026-12-13', 3000, 20), unidade: 'kg' as const, produto: 'kcl' };
+    const r = resumoAdubacao(t, [u, k]);
+    expect(r.areaAdubadaHa).toBe(40);
+    expect(r.situacao).toBe('completa');
+    expect(r.porProduto.map((p) => [p.produto, p.areaHa, p.dosePadraoHa])).toEqual([['Ureia', 40, 150], ['KCl', 20, 150]]);
   });
 });
