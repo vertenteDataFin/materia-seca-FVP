@@ -521,7 +521,13 @@ th.th-fdnfe { text-transform: none; }
 .seletor-mapa.visao-adubacao .seletor-mapa-trilho { background: #2f8f46; }
 .campo-com-unidade { display: flex; gap: 0.4rem; }
 .campo-com-unidade input { flex: 1; min-width: 0; }
-.campo-com-unidade select { width: auto; }
+.campo-com-unidade select { width: auto; flex: none; }
+/* formulário da adubação: títulos numa linha só, caixas alinhadas logo abaixo */
+.form-adubacao { align-items: start; }
+.form-adubacao label { justify-content: flex-start; }
+.form-adubacao .rotulo-campo { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 1.2em; }
+.form-adubacao input, .form-adubacao select { box-sizing: border-box; height: 2.6rem; }
+.form-adubacao label > input { width: 100%; }
 .seletor-mapa button {
   position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem;
   background: none; border: 0; border-radius: 999px; padding: 0.4rem 0.9rem; min-height: 0; font-weight: 600; color: var(--texto); cursor: pointer; transition: color 0.25s;

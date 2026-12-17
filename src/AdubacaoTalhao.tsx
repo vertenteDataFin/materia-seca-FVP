@@ -128,14 +128,14 @@ export default function AdubacaoTalhao({ talhao, resumo, aoVoltar }: { talhao: T
         )}
       </div>
 
-      <form className="cartao grade-form" onSubmit={salvar}>
+      <form className="cartao grade-form form-adubacao" onSubmit={salvar}>
         <h2 className="largo">Informar adubação</h2>
         <label>
-          Data da adubação
+          <span className="rotulo-campo">Data da adubação</span>
           <input type="date" value={data} max={hoje()} onChange={(e) => setData(e.target.value)} required />
         </label>
         <label>
-          Quantidade estimada aplicada
+          <span className="rotulo-campo">Quantidade aplicada (estimada)</span>
           <span className="campo-com-unidade">
             <input inputMode="decimal" value={quantidade} onChange={(e) => setQuantidade(e.target.value)} placeholder="Ex.: 12" required />
             <select value={unidade} onChange={(e) => setUnidade(e.target.value as UnidadeAdubo)} aria-label="Unidade">
@@ -144,18 +144,18 @@ export default function AdubacaoTalhao({ talhao, resumo, aoVoltar }: { talhao: T
           </span>
         </label>
         <label>
-          Área que recebeu essa quantidade (ha)
+          <span className="rotulo-campo">Área adubada (ha)</span>
           <input inputMode="decimal" value={area} onChange={(e) => setArea(e.target.value)} required />
           <small className="mudo">
-            {dose != null ? `Dose: ${fmt(dose, 2)} ${unidade}/ha` : restante > 0 && resumo.areaAdubadaHa > 0 ? `Faltam ${fmt(restante, 2)} ha sem adubo.` : ' '}
+            {dose != null ? `Dose: ${fmt(dose, 2)} ${unidade}/ha` : restante > 0 && resumo.areaAdubadaHa > 0 ? `Faltam ${fmt(restante, 2)} ha sem adubo.` : 'Área que recebeu essa quantidade.'}
           </small>
         </label>
         <label>
-          Adubo (opcional)
+          <span className="rotulo-campo">Adubo (opcional)</span>
           <input value={produto} onChange={(e) => setProduto(e.target.value)} placeholder="Ex.: ureia, esterco" />
         </label>
         <label className="largo">
-          Observações (opcional)
+          <span className="rotulo-campo">Observações (opcional)</span>
           <input value={observacoes} onChange={(e) => setObservacoes(e.target.value)} />
         </label>
         {erro && <p className="erro largo">{erro}</p>}
