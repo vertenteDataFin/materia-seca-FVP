@@ -155,7 +155,7 @@ export default function DetalheTalhao({ talhao: t, aoFechar, aoEditar, embutido 
           </tr>
         </tbody>
       </table>
-      {kmlVsFoto === false && <p className="aviso">KML e foto discordam sobre o capim deste talhão. Confirme em campo e escolha acima.</p>}
+
     </>
   );
   const fontesArea = (
@@ -325,7 +325,7 @@ export default function DetalheTalhao({ talhao: t, aoFechar, aoEditar, embutido 
       <table className="resumo-talhao-linhas">
         <tbody>
           {linha('area', 'Área do talhão', t.areaHa > 0 ? `${ha(t.areaHa)} ha` : '—', fontesArea, difArea != null && Math.abs(difArea) > 5 ? <span className="selo selo-alto">confira</span> : null)}
-          {linha('capim', 'Capim', t.capim || '—', fontesCapim, kmlVsFoto === false ? <span className="selo selo-alto">KML≠foto</span> : null)}
+          {linha('capim', 'Capim', t.capim || '—', fontesCapim, null)}
           {linha(
             'amostras',
             'Amostras de campo',

@@ -7,7 +7,6 @@ import type { Talhao } from '../tipos';
 import { CAPINS_COMUNS, fmt, numParaTexto, parseNum } from '../util';
 import { usePermissoes } from '../permissoes';
 import DetalheTalhao from './DetalheTalhao';
-import { capimFoto, mesmoCapim } from '../capinsFoto';
 
 const vazio = { nome: '', fazenda: '', area: '', capim: '', observacoes: '', distancia: '' };
 
@@ -110,23 +109,12 @@ export default function Talhoes() {
     return ref?.msPct != null ? { ms: ref.msPct, origem: 'campo' } : null;
   };
   const selecionado = talhoes.find((t) => t.id === selecionadoId) ?? null;
-  const diverge = (t: Talhao) => {
-    const f = capimFoto(t.nome);
-    return !!(t.capimKml && f && !mesmoCapim(t.capimKml, f));
-  };
-  const nDiverge = talhoes.filter(diverge).length;
 
   return (
     <>
       <div className="titulo-linha">
         <h1>Talhões</h1>
       </div>
-
-      {nDiverge > 0 && (
-        <p className="aviso">
-          {nDiverge} talhão(ões) com capim divergente entre KML e foto — clique no nome para conferir e escolher.
-        </p>
-      )}
 
       {mostrarForm && editandoId != null && (
       <form className="cartao grade-form" onSubmit={salvar}>
@@ -210,7 +198,7 @@ export default function Talhoes() {
                     </td>
                     <td className="oculta-cel">{t.fazenda || '—'}</td>
                     <td className="n" data-rotulo="Área (ha)">{t.areaHa > 0 ? fmt(t.areaHa, 2) : <span className="selo selo-alto">informar</span>}</td>
-                    <td data-rotulo="Capim">{t.capim || '—'}{diverge(t) && <span className="selo selo-alto" style={{ marginLeft: '0.4rem' }}>KML≠foto</span>}</td>
+                    <td data-rotulo="Capim">{t.capim || '—'}</td>
                     {(() => {
                       const m = msMedia(t);
                       return (
