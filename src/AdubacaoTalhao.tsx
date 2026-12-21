@@ -59,24 +59,24 @@ export default function AdubacaoTalhao({ talhao, resumo, aoVoltar }: { talhao: T
   const [unidade, setUnidade] = useState<UnidadeAdubo>(padrao?.unidade ?? 't');
   const [data, setData] = useState(hoje());
   const [area, setArea] = useState(() => areaSugerida(produto));
-  /** Quantidade digitada; vazia = calculada pela dose padrão (quando o adubo tem). */
-  const [quantidadeDigitada, setQuantidadeDigitada] = useState<string | null>(null);
+  /** Dose digitada (unidade/ha); vazia = a dose padrão do adubo (ureia e KCl: 150 kg/ha). */
+  const [doseDigitada, setDoseDigitada] = useState<string | null>(null);
   const [observacoes, setObservacoes] = useState('');
   const [erro, setErro] = useState('');
   const [aviso, setAviso] = useState('');
 
   const a = parseNum(area);
-  // ureia e KCl: 150 kg/ha × área, até alguém digitar outra quantidade
-  const calculada = padrao?.dosePadraoHa != null && unidade === 'kg' && a != null && a > 0 ? padrao.dosePadraoHa * a : null;
-  const quantidade = quantidadeDigitada ?? (calculada != null ? String(Math.round(calculada)) : '');
-  const q = parseNum(quantidade);
-  const dose = q != null && a != null && a > 0 ? doseHa({ quantidade: q, areaHa: a }) : null;
+  // a dose vem preenchida com a padrão (ureia e KCl: 150 kg/ha); grava-se a quantidade total = dose × área
+  const dosePadrao = padrao?.dosePadraoHa != null && unidade === padrao.unidade ? padrao.dosePadraoHa : null;
+  const doseTexto = doseDigitada ?? (dosePadrao != null ? String(dosePadrao) : '');
+  const dose = parseNum(doseTexto);
+  const q = dose != null && a != null && a > 0 ? dose * a : null;
 
   function trocarProduto(nome: string) {
     setProduto(nome);
     const p = produtoAdubo(nome);
     if (p) setUnidade(p.unidade);
-    setQuantidadeDigitada(null);
+    setDoseDigitada(null);
     setArea(areaSugerida(nome));
   }
 
@@ -89,7 +89,7 @@ export default function AdubacaoTalhao({ talhao, resumo, aoVoltar }: { talhao: T
     if (!data) return setErro('Informe a data da adubação.');
     if (a == null || a <= 0) return setErro('Informe a área que recebeu o adubo (ha).');
     if (talhao.areaHa > 0 && a > talhao.areaHa * 1.05) return setErro(`A área informada passa da área do talhão (${fmt(talhao.areaHa, 2)} ha).`);
-    if (q == null || q <= 0) return setErro('Informe a quantidade aplicada.');
+    if (dose == null || dose <= 0 || q == null) return setErro('Informe a dose aplicada por hectare.');
     try {
       localStorage.setItem(CHAVE_PRODUTO, produto);
     } catch {
@@ -99,7 +99,7 @@ export default function AdubacaoTalhao({ talhao, resumo, aoVoltar }: { talhao: T
     salvarAdubacao({ talhaoId: talhao.id, data, quantidade: q, unidade, areaHa: a, produto: nome, observacoes: observacoes.trim() }).catch((e2) =>
       setErro(`Não deu para gravar: ${(e2 as Error).message}`),
     );
-    setQuantidadeDigitada(null);
+    setDoseDigitada(null);
     setObservacoes('');
     setAviso(`${nome}: adubação registrada.`);
     const novoRestante = Math.max(0, restanteDe(produto) - a);
@@ -112,14 +112,12 @@ export default function AdubacaoTalhao({ talhao, resumo, aoVoltar }: { talhao: T
   }
 
   const restante = restanteDe(produto);
-  const ajudaQuantidade =
-    padrao?.dosePadraoHa != null
-      ? quantidadeDigitada != null && calculada != null
-        ? `Padrão: ${fmt(calculada, 0)} kg (${padrao.dosePadraoHa} kg/ha).`
-        : `Dose padrão: ${padrao.dosePadraoHa} kg/ha × área.`
-      : produto === OUTRO_ADUBO
-        ? 'Quantidade estimada.'
-        : `${produto}: sem dose padrão definida.`;
+  const ajudaDose =
+    q != null
+      ? `Total: ${fmt(q, q >= 100 ? 0 : 2)} ${unidade}${dosePadrao != null && dose !== dosePadrao ? ` · padrão ${dosePadrao} ${unidade}/ha` : ''}`
+      : padrao && padrao.dosePadraoHa == null
+        ? `${produto}: sem dose padrão definida.`
+        : 'Quanto foi aplicado por hectare.';
 
   return (
     <>
@@ -219,21 +217,20 @@ export default function AdubacaoTalhao({ talhao, resumo, aoVoltar }: { talhao: T
         <label>
           <span className="rotulo-campo">Área adubada (ha)</span>
           <input inputMode="decimal" value={area} onChange={(e) => setArea(e.target.value)} required />
-          <small className="mudo">Área que recebeu essa quantidade.</small>
+          <small className="mudo">Área que recebeu o adubo.</small>
         </label>
         <label>
-          <span className="rotulo-campo">Quantidade aplicada (estimada)</span>
+          <span className="rotulo-campo">Dose aplicada (por ha)</span>
           <span className="campo-com-unidade">
-            <input inputMode="decimal" value={quantidade} onChange={(e) => setQuantidadeDigitada(e.target.value)} placeholder="Ex.: 12" required />
-            <select value={unidade} onChange={(e) => setUnidade(e.target.value as UnidadeAdubo)} aria-label="Unidade">
-              {UNIDADES_ADUBO.map((u) => <option key={u} value={u}>{u}</option>)}
+            <input inputMode="decimal" value={doseTexto} onChange={(e) => setDoseDigitada(e.target.value)} placeholder="Ex.: 150" required />
+            <select value={unidade} onChange={(e) => { setUnidade(e.target.value as UnidadeAdubo); setDoseDigitada(null); }} aria-label="Unidade">
+              {UNIDADES_ADUBO.map((u) => <option key={u} value={u}>{u}/ha</option>)}
             </select>
           </span>
           <small className="mudo">
-            {dose != null ? `Dose: ${fmt(dose, dose >= 10 ? 0 : 2)} ${unidade}/ha · ` : ''}
-            {ajudaQuantidade}{' '}
-            {quantidadeDigitada != null && calculada != null && (
-              <button type="button" className="link" onClick={() => setQuantidadeDigitada(null)}>usar o padrão</button>
+            {ajudaDose}{' '}
+            {doseDigitada != null && padrao?.dosePadraoHa != null && dose !== padrao.dosePadraoHa && (
+              <button type="button" className="link" onClick={() => { setUnidade(padrao.unidade); setDoseDigitada(null); }}>usar o padrão</button>
             )}
           </small>
         </label>
