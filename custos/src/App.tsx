@@ -50,6 +50,7 @@ import {
 import { compartilharOuBaixar, gerarImagemConta, gerarImagemExtrato, mensagemFechamento } from './imagemExtrato';
 import { baixarExtratosPdf } from './pdfExtrato';
 import { Maquinas } from './Maquinas';
+import { CentroCusto } from './CentroCusto';
 import { somarDias } from '../../src/custoMaquinas';
 
 const real = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -178,7 +179,7 @@ function Login() {
 function Principal({ usuario }: { usuario: User }) {
   const autorizado = ehGestorPagamento(usuario.email);
   const { dados, erro } = useDadosCustos(autorizado);
-  const [aba, setAba] = useState<'extratos' | 'conta' | 'operacoes' | 'pagamentos' | 'maquinas'>('conta');
+  const [aba, setAba] = useState<'extratos' | 'conta' | 'operacoes' | 'pagamentos' | 'maquinas' | 'capim'>('conta');
   // caminhão aberto: o mesmo na conta corrente e nas operações
   const [caminhao, setCaminhao] = useState<string | null>(null);
   return (
@@ -192,6 +193,7 @@ function Principal({ usuario }: { usuario: User }) {
           <button className={aba === 'extratos' ? 'ativa' : ''} onClick={() => setAba('extratos')}><span className="icone" aria-hidden>☰</span><span>Extratos<span className="longo"> (consulta)</span></span></button>
           <button className={aba === 'pagamentos' ? 'ativa' : ''} onClick={() => setAba('pagamentos')}><span className="icone" aria-hidden>$</span><span><span className="longo">Notas e p</span><span className="curto">P</span>agamentos</span></button>
           <button className={aba === 'maquinas' ? 'ativa' : ''} onClick={() => setAba('maquinas')}><span className="icone" aria-hidden>⚙</span><span>Máquinas</span></button>
+          <button className={aba === 'capim' ? 'ativa' : ''} onClick={() => setAba('capim')}><span className="icone" aria-hidden>◐</span><span><span className="longo">Centro de custo</span><span className="curto">Capim</span></span></button>
         </nav>
         <span className="mudo usuario">
           {usuario.email} · <button className="link" onClick={() => signOut(obterFirebase().auth)}>sair</button>
@@ -204,6 +206,8 @@ function Principal({ usuario }: { usuario: User }) {
           <p className="cartao erro">{erro}</p>
         ) : !dados ? (
           <p className="carregando">Carregando os dados…</p>
+        ) : aba === 'capim' ? (
+          <CentroCusto dados={dados} />
         ) : aba === 'maquinas' ? (
           <Maquinas dados={dados} usuario={usuario.email ?? ''} />
         ) : aba === 'extratos' ? (

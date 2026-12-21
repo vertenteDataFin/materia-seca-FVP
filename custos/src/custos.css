@@ -279,7 +279,7 @@ button.marca.ativa { outline: 2px solid #e0a100; outline-offset: 1px; }
   .topo > strong { font-size: 0.95rem; }
   .topo .usuario { font-size: 0.72rem; }
   /* abas no rodapé, como no app de amostragem */
-  .topo nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: grid; grid-template-columns: repeat(5, 1fr); gap: 0.2rem; background: var(--verde); padding: 0.3rem 0.3rem calc(0.3rem + env(safe-area-inset-bottom)); box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.18); }
+  .topo nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: grid; grid-template-columns: repeat(6, 1fr); gap: 0.2rem; background: var(--verde); padding: 0.3rem 0.3rem calc(0.3rem + env(safe-area-inset-bottom)); box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.18); }
   .topo nav button { border: none; display: grid; justify-items: center; gap: 0.05rem; padding: 0.3rem 0.1rem; font-size: 0.74rem; line-height: 1.1; border-radius: 10px; }
   .topo nav .icone { display: block; font-size: 1.15rem; line-height: 1; }
   .topo nav .longo { display: none; }
@@ -463,3 +463,9 @@ button.marca.ativa { outline: 2px solid #e0a100; outline-offset: 1px; }
 .filtro-talhoes-lista { position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; background: #fff; border: 1px solid var(--borda, #d9dfd5); border-radius: 8px; box-shadow: 0 6px 18px rgba(0,0,0,.12); padding: 0.5rem 0.7rem; min-width: 220px; max-height: 320px; overflow-y: auto; display: flex; flex-direction: column; gap: 0.3rem; }
 .filtro-talhoes-lista label { display: flex; align-items: center; gap: 0.4rem; white-space: nowrap; cursor: pointer; }
 .filtro-talhoes-acoes { display: flex; gap: 0.8rem; padding-bottom: 0.3rem; border-bottom: 1px solid var(--borda, #d9dfd5); }
+
+/* centro de custo por capim */
+.rolagem-x { overflow-x: auto; }
+.centro-custo h3 { margin-top: 1.2rem; }
+.tabela.resumo-capim { max-width: 720px; }
+.tabela.notas-capim td small { white-space: nowrap; }
