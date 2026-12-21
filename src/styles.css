@@ -1513,3 +1513,10 @@ tr.arrastavel > td, tr.arrastavel > th { touch-action: pan-y; }
 .importar-balanca .origem-agro > label.origem { width: 100%; }
 .importar-balanca .divisao-agro { padding-left: 1rem; border-left: 3px solid var(--verde); }
 .importar-balanca .divisao-agro select:first-of-type { width: auto; display: inline-block; }
+
+/* importação do Agro 1: ajustes carga a carga */
+.sincronizar-agro .marca-agro { display: flex; align-items: center; gap: 0.35rem; font-weight: inherit; color: inherit; margin: 0.1rem 0; }
+.sincronizar-agro .ajustes-agro { min-width: 14rem; }
+.sincronizar-agro .talhao-agro { display: grid; gap: 0.1rem; margin-bottom: 0.2rem; }
+.sincronizar-agro select.talhao-agro, .sincronizar-agro .talhao-agro select { max-width: 14rem; padding: 0.2rem 0.3rem; font-size: 0.85rem; }
+.sincronizar-agro tr.ignorada td { color: var(--mudo); text-decoration: none; opacity: 0.75; }
