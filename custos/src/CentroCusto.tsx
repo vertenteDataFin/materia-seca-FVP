@@ -3,7 +3,9 @@ import type ExcelJS from 'exceljs';
 import { carregarModulo } from '../../src/carregarModulo';
 import { normalizarPlaca } from '../../src/colheita';
 import { fmt, fmtData, hoje } from '../../src/util';
-import { centroDeCusto, compararCapins, situacaoDaNota, totaisPorCapim, type NotaPorCapim, type ParteCapim } from './fretePorCapim';
+import { amostrasPorColeta } from '../../src/dados';
+import { faturasMaquinas, type FaturaMaquinas } from '../../src/custoMaquinas';
+import { capimDoTalhao, centroDeCusto, compararCapins, maquinasPorCapim, situacaoDaNota, totaisPorCapim, valorFatura, type MaquinasCapim, type NotaPorCapim, type ParteCapim } from './fretePorCapim';
 import type { DadosCustos } from './dados';
 
 const real = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -40,26 +42,34 @@ export function CentroCusto({ dados }: { dados: DadosCustos }) {
   const totalNotas = totais.reduce((s, t) => s + t.valor, 0);
   const totalFrete = totais.reduce((s, t) => s + t.frete, 0);
   const totalT = totais.reduce((s, t) => s + t.toneladas, 0);
+  const hj = hoje();
+  const faturas = useMemo(
+    () => faturasMaquinas(dados.talhoes, dados.cargas, dados.coletas, amostrasPorColeta(dados.amostras), dados.amostrasColheita, dados.maquinas, hj),
+    [dados, hj],
+  );
+  const maquinas = maquinasPorCapim(faturas);
 
   async function baixar() {
     setGerando(true);
     try {
-      await baixarCentroXlsx(dados, notas, totais, mes ? nomeMes(mes) : 'todas as notas');
+      await baixarCentroXlsx(dados, notas, totais, faturas, mes ? nomeMes(mes) : 'todas as notas');
     } finally {
       setGerando(false);
     }
   }
 
   return (
+    <>
     <section className="cartao centro-custo">
       <div className="cabecalho">
         <h2>Centro de custo por capim</h2>
-        <button onClick={baixar} disabled={gerando || !notas.length}>{gerando ? 'Gerando…' : 'Excel'}</button>
+        <button onClick={baixar} disabled={gerando || (!notas.length && !faturas.length)}>{gerando ? 'Gerando…' : 'Excel'}</button>
       </div>
       <p className="dica">
-        Só para o nosso controle (não vai para os motoristas). O valor de cada nota é dividido entre os capins na proporção do frete das cargas que ela paga, pelo capim
+        Só para o nosso controle (não vai para os motoristas). <strong>Fretes:</strong> o valor de cada nota é dividido entre os capins na proporção do frete das cargas que ela paga, pelo capim
         do talhão de cada carga (o do cadastro de Talhões). Diesel, descontos e acertos da nota entram na mesma proporção.
       </p>
+      <h3>Fretes dos caminhões</h3>
       <div className="campos-periodo">
         <label>
           Notas com cargas de
@@ -132,6 +142,8 @@ export function CentroCusto({ dados }: { dados: DadosCustos }) {
         </>
       )}
     </section>
+    <MaquinasPorCapim faturas={faturas} totais={maquinas} fretes={mes ? null : totais} />
+    </>
   );
 }
 
@@ -156,6 +168,91 @@ function LinhaNota({ dados, n, capins }: { dados: DadosCustos; n: NotaPorCapim; 
   );
 }
 
+/** Máquinas da colheita por capim (a fatura é por talhão) e, sem filtro de mês, o total com os fretes. */
+function MaquinasPorCapim({ faturas, totais, fretes }: { faturas: FaturaMaquinas[]; totais: MaquinasCapim[]; fretes: ParteCapim[] | null }) {
+  const [aberto, setAberto] = useState(false);
+  if (!faturas.length) return null;
+  const soma = (k: keyof Omit<MaquinasCapim, 'capim'>) => totais.reduce((s, x) => s + x[k], 0);
+  const total = soma('valor');
+  // fretes + máquinas por capim
+  const capins = [...new Set([...(fretes ?? []).map((x) => x.capim), ...totais.map((x) => x.capim)])].sort(compararCapins);
+  const geral = capins.map((c) => {
+    const fr = fretes?.find((x) => x.capim === c)?.valor ?? 0;
+    const mq = totais.find((x) => x.capim === c)?.valor ?? 0;
+    return { capim: c, fretes: fr, maquinas: mq, total: fr + mq };
+  });
+  const totalGeral = geral.reduce((s, x) => s + x.total, 0);
+  const ordenadas = [...faturas].sort((a, b) => compararCapins(capimDoTalhao(a.talhao), capimDoTalhao(b.talhao)) || a.talhao.nome.localeCompare(b.talhao.nome, 'pt-BR', { numeric: true }));
+  return (
+    <>
+      <section className="cartao centro-custo">
+        <h3>Máquinas da colheita</h3>
+        <p className="dica">A fatura das máquinas é por talhão: vai inteira para o capim do talhão. Fatura paga conta pelo valor pago; as outras pelo calculado (a dos talhões em colheita ainda cresce).</p>
+        <div className="rolagem-x">
+          <table className="tabela compacta resumo-capim">
+            <thead><tr><th>Capim</th><th className="n">Talhões</th><th className="n">Área colhida</th><th className="n">Colheita</th><th className="n">Compactação</th><th className="n">Total</th><th className="n">%</th></tr></thead>
+            <tbody>
+              {totais.map((x) => (
+                <tr key={x.capim}>
+                  <td>
+                    <strong>{x.capim}</strong>
+                    <small className="mudo bloco">
+                      {[x.pago && `pago ${real(x.pago)}`, x.aPagar && `a pagar ${real(x.aPagar)}`, x.emColheita && `em colheita ${real(x.emColheita)}`].filter(Boolean).join(' · ')}
+                    </small>
+                  </td>
+                  <td className="n">{x.talhoes}</td>
+                  <td className="n">{fmt(x.areaHa, 1)} ha</td>
+                  <td className="n">{real(x.colheita)}</td>
+                  <td className="n">{real(x.compactacao)}</td>
+                  <td className="n"><strong>{real(x.valor)}</strong></td>
+                  <td className="n">{pct(x.valor, total)}</td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot><tr><td>Total</td><td className="n">{soma('talhoes')}</td><td className="n">{fmt(soma('areaHa'), 1)} ha</td><td className="n">{real(soma('colheita'))}</td><td className="n">{real(soma('compactacao'))}</td><td className="n">{real(total)}</td><td /></tr></tfoot>
+          </table>
+        </div>
+        <button className="link" onClick={() => setAberto(!aberto)}>{aberto ? 'esconder os talhões' : 'ver por talhão'}</button>
+        {aberto && (
+          <div className="rolagem-x">
+            <table className="tabela compacta resumo-capim">
+              <thead><tr><th>Talhão</th><th>Capim</th><th className="n">Área</th><th>Situação</th><th className="n">Valor</th></tr></thead>
+              <tbody>
+                {ordenadas.map((f) => (
+                  <tr key={f.talhao.id}>
+                    <td>{f.talhao.nome}</td>
+                    <td>{capimDoTalhao(f.talhao)}</td>
+                    <td className="n">{f.areaHa == null ? '—' : `${fmt(f.areaHa, 1)} ha`}</td>
+                    <td>{f.situacao === 'paga' ? 'paga' : f.situacao === 'em colheita' ? 'em colheita' : 'a pagar'}</td>
+                    <td className="n">{real(valorFatura(f))}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+      {fretes && (
+        <section className="cartao centro-custo">
+          <h3>Total por capim (fretes + máquinas)</h3>
+          <div className="rolagem-x">
+            <table className="tabela compacta resumo-capim">
+              <thead><tr><th>Capim</th><th className="n">Fretes (notas)</th><th className="n">Máquinas</th><th className="n">Total</th><th className="n">%</th></tr></thead>
+              <tbody>
+                {geral.map((x) => (
+                  <tr key={x.capim}><td><strong>{x.capim}</strong></td><td className="n">{real(x.fretes)}</td><td className="n">{real(x.maquinas)}</td><td className="n"><strong>{real(x.total)}</strong></td><td className="n">{pct(x.total, totalGeral)}</td></tr>
+                ))}
+              </tbody>
+              <tfoot><tr><td>Total</td><td className="n">{real(geral.reduce((s, x) => s + x.fretes, 0))}</td><td className="n">{real(total)}</td><td className="n">{real(totalGeral)}</td><td /></tr></tfoot>
+            </table>
+          </div>
+          <p className="dica">Fretes: só o que já está em nota (as cargas ainda sem nota ficam de fora).</p>
+        </section>
+      )}
+    </>
+  );
+}
+
 // ---- Excel ----
 
 const VERDE_X = 'FF2F6B3A';
@@ -163,7 +260,7 @@ const FUNDO_TOTAL = 'FFE8F3D6';
 const MOEDA = '"R$" #,##0.00';
 const diaExcel = (iso: string) => new Date(`${iso.slice(0, 10)}T12:00:00`);
 
-async function gerarCentroXlsx(dados: DadosCustos, notas: NotaPorCapim[], totais: ParteCapim[], quais: string): Promise<ArrayBuffer> {
+async function gerarCentroXlsx(dados: DadosCustos, notas: NotaPorCapim[], totais: ParteCapim[], faturas: FaturaMaquinas[], quais: string): Promise<ArrayBuffer> {
   const { Workbook } = (await carregarModulo(() => import('exceljs'))).default;
   const wb: ExcelJS.Workbook = new Workbook();
   wb.creator = 'Silagem MS';
@@ -196,7 +293,9 @@ async function gerarCentroXlsx(dados: DadosCustos, notas: NotaPorCapim[], totais
   ws.columns = [20, 10, 12, 18, 18, 10].map((width) => ({ width }));
   titulo(ws, 'Fretes por capim — resumo');
   cabecalho(ws, 4, ['Capim', 'Cargas', 'Toneladas', 'Frete das cargas (R$)', 'Valor das notas (R$)', '%']);
-  const capins = [...totais].sort((a, b) => compararCapins(a.capim, b.capim));
+  // os capins dos fretes e também os que só têm máquinas
+  const soMaquinas = [...new Set(faturas.map((fa) => capimDoTalhao(fa.talhao)))].filter((c) => !totais.some((x) => x.capim === c));
+  const capins = [...totais, ...soMaquinas.map((capim) => ({ capim, cargas: 0, toneladas: 0, frete: 0, valor: 0 }))].sort((a, b) => compararCapins(a.capim, b.capim));
   const fimR = 4 + capins.length;
   capins.forEach((t, i) => {
     const l = 5 + i;
@@ -247,11 +346,55 @@ async function gerarCentroXlsx(dados: DadosCustos, notas: NotaPorCapim[], totais
   for (const c of ['G', 'K', 'L']) wn.getColumn(c).numFmt = MOEDA;
   wn.autoFilter = { from: 'A4', to: `L${ult}` };
 
+  // 3. Máquinas por talhão (com o capim)
+  const wm = wb.addWorksheet('Máquinas', { views: [{ state: 'frozen', ySplit: 4 }] });
+  wm.columns = [26, 16, 14, 14, 14, 14, 14, 14].map((width) => ({ width }));
+  wm.getCell('A1').value = 'Máquinas da colheita por capim — por talhão';
+  fonte(wm.getCell('A1'), { bold: true, size: 13 });
+  wm.getCell('A2').value = `Fonte: Silagem MS (área colhida dos talhões e formas de colher do app de custos), gerado em ${fmtData(hoje())}. Fatura paga pelo valor pago; as outras pelo calculado. Todos os talhões (sem filtro de mês).`;
+  fonte(wm.getCell('A2'), { italic: true, color: { argb: 'FF666666' } });
+  cabecalho(wm, 4, ['Talhão', 'Capim', 'Área colhida (ha)', 'Situação', 'Colheita (R$)', 'Compactação (R$)', 'Calculado (R$)', 'Valor (R$)']);
+  const fats = [...faturas].sort((a, b) => compararCapins(capimDoTalhao(a.talhao), capimDoTalhao(b.talhao)) || a.talhao.nome.localeCompare(b.talhao.nome, 'pt-BR', { numeric: true }));
+  fats.forEach((fa, i) => {
+    const row = wm.getRow(5 + i);
+    row.values = [fa.talhao.nome, capimDoTalhao(fa.talhao), fa.areaHa, fa.situacao === 'paga' ? 'paga' : fa.situacao === 'em colheita' ? 'em colheita' : 'a pagar', fa.colheita, fa.compactacao, fa.total, valorFatura(fa)];
+    row.eachCell({ includeEmpty: true }, (cel) => fonte(cel));
+  });
+  const ultM = 4 + fats.length;
+  const totM = wm.getRow(ultM + 1);
+  totM.values = ['Todos', null, { formula: `SUM(C5:C${ultM})` }, null, { formula: `SUM(E5:E${ultM})` }, { formula: `SUM(F5:F${ultM})` }, { formula: `SUM(G5:G${ultM})` }, { formula: `SUM(H5:H${ultM})` }];
+  rodape(totM);
+  wm.getColumn('C').numFmt = '#,##0.00';
+  for (const c of ['E', 'F', 'G', 'H']) wm.getColumn(c).numFmt = MOEDA;
+  if (fats.length) wm.autoFilter = { from: 'A4', to: `H${ultM}` };
+  // máquinas no resumo por capim (coluna G), pelo capim da aba Máquinas
+  ws.getCell('G4').value = 'Máquinas (R$)';
+  ws.getCell('H4').value = 'Fretes + máquinas (R$)';
+  for (const c of ['G4', 'H4']) {
+    fonte(ws.getCell(c), { bold: true, color: { argb: 'FFFFFFFF' } });
+    ws.getCell(c).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: VERDE_X } };
+    ws.getCell(c).alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+  }
+  ws.getColumn('G').width = 16;
+  ws.getColumn('H').width = 18;
+  for (let l = 5; l <= fimR; l++) {
+    ws.getCell(`G${l}`).value = { formula: `SUMIF('Máquinas'!$B$5:$B$${Math.max(5, ultM)},$A${l},'Máquinas'!$H$5:$H$${Math.max(5, ultM)})` };
+    ws.getCell(`H${l}`).value = { formula: `E${l}+G${l}` };
+    for (const c of ['G', 'H']) fonte(ws.getCell(`${c}${l}`));
+  }
+  ws.getCell(`G${fimR + 1}`).value = { formula: `SUM(G5:G${fimR})` };
+  ws.getCell(`H${fimR + 1}`).value = { formula: `SUM(H5:H${fimR})` };
+  for (const c of ['G', 'H']) {
+    fonte(ws.getCell(`${c}${fimR + 1}`), { bold: true });
+    ws.getCell(`${c}${fimR + 1}`).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: FUNDO_TOTAL } };
+    ws.getColumn(c).numFmt = MOEDA;
+  }
+
   return (await wb.xlsx.writeBuffer()) as ArrayBuffer;
 }
 
-async function baixarCentroXlsx(dados: DadosCustos, notas: NotaPorCapim[], totais: ParteCapim[], quais: string) {
-  const buf = await gerarCentroXlsx(dados, notas, totais, quais);
+async function baixarCentroXlsx(dados: DadosCustos, notas: NotaPorCapim[], totais: ParteCapim[], faturas: FaturaMaquinas[], quais: string) {
+  const buf = await gerarCentroXlsx(dados, notas, totais, faturas, quais);
   const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');

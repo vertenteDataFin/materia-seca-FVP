@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { centroDeCusto, ratear, totaisPorCapim, SEM_CARGAS } from './fretePorCapim';
+import { centroDeCusto, maquinasPorCapim, ratear, totaisPorCapim, SEM_CARGAS } from './fretePorCapim';
+import type { FaturaMaquinas } from '../../src/custoMaquinas';
 import type { PagamentoFrete } from '../../src/extratoFrete';
 import type { Carga, Talhao, Veiculo } from '../../src/tipos';
 
@@ -38,5 +39,18 @@ describe('centro de custo por capim', () => {
   it('nota sem cargas fica em "sem cargas"', () => {
     const r = centroDeCusto({ cargas: [], talhoes, veiculos, pagamentos: [nota('n1', '2026-12-01', '2026-12-15', 50, 0)] });
     expect(r.notas[0].partes).toEqual([{ capim: SEM_CARGAS, cargas: 0, toneladas: 0, frete: 0, valor: 50 }]);
+  });
+});
+
+describe('máquinas por capim', () => {
+  const fatura = (capim: string, total: number, situacao: FaturaMaquinas['situacao'], pago?: number): FaturaMaquinas =>
+    ({ talhao: { id: capim + total, nome: 'T', areaHa: 10, capim } as Talhao, dias: [], areaHa: 10, finalizada: true, fim: null, vencimento: null, colheita: total - 100, compactacao: 100, total, semForma: 0, situacao, paga: pago ? { data: '2026-12-10', valor: pago } : null } as FaturaMaquinas);
+
+  it('soma por capim do talhão, a paga pelo valor pago', () => {
+    const r = maquinasPorCapim([fatura('Miyagi', 1000, 'a vencer'), fatura('Mombaça', 2000, 'paga', 1990), fatura('mombaça ', 500, 'em colheita')]);
+    expect(r.map((x) => [x.capim, x.talhoes, x.valor, x.pago, x.aPagar, x.emColheita])).toEqual([
+      ['Mombaça', 2, 2490, 1990, 0, 500],
+      ['Miyagi', 1, 1000, 0, 1000, 0],
+    ]);
   });
 });

@@ -1,4 +1,5 @@
 import { cargasPorFechamento, chaveMotorista, estaPago, responsavelDoPagamento, type GrupoCargas, type PagamentoFrete } from '../../src/extratoFrete';
+import type { FaturaMaquinas } from '../../src/custoMaquinas';
 import type { Carga, Talhao, Veiculo } from '../../src/tipos';
 
 /**
@@ -146,4 +147,49 @@ export function situacaoDaNota(p: PagamentoFrete): string {
   if (estaPago(p)) return 'paga';
   if (p.status === 'nota' || p.aPagarEm) return 'a pagar';
   return 'aguardando nota';
+}
+
+/** Máquinas da colheita somadas por capim (a fatura é por talhão: o capim do talhão). */
+export interface MaquinasCapim {
+  capim: string;
+  talhoes: number;
+  areaHa: number;
+  colheita: number;
+  compactacao: number;
+  /** Valor da fatura: o pago, nas pagas; o calculado, nas outras. */
+  valor: number;
+  pago: number;
+  /** Faturado e ainda não pago. */
+  aPagar: number;
+  /** Talhões ainda em colheita (a faturar). */
+  emColheita: number;
+}
+
+/** Valor da fatura das máquinas: o pago, se paga; senão o calculado. */
+export const valorFatura = (f: FaturaMaquinas) => (f.situacao === 'paga' && f.paga ? f.paga.valor : f.total);
+
+export function capimDoTalhao(t: Pick<Talhao, 'capim'>): string {
+  return t.capim?.trim() || SEM_CAPIM;
+}
+
+export function maquinasPorCapim(faturas: FaturaMaquinas[]): MaquinasCapim[] {
+  const m = new Map<string, MaquinasCapim>();
+  for (const f of faturas) {
+    const capim = capimDoTalhao(f.talhao);
+    const k = chave(capim);
+    const a = m.get(k) ?? { capim, talhoes: 0, areaHa: 0, colheita: 0, compactacao: 0, valor: 0, pago: 0, aPagar: 0, emColheita: 0 };
+    const v = valorFatura(f);
+    a.talhoes++;
+    a.areaHa += f.areaHa ?? 0;
+    a.colheita += f.colheita;
+    a.compactacao += f.compactacao;
+    a.valor += v;
+    if (f.situacao === 'paga') a.pago += v;
+    else if (f.situacao === 'em colheita') a.emColheita += v;
+    else a.aPagar += v;
+    m.set(k, a);
+  }
+  return [...m.values()]
+    .map((a) => ({ ...a, areaHa: Math.round(a.areaHa * 100) / 100, colheita: r2(a.colheita), compactacao: r2(a.compactacao), valor: r2(a.valor), pago: r2(a.pago), aPagar: r2(a.aPagar), emColheita: r2(a.emColheita) }))
+    .sort((a, b) => compararCapins(a.capim, b.capim));
 }
