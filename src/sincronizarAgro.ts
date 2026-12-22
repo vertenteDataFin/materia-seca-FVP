@@ -137,8 +137,15 @@ const distanciaDias = (a: string, b: string) => Math.abs(Date.parse(`${a}T12:00:
  * sem ela, com a do mesmo romaneio e caminhão até 5 dias de distância (data lançada diferente, como a 3303).
  * Casada: corrige talhão, data, pesos e silo que estiverem diferentes (motorista, MS e observações ficam).
  * Sem carga: incluir. Carga do app no período dos relatórios, de um talhão que vem nos relatórios, que nenhuma linha casou: excluir.
+ * A numeração do romaneio é por produtor (Pedra, Confinamento...): o mesmo nº num talhão da Pedra e num do
+ * Confinamento são cargas diferentes. Com produtorDe, só casa com carga de talhão do mesmo produtor.
  */
-export function planoAgro(linhas: LinhaAgro[], cargas: Carga[], talhaoDe: (l: LinhaAgro) => string | undefined): PlanoAgro {
+export function planoAgro(
+  linhas: LinhaAgro[],
+  cargas: Carga[],
+  talhaoDe: (l: LinhaAgro) => string | undefined,
+  produtorDe: (talhaoId: string) => string | undefined = () => undefined,
+): PlanoAgro {
   const dias = linhas.map((l) => l.dia).sort();
   const de = dias[0] ?? '';
   const ate = dias[dias.length - 1] ?? '';
@@ -147,13 +154,20 @@ export function planoAgro(linhas: LinhaAgro[], cargas: Carga[], talhaoDe: (l: Li
   const noPeriodo = pesadas.filter((c) => diaDa(c) >= de && diaDa(c) <= ate);
   const usadas = new Set<string>();
   const par = new Map<LinhaAgro, Carga>();
+  // mesmo produtor (sem produtor conhecido de um dos lados, não restringe)
+  const mesmoProdutor = (l: LinhaAgro, c: Carga) => {
+    const t = talhaoDe(l);
+    const a = t ? produtorDe(t) : undefined;
+    const b = produtorDe(c.talhaoId);
+    return !a || !b || a === b;
+  };
   for (const l of linhas) {
-    const c = noPeriodo.find((x) => !usadas.has(x.id) && x.romaneio === l.romaneio && diaDa(x) === l.dia);
+    const c = noPeriodo.find((x) => !usadas.has(x.id) && x.romaneio === l.romaneio && diaDa(x) === l.dia && mesmoProdutor(l, x));
     if (c) { usadas.add(c.id); par.set(l, c); }
   }
   for (const l of linhas) {
     if (par.has(l)) continue;
-    const c = pesadas.find((x) => !usadas.has(x.id) && x.romaneio === l.romaneio && normalizarPlaca(x.placa) === l.placa && distanciaDias(diaDa(x), l.dia) <= 5);
+    const c = pesadas.find((x) => !usadas.has(x.id) && x.romaneio === l.romaneio && normalizarPlaca(x.placa) === l.placa && distanciaDias(diaDa(x), l.dia) <= 5 && mesmoProdutor(l, x));
     if (c) { usadas.add(c.id); par.set(l, c); }
   }
   const corrigir: Correcao[] = [];

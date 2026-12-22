@@ -48,8 +48,10 @@ export default function SincronizarAgro({ arquivos, aoFechar }: { arquivos: File
     const d = divisoes[l.talhaoAgro];
     return (d && l.dia >= d.aPartir ? d.talhaoId : origens[l.talhaoAgro]) || undefined;
   };
-  const plano = linhas ? planoAgro(linhas, dados.cargas, talhaoDe) : null;
-  const chaveL = (l: LinhaAgro) => `${l.romaneio}|${l.dia}`;
+  // romaneio numerado por produtor: a fazenda do talhão (Pedra, Confinamento...)
+  const produtorDe = (id: string) => talhoes.find((x) => x.id === id)?.fazenda?.trim().toLowerCase() || undefined;
+  const plano = linhas ? planoAgro(linhas, dados.cargas, talhaoDe, produtorDe) : null;
+  const chaveL = (l: LinhaAgro) => `${l.talhaoAgro}|${l.romaneio}|${l.dia}`;
   const talhaoIncluir = (l: LinhaAgro) => talhaoInc[chaveL(l)] || talhaoDe(l)!;
   // o que vai ser gravado, com os ajustes feitos à mão
   const fin = plano
@@ -74,7 +76,8 @@ export default function SincronizarAgro({ arquivos, aoFechar }: { arquivos: File
       }
       const vistos = new Set<string>();
       const unicas = todas.filter((l) => {
-        const k = `${l.romaneio}|${l.dia}`;
+        // o mesmo arquivo escolhido duas vezes; o mesmo nº em outro talhão (outro produtor) é outra carga
+        const k = `${l.talhaoAgro}|${l.romaneio}|${l.dia}|${l.placa}`;
         if (vistos.has(k)) return false;
         vistos.add(k);
         return true;

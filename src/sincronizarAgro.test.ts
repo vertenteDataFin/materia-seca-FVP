@@ -66,4 +66,16 @@ describe('relatório do Agro 1', () => {
     const p = planoAgro([linha], [], () => undefined);
     expect([p.incluir.length, p.semTalhao.length]).toEqual([0, 1]);
   });
+
+  it('o mesmo nº de romaneio em produtores diferentes (Pedra e Confinamento) são cargas diferentes', () => {
+    const linha: LinhaAgro = { romaneio: '500', dia: '2026-12-15', pesadoEm: '2026-12-15T10:00', totalKg: 19000, taraKg: 9000, liquidoKg: 10000, talhaoAgro: 'PIVO 01', textoTalhao: 'PIVO 01', silo: '', deposito: '', placa: 'AAA1111', motoristaRelatorio: '' };
+    // carga do TL 18B (Pedra) com o mesmo romaneio, no mesmo dia
+    const tl18: Carga = { id: 'x', romaneio: '500', saidaEm: '2026-12-15T09:00', talhaoId: 'tl18b', placa: 'BBB2222', pesoBrutoKg: 18000, taraKg: 9000 };
+    const produtor = (id: string) => ({ tl18b: 'pedra', pivo1: 'confinamento' })[id];
+    const p = planoAgro([linha], [tl18], () => 'pivo1', produtor);
+    expect(p.corrigir).toEqual([]);
+    expect(p.incluir.map((l) => l.romaneio)).toEqual(['500']);
+    // o TL 18B não está no relatório: a carga dele fica
+    expect(p.excluir).toEqual([]);
+  });
 });
