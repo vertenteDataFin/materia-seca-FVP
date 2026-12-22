@@ -270,7 +270,7 @@ export default function SincronizarAgro({ arquivos, aoFechar }: { arquivos: File
           )}
 
           {plano.excluir.length > 0 && (
-            <Lista titulo={`Excluir (${plano.excluir.length}): no app, mas não no Agro 1`} n={plano.excluir.length}>
+            <Lista titulo={`Excluir do app (${plano.excluir.length}): cargas que estão no app, mas não no Agro 1`} n={plano.excluir.length}>
               {plano.excluir.map((c) => (
                 <tr key={c.id} className={manterExcl.has(c.id) ? 'ignorada' : ''}>
                   <td>
@@ -289,7 +289,7 @@ export default function SincronizarAgro({ arquivos, aoFechar }: { arquivos: File
             </Lista>
           )}
           {plano.corrigir.length > 0 && (
-            <Lista titulo={`Corrigir (${plano.corrigir.length})`} coluna="O que muda" n={plano.corrigir.length}>
+            <Lista titulo={`Corrigir no app (${plano.corrigir.length}): mesmo romaneio, com dados diferentes do Agro 1`} coluna="O que muda" n={plano.corrigir.length}>
               {plano.corrigir.map((k) => {
                 const a = ajCorr[k.carga.id] ?? {};
                 const final = ajustarCorrecao(k, a);
@@ -337,7 +337,7 @@ export default function SincronizarAgro({ arquivos, aoFechar }: { arquivos: File
             </Lista>
           )}
           {plano.incluir.length > 0 && (
-            <Lista titulo={`Incluir (${plano.incluir.length}): no Agro 1, mas não no app`} n={plano.incluir.length}>
+            <Lista titulo={`Incluir no app (${plano.incluir.length}): cargas que estão no Agro 1 e faltam no app`} n={plano.incluir.length}>
               {plano.incluir.map((l) => (
                 <tr key={chaveL(l)} className={naoIncluir.has(chaveL(l)) ? 'ignorada' : ''}>
                   <td>
