@@ -18,7 +18,7 @@ export const CHAVE_COLETAS = 'silagem-ms:coletas-iniciais-v6';
 // v4 (19/11/2026, tarde): +Paulo Cesar Meneses (8).
 // v5 (01/12/2026): +Leandro Santana Dias (10).
 // v6 (03/12/2026): +Luiz Carlos Rodriges (9), placa BWQ8D01.
-export const CHAVE_VEICULOS = 'silagem-ms:veiculos-iniciais-v6';
+export const CHAVE_VEICULOS = 'silagem-ms:veiculos-iniciais-v7';
 
 /**
  * Depois que a fonte de dados confirmou o estado (servidor ou disco): migra o banco antigo do aparelho,

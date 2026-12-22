@@ -4,7 +4,7 @@ import { numeroMotoristaDaObs } from './relatorioBalanca';
 import type { Substituicao, Veiculo } from './tipos';
 
 /**
- * Relação de veículos da silagem (planilha "RELAÇÃO DE VEÍCULOS SILAGEM.xlsx", versão de 03/12/2026).
+ * Relação de veículos da silagem (planilha "RELAÇÃO DE VEÍCULOS SILAGEM.xlsx", versão de 22/12/2026).
  * O CPF da planilha não entra no app (dado pessoal que o app não usa).
  */
 export const VEICULOS_INICIAIS: Omit<Veiculo, 'id'>[] = [
@@ -18,6 +18,9 @@ export const VEICULOS_INICIAIS: Omit<Veiculo, 'id'>[] = [
   { numero: 8, motorista: 'Paulo Cesar Meneses', placa: 'CKZ3D25' },
   { numero: 9, motorista: 'Luiz Carlos Rodriges', placa: 'BWQ8D01' },
   { numero: 10, motorista: 'Leandro Santana Dias', placa: 'BWN3F86' },
+  { numero: 11, motorista: 'Paulo Cesar Meneses (Caburé)', placa: 'OOM8D25' },
+  { numero: 12, motorista: 'Thiago Vasconcelos', placa: 'AGB3J41' },
+  { numero: 13, motorista: 'Rigomar', placa: 'MWC8G01' },
   { numero: 21, motorista: 'Luis Antonio Alonso', placa: 'GMS0C59' },
 ];
 

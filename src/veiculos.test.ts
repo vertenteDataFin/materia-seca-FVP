@@ -17,7 +17,7 @@ describe('importarVeiculosIniciais', () => {
   it('banco vazio: entra a planilha toda, sem CPF', () => {
     expect(importarVeiculosIniciais()).toBe(VEICULOS_INICIAIS.length);
     const vs = repo.obter()!.veiculos;
-    expect(vs.map((v) => v.placa).sort()).toEqual(['BWN3F86', 'BWQ8D01', 'BXF7877', 'CKZ3D25', 'CPG0247', 'CRY4H95', 'CXJ7E24', 'GMS0C59', 'IBY9G34', 'IIX6E53', 'MUN2182']);
+    expect(vs.map((v) => v.placa).sort()).toEqual(['BWN3F86', 'BWQ8D01', 'BXF7877', 'CKZ3D25', 'CPG0247', 'CRY4H95', 'CXJ7E24', 'GMS0C59', 'IBY9G34', 'IIX6E53', 'MUN2182', 'AGB3J41', 'MWC8G01', 'OOM8D25'].sort());
     expect(vs.every((v) => Object.keys(v).every((k) => !/cpf/i.test(k)))).toBe(true);
   });
 
@@ -26,7 +26,7 @@ describe('importarVeiculosIniciais', () => {
     repo.adicionar('veiculos', { numero: 2, motorista: 'Fernando Alonso', placa: 'BXF-7877' });
     repo.adicionar('veiculos', { numero: 3, motorista: 'Joziclei Ancelmo', placa: 'IBY9G34' });
     repo.adicionar('veiculos', { numero: 4, motorista: 'Carlos Pereira', placa: 'RST4E56' }); // cadastrado à mão
-    expect(importarVeiculosIniciais()).toBe(8);
+    expect(importarVeiculosIniciais()).toBe(11);
     const porPlaca = new Map(repo.obter()!.veiculos.map((v) => [v.placa, v.numero]));
     expect(porPlaca.get('RST4E56')).toBe(4);
     // o 4 da planilha já era do caminhão cadastrado à mão: a partir dali cada um vai para o próximo livre
@@ -37,10 +37,13 @@ describe('importarVeiculosIniciais', () => {
     expect(porPlaca.get('CKZ3D25')).toBe(9);
     expect(porPlaca.get('BWQ8D01')).toBe(10);
     expect(porPlaca.get('BWN3F86')).toBe(11);
+    expect(porPlaca.get('OOM8D25')).toBe(12);
+    expect(porPlaca.get('AGB3J41')).toBe(13);
+    expect(porPlaca.get('MWC8G01')).toBe(14);
     expect(porPlaca.get('GMS0C59')).toBe(21);
     // rodar de novo não duplica
     expect(importarVeiculosIniciais()).toBe(0);
-    expect(repo.obter()!.veiculos).toHaveLength(12);
+    expect(repo.obter()!.veiculos).toHaveLength(15);
   });
 
   it('cadastro de ontem (6 caminhões): corrige a placa do Sebastião e acrescenta os 3 novos, sem duplicar', () => {
@@ -49,9 +52,9 @@ describe('importarVeiculosIniciais', () => {
       [4, 'Claudinei Marques', 'CRY4H95'], [5, 'Sebastião David', 'CHJ7E24'], [6, 'Jonas Nogueira', 'MUN2182'],
     ] as const;
     for (const [numero, motorista, placa] of ontem) repo.adicionar('veiculos', { numero, motorista, placa });
-    expect(importarVeiculosIniciais()).toBe(6); // 1 correção + 5 novos
+    expect(importarVeiculosIniciais()).toBe(9); // 1 correção + 8 novos
     const vs = repo.obter()!.veiculos;
-    expect(vs).toHaveLength(11);
+    expect(vs).toHaveLength(14);
     expect(vs.find((v) => v.placa === 'BWN3F86')?.numero).toBe(10);
     expect(vs.find((v) => v.placa === 'BWQ8D01')?.numero).toBe(9);
     const sebastiao = vs.filter((v) => v.motorista === 'Sebastião David');
@@ -67,6 +70,15 @@ describe('importarVeiculosIniciais', () => {
     expect(importarVeiculosIniciais()).toBe(1);
     const paulo = repo.obter()!.veiculos.filter((v) => v.placa === 'CKZ3D25');
     expect(paulo.map((v) => [v.numero, v.motorista])).toEqual([[8, 'Paulo Cesar Meneses']]);
+  });
+
+  it('relação de 22/12: entram os caminhões 11, 12 e 13; os já cadastrados ficam como estão', () => {
+    for (const v of VEICULOS_INICIAIS.filter((x) => (x.numero ?? 0) <= 10 || x.numero === 21)) repo.adicionar('veiculos', v.numero === 8 ? { ...v, motorista: 'Leonel Manoel' } : v);
+    expect(importarVeiculosIniciais()).toBe(3);
+    const vs = repo.obter()!.veiculos;
+    expect(vs.filter((v) => ['OOM8D25', 'AGB3J41', 'MWC8G01'].includes(v.placa)).map((v) => [v.numero, v.placa])).toEqual([[11, 'OOM8D25'], [12, 'AGB3J41'], [13, 'MWC8G01']]);
+    expect(vs.find((v) => v.placa === 'CKZ3D25')?.motorista).toBe('Leonel Manoel');
+    expect(importarVeiculosIniciais()).toBe(0);
   });
 });
 describe('substituição de motorista', () => {
