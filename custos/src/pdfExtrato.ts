@@ -1,5 +1,6 @@
 import { carregarModulo } from '../../src/carregarModulo';
-import type { CargaExtrato, DiferencaPagamento, Extrato } from '../../src/extratoFrete';
+import { textoInteirar, valorEmAberto, type CargaExtrato, type DiferencaPagamento, type Extrato, type FechamentoConta } from '../../src/extratoFrete';
+import { linhaParaImagem } from './imagemExtrato';
 import type { DadosBancariosMotorista } from './dados';
 
 /** Um motorista no PDF: o extrato, os dados bancários e, se o período já foi pago, o fechamento registrado. */
@@ -214,6 +215,145 @@ function escreverFechamento(doc: Doc, autoTable: AutoTable, x: DiferencaPagament
     y += 3;
   }
   return y + 2;
+}
+
+/** Um caminhão no PDF do fechamento: a conta até a data e o valor da nota (o mesmo da imagem do motorista). */
+export interface ItemFechamentoPdf {
+  f: FechamentoConta;
+  /** "4 · CRY4H95" */
+  caminhao: string;
+  valorNota: number;
+}
+
+/** Texto com os caracteres que a fonte padrão do PDF tem (sem o sinal de menos tipográfico, setas e marcadores). */
+const paraPdf = (s: string) => s.replace(/[−–]/g, '-').replace(/→/g, '->').replace(/•/g, '-').replace(/[^\n\x20-\xFF]/g, '');
+
+const sinal = (v: number) => (v < 0 ? `- ${real(-v)}` : real(v));
+const vespera = (data: string) => {
+  const dt = new Date(`${data}T12:00:00`);
+  dt.setDate(dt.getDate() - 1);
+  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+};
+
+/** Página do fechamento de um caminhão, com as mesmas informações da imagem que vai ao motorista. */
+function escreverFechamentoConta(doc: Doc, autoTable: AutoTable, { f, caminhao, valorNota }: ItemFechamentoPdf) {
+  const largura = doc.internal.pageSize.getWidth();
+  const M = 14;
+  doc.setFillColor(...VERDE);
+  doc.rect(0, 0, largura, 30, 'F');
+  doc.setTextColor(207, 230, 204);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(10);
+  doc.text('Extrato da conta · frete da colheita de silagem', M, 11);
+  doc.setTextColor(255);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(18);
+  doc.text(f.titular, M, 23);
+  const desde = f.desde === '0000-01-01' ? f.movimentos[0]?.data ?? f.ate : f.desde;
+  doc.setTextColor(107, 118, 107);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9.5);
+  doc.text(`Caminhão ${caminhao || '—'} · movimentação de ${fmtData(desde)} a ${fmtData(f.ate)} · emitido em ${fmtData(hoje())}`, M, 38);
+
+  // valor da nota em destaque
+  doc.setFillColor(232, 243, 214);
+  doc.setDrawColor(...VERDE);
+  doc.roundedRect(M, 42, largura - 2 * M, 20, 3, 3, 'FD');
+  doc.setTextColor(...VERDE);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(11);
+  doc.text(valorNota > 0 ? 'Valor da nota fiscal (a pagar)' : 'Valor a pagar', M + 5, 54);
+  doc.setTextColor(31, 42, 31);
+  doc.setFontSize(18);
+  doc.text(real(valorNota), largura - M - 5, 55, { align: 'right' });
+
+  const corpo: { c: string; d: string; v: string; estilo?: 'negrito' | 'mudo' | 'total'; cor?: 'verde' | 'vermelho' }[] = [];
+  if (f.desde !== '0000-01-01') corpo.push({ c: '', d: `Saldo anterior (até ${fmtData(vespera(f.desde))})`, v: sinal(f.saldoAnterior), estilo: 'negrito' });
+  if (!f.movimentos.length) corpo.push({ c: '', d: 'Sem movimentação no período.', v: '', estilo: 'mudo' });
+  for (const l0 of f.movimentos) {
+    const l = { ...l0, ...linhaParaImagem(l0, f) };
+    corpo.push({
+      c: fmtData(l.data).slice(0, 5),
+      d: l.detalhe ? `${l.descricao}\n${l.detalhe}` : l.descricao,
+      v: l.credito ? `+ ${real(l.credito)}` : l.debito ? `- ${real(l.debito)}` : '',
+      cor: l.credito ? 'verde' : 'vermelho',
+      estilo: l.tipo === 'pagamento' ? 'negrito' : undefined,
+    });
+  }
+  corpo.push({ c: '', d: `Saldo em ${fmtData(f.ate)}`, v: sinal(f.saldo), estilo: 'negrito' });
+  for (const p of f.abertos) {
+    const int = f.inteiradas?.[p.id];
+    const contempladas = int ? textoInteirar(int).map((s) => s.replace(/^• /, '')).join('; ') : '';
+    corpo.push({
+      c: '',
+      d: `(-) Nota já emitida, ainda não paga: cargas de ${fmtData(p.periodo.de).slice(0, 5)} a ${fmtData(p.periodo.ate).slice(0, 5)}${p.notaFiscal?.numero ? ` · nota ${p.notaFiscal.numero}` : ''}${int ? `\ntambém contempla as cargas: ${contempladas} (já descontadas do frete delas acima)` : ''}`,
+      v: `- ${real(valorEmAberto(p, int))}`,
+      estilo: 'mudo',
+    });
+  }
+  const ajuste = Math.round((valorNota - f.valorNota) * 100) / 100;
+  if (Math.abs(ajuste) >= 0.01) corpo.push({ c: '', d: ajuste > 0 ? '(+) Ajuste no valor da nota' : '(-) Ajuste no valor da nota', v: ajuste > 0 ? `+ ${real(ajuste)}` : `- ${real(-ajuste)}` });
+  corpo.push({ c: '', d: 'Valor da nota', v: real(valorNota), estilo: 'total' });
+
+  autoTable(doc, {
+    startY: 68,
+    margin: { left: M, right: M, bottom: 14 },
+    head: [['Data', 'Movimentação', 'Valor']],
+    body: corpo.map((x) => [x.c, paraPdf(x.d), paraPdf(x.v)]),
+    theme: 'plain',
+    styles: { fontSize: 8.5, cellPadding: 1.4, textColor: [31, 42, 31], valign: 'top' },
+    headStyles: { fontStyle: 'bold', textColor: [31, 42, 31], lineWidth: { bottom: 0.3 }, lineColor: [221, 227, 216] },
+    columnStyles: { 0: { cellWidth: 14, textColor: [107, 118, 107] }, 2: { cellWidth: 32, halign: 'right', fontStyle: 'bold' } },
+    didParseCell: (h) => {
+      if (h.section === 'head' && h.column.index === 2) h.cell.styles.halign = 'right';
+      if (h.section !== 'body') return;
+      const x = corpo[h.row.index];
+      if (x.estilo === 'negrito') h.cell.styles.fontStyle = 'bold';
+      if (x.estilo === 'mudo') h.cell.styles.textColor = [107, 118, 107];
+      if (x.estilo === 'total') {
+        h.cell.styles.fontStyle = 'bold';
+        h.cell.styles.fontSize = 11;
+        h.cell.styles.lineWidth = { top: 0.6 };
+        h.cell.styles.lineColor = [31, 42, 31];
+      }
+      if (h.column.index === 2 && !x.estilo && x.cor) h.cell.styles.textColor = x.cor === 'verde' ? [47, 107, 58] : [192, 57, 43];
+    },
+  });
+  const y = (doc as Doc & { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 8;
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10);
+  if (valorNota > 0) doc.setTextColor(...VERDE);
+  else doc.setTextColor(192, 57, 43);
+  doc.text(
+    valorNota > 0 ? `Emitir a nota fiscal no valor de ${real(valorNota)}.` : 'Sem valor a pagar agora: não é preciso emitir nota fiscal (o saldo passa para o próximo fechamento).',
+    M,
+    y,
+    { maxWidth: largura - 2 * M },
+  );
+}
+
+/** PDF do fechamento: uma página por caminhão, na ordem dada, com as informações da imagem do motorista. */
+export async function baixarFechamentoPdf(itens: ItemFechamentoPdf[], nomeArquivo: string) {
+  (await montarFechamentoPdf(itens)).save(nomeArquivo);
+}
+
+/** O documento do PDF do fechamento (separado do download para poder conferir nos testes). */
+export async function montarFechamentoPdf(itens: ItemFechamentoPdf[]): Promise<Doc> {
+  const [{ jsPDF }, { default: autoTable }] = await carregarModulo(() => Promise.all([import('jspdf'), import('jspdf-autotable')]));
+  const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+  itens.forEach((it, i) => {
+    if (i > 0) doc.addPage();
+    escreverFechamentoConta(doc, autoTable, it);
+  });
+  const paginas = doc.getNumberOfPages();
+  for (let p = 1; p <= paginas; p++) {
+    doc.setPage(p);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8);
+    doc.setTextColor(120);
+    doc.text(`Fechamento da colheita · Fazenda Vertente · página ${p} de ${paginas}`, 14, doc.internal.pageSize.getHeight() - 7);
+  }
+  return doc;
 }
 
 /** Gera o PDF com o extrato de um ou mais motoristas (um por página) e baixa. */

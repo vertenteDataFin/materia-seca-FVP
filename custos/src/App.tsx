@@ -48,7 +48,7 @@ import {
   type DadosCustos,
 } from './dados';
 import { compartilharOuBaixar, gerarImagemConta, gerarImagemExtrato, mensagemFechamento } from './imagemExtrato';
-import { baixarExtratosPdf } from './pdfExtrato';
+import { baixarExtratosPdf, baixarFechamentoPdf } from './pdfExtrato';
 import { Maquinas } from './Maquinas';
 import { CentroCusto } from './CentroCusto';
 import { somarDias } from '../../src/custoMaquinas';
@@ -1298,6 +1298,37 @@ function FechamentoGeral({ dados, usuario }: { dados: DadosCustos; usuario: stri
   );
   const aFaturar = linhas.filter((x) => x.f.valorNota > 0 && x.desde && x.desde <= ate);
   const total = Math.round(aFaturar.reduce((s, x) => s + x.f.valorNota, 0) * 100) / 100;
+  // PDF: quais caminhões entram (por padrão, os que têm nota a faturar) e a ordem (a escolhida ou mudada nas setas)
+  const [noPdf, setNoPdf] = useState<Record<string, boolean>>({});
+  const [manual, setManual] = useState<{ ordem: Ordem; lista: string[] } | null>(null);
+  const ordenadas = useMemo(() => {
+    if (!manual || manual.ordem !== ordem) return linhas;
+    const pos = (m: string) => { const i = manual.lista.indexOf(m); return i < 0 ? Infinity : i; };
+    return [...linhas].sort((a, b) => pos(a.m) - pos(b.m));
+  }, [linhas, manual, ordem]);
+  const entraNoPdf = (x: (typeof linhas)[number]) => noPdf[x.m] ?? aFaturar.includes(x);
+  const doPdf = ordenadas.filter(entraNoPdf);
+  function mover(i: number, d: -1 | 1) {
+    const lista = ordenadas.map((x) => x.m);
+    const j = i + d;
+    if (j < 0 || j >= lista.length) return;
+    [lista[i], lista[j]] = [lista[j], lista[i]];
+    setManual({ ordem, lista });
+  }
+  async function pdf() {
+    if (!doPdf.length) return;
+    setOcupado('Gerando PDF…');
+    try {
+      await baixarFechamentoPdf(
+        doPdf.map((x) => ({ f: x.f, caminhao: textoCaminhoes(dados, x.placas), valorNota: x.f.valorNota })),
+        `Fechamento ate ${ate}.pdf`,
+      );
+    } catch (err) {
+      setMsg(`Não foi possível gerar o PDF: ${(err as Error).message}`);
+    } finally {
+      setOcupado('');
+    }
+  }
   async function imagens(quais: typeof linhas) {
     setOcupado('Gerando imagens…');
     try {
@@ -1350,12 +1381,19 @@ function FechamentoGeral({ dados, usuario }: { dados: DadosCustos; usuario: stri
         <label>Cargas até<input type="date" value={ate} min={INICIO_COLHEITA} onChange={(e) => e.target.value && setAte(e.target.value)} /></label>
       </div>
       <table className="tabela fechamentos-gerais">
-        <thead><tr><th>Caminhão</th><th>Cargas</th><th className="n">Valor da nota</th><th>Banco</th><th></th></tr></thead>
+        <thead><tr><th className="col-pdf" title="Entra no PDF; as setas mudam a ordem das páginas">PDF</th><th>Caminhão</th><th>Cargas</th><th className="n">Valor da nota</th><th>Banco</th><th></th></tr></thead>
         <tbody>
-          {linhas.map((x) => {
+          {ordenadas.map((x, i) => {
             const fatura = aFaturar.includes(x);
             return (
               <tr key={x.m} className={fatura ? '' : 'sem-fatura'}>
+                <td className="col-pdf">
+                  <span className="pdf-controles">
+                    <input type="checkbox" checked={entraNoPdf(x)} onChange={(e) => setNoPdf((s) => ({ ...s, [x.m]: e.target.checked }))} aria-label={`Incluir ${x.m} no PDF`} />
+                    <button type="button" className="link seta" disabled={i === 0} onClick={() => mover(i, -1)} aria-label="Subir">▲</button>
+                    <button type="button" className="link seta" disabled={i === ordenadas.length - 1} onClick={() => mover(i, 1)} aria-label="Descer">▼</button>
+                  </span>
+                </td>
                 <td><strong>{textoCaminhoes(dados, x.placas) || '—'}</strong><div className="mudo"><small>{x.m}</small></div></td>
                 <td>{fatura ? `${fmtData(x.desde!).slice(0, 5)} a ${fmtData(ate).slice(0, 5)}` : <span className="mudo">sem cargas novas</span>}</td>
                 <td className="n">{fatura ? <strong>{real(x.f.valorNota)}</strong> : <span className="mudo">{x.f.valorNota < 0 ? `− ${real(-x.f.valorNota)}` : 'nada a faturar'}</span>}</td>
@@ -1373,11 +1411,13 @@ function FechamentoGeral({ dados, usuario }: { dados: DadosCustos; usuario: stri
           })}
         </tbody>
         <tfoot>
-          <tr><td>{aFaturar.length} a faturar</td><td></td><td className="n"><strong>{real(total)}</strong></td><td></td><td></td></tr>
+          <tr><td></td><td>{aFaturar.length} a faturar</td><td></td><td className="n"><strong>{real(total)}</strong></td><td></td><td></td></tr>
         </tfoot>
       </table>
       <div className="acoes">
         <button disabled={!aFaturar.length || !!ocupado} onClick={() => imagens(aFaturar)}>Imagens de todos</button>
+        <button disabled={!doPdf.length || !!ocupado} onClick={() => void pdf()} title="Uma página por caminhão, na ordem da tabela, só os marcados na coluna PDF">PDF ({doPdf.length})</button>
+        {manual?.ordem === ordem && <button className="link" onClick={() => setManual(null)}>voltar à ordem por {ordem === 'nome' ? 'nome' : 'nº do caminhão'}</button>}
         <button className="primario" disabled={!aFaturar.length || !!ocupado} onClick={() => informar(aFaturar)}>Informar todos ({aFaturar.length})</button>
         {ocupado && <span className="mudo">{ocupado}</span>}
       </div>

@@ -469,3 +469,10 @@ button.marca.ativa { outline: 2px solid #e0a100; outline-offset: 1px; }
 .centro-custo h3 { margin-top: 1.2rem; }
 .tabela.resumo-capim { max-width: 720px; }
 .tabela.notas-capim td small { white-space: nowrap; }
+
+/* Fechamento do período: coluna do PDF (incluir e mudar a ordem) */
+.fechamentos-gerais .col-pdf { width: 1%; white-space: nowrap; }
+.fechamentos-gerais .pdf-controles { display: inline-flex; align-items: center; gap: 2px; }
+.fechamentos-gerais .pdf-controles .seta { padding: 0 4px; font-size: 0.75rem; line-height: 1; }
+.fechamentos-gerais .pdf-controles .seta:disabled { opacity: 0.25; }
+
