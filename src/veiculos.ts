@@ -25,13 +25,14 @@ export const VEICULOS_INICIAIS: Omit<Veiculo, 'id'>[] = [
 ];
 
 // Correção de placas e busca do veículo pela placa ficam em placas.ts (sem o banco de dados; usados também pela API).
-export { PLACAS_CORRIGIDAS, placaCorrigida, veiculoDaPlaca } from './placas';
-import { PLACAS_CORRIGIDAS, placaCorrigida, veiculoDaPlaca } from './placas';
+export { ehFrotaPropria, FROTA_PROPRIA, PLACAS_CORRIGIDAS, placaCorrigida, veiculoDaPlaca } from './placas';
+import { ehFrotaPropria, PLACAS_CORRIGIDAS, placaCorrigida, veiculoDaPlaca } from './placas';
 
 /** Nome do caminhão para mostrar: "Caminhão 1" pelo nº do cadastro; sem nº (placa fora da relação), a placa. */
 export function nomeCaminhao(veiculos: Veiculo[], placa?: string): string {
   const n = veiculoDaPlaca(veiculos, placa ?? '')?.numero;
-  return n != null ? `Caminhão ${n}` : placa || 'sem placa';
+  if (n != null) return `Caminhão ${n}`;
+  return ehFrotaPropria(placa) ? `Frota da fazenda (${placaCorrigida(placa)})` : placa || 'sem placa';
 }
 
 /**
@@ -41,7 +42,7 @@ export function nomeCaminhao(veiculos: Veiculo[], placa?: string): string {
 export function veiculoDaCarga(veiculos: Veiculo[], placa?: string | null, obs?: string | null): Veiculo | undefined {
   const v = veiculoDaPlaca(veiculos, placa);
   if (v) return v;
-  if (placaValida(placaCorrigida(placa))) return undefined; // placa de verdade, só não cadastrada
+  if (placaValida(placaCorrigida(placa)) || ehFrotaPropria(placa)) return undefined; // placa de verdade (ou da frota da fazenda), só não cadastrada
   const n = numeroMotoristaDaObs(obs);
   return n == null ? undefined : veiculos.find((x) => x.numero === n);
 }
@@ -61,7 +62,7 @@ export function corrigirPlacasRegistradas(): number {
     return { placa: nova, ...(v ? { motorista: motoristaNaData(v, data) } : {}) };
   };
   const pelaObs = (c: (typeof cargas)[number]) => {
-    if (veiculoDaPlaca(veiculos, c.placa) || placaValida(placaCorrigida(c.placa))) return null;
+    if (veiculoDaPlaca(veiculos, c.placa) || placaValida(placaCorrigida(c.placa)) || ehFrotaPropria(c.placa)) return null;
     const v = veiculoDaCarga(veiculos, c.placa, c.observacoes);
     return v ? { placa: normalizarPlaca(v.placa), motorista: motoristaNaData(v, c.saidaEm) } : null;
   };

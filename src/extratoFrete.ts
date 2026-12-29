@@ -1,7 +1,7 @@
 import { cargaPesada, liquidoKg, normalizarPlaca } from './colheita';
 import { faixaFrete, textoFaixa, type FaixaFrete } from './frete';
 import { nomeComSigla } from './nomes';
-import { veiculoDaPlaca } from './placas';
+import { ehFrotaPropria, veiculoDaPlaca } from './placas';
 import type { Periodo } from './periodo';
 import { TAXAS_PADRAO, valorPorTDoTalhao, type TaxasFrete } from './relatorioPagamento';
 import type { Carga, Dados, Talhao } from './tipos';
@@ -212,7 +212,8 @@ function cargasDoPagamento(d: DadosFrete, p: PagamentoFrete, taxas: TaxasFrete):
 function cargasComFrete(d: DadosFrete, periodo: Periodo, filtro: (c: Carga) => boolean, taxas: TaxasFrete): CargaExtrato[] {
   const talhoes = new Map<string, Talhao>(d.talhoes.map((t) => [t.id, t]));
   return d.cargas
-    .filter((c) => cargaPesada(c) && c.saidaEm.slice(0, 10) >= periodo.de && c.saidaEm.slice(0, 10) <= periodo.ate)
+    // caminhões da própria fazenda não têm frete a pagar
+    .filter((c) => cargaPesada(c) && !ehFrotaPropria(c.placa) && c.saidaEm.slice(0, 10) >= periodo.de && c.saidaEm.slice(0, 10) <= periodo.ate)
     .filter(filtro)
     .sort((a, b) => a.saidaEm.localeCompare(b.saidaEm))
     .map((c) => {
@@ -497,7 +498,7 @@ function porMotorista(cargas: CargaExtrato[]): { nome: string; cargas: number; t
 export function motoristasDoPeriodo(d: DadosFrete, periodo: Periodo, pagamentos: PagamentoFrete[] = []): string[] {
   const nomes = new Map<string, string>();
   for (const c of d.cargas) {
-    if (!cargaPesada(c) || c.saidaEm.slice(0, 10) < periodo.de || c.saidaEm.slice(0, 10) > periodo.ate) continue;
+    if (!cargaPesada(c) || ehFrotaPropria(c.placa) || c.saidaEm.slice(0, 10) < periodo.de || c.saidaEm.slice(0, 10) > periodo.ate) continue;
     const m = responsavelDaCarga(d, c);
     nomes.set(chaveMotorista(m), m);
   }

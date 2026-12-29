@@ -4,7 +4,7 @@ import { cargaPesada, liquidoKg, normalizarPlaca, pesoSuspeito } from './colheit
 import { semAcento } from './kml';
 import { nomeComSigla } from './nomes';
 import type { Dados, Talhao, Veiculo } from './tipos';
-import { veiculoDaPlaca } from './placas';
+import { ehFrotaPropria, veiculoDaPlaca } from './placas';
 import { faixaFrete, textoFaixa, type FaixaFrete } from './frete';
 import { fmtData, hoje } from './util';
 
@@ -102,8 +102,9 @@ export function montarRelatorioPagamento(d: Pick<Dados, 'cargas' | 'talhoes' | '
     return situacao.get(id)!;
   };
 
+  // caminhões da própria fazenda (CA03, CA04) não têm frete a pagar: ficam fora do relatório
   const doPeriodo = pesadas
-    .filter((c) => c.saidaEm.slice(0, 10) >= periodo.de && c.saidaEm.slice(0, 10) <= periodo.ate)
+    .filter((c) => !ehFrotaPropria(c.placa) && c.saidaEm.slice(0, 10) >= periodo.de && c.saidaEm.slice(0, 10) <= periodo.ate)
     .sort((a, b) => a.saidaEm.localeCompare(b.saidaEm));
   const cargas: CargaPagamento[] = doPeriodo.map((c) => {
     const v = veiculoDaPlaca(d.veiculos, c.placa);
