@@ -1,5 +1,5 @@
 import { carregarModulo } from '../../src/carregarModulo';
-import { textoInteirar, valorEmAberto, type CargaExtrato, type DiferencaPagamento, type Extrato, type FechamentoConta } from '../../src/extratoFrete';
+import { type CargaExtrato, type DiferencaPagamento, type Extrato, type FechamentoConta } from '../../src/extratoFrete';
 import { linhaParaImagem } from './imagemExtrato';
 import type { DadosBancariosMotorista } from './dados';
 
@@ -268,7 +268,13 @@ function escreverFechamentoConta(doc: Doc, autoTable: AutoTable, { f, caminhao, 
   doc.text(real(valorNota), largura - M - 5, 55, { align: 'right' });
 
   const corpo: { c: string; d: string; v: string; estilo?: 'negrito' | 'mudo' | 'total'; cor?: 'verde' | 'vermelho' }[] = [];
-  if (f.desde !== '0000-01-01') corpo.push({ c: '', d: `Saldo anterior (até ${fmtData(vespera(f.desde))})`, v: sinal(f.saldoAnterior), estilo: 'negrito' });
+  // As notas já emitidas e ainda não pagas não aparecem no PDF. Com elas, o saldo mostrado é o que falta faturar
+  // (saldo − notas em aberto), para a conta fechar no valor da nota: anterior + movimentação = valor da nota.
+  const comAbertos = f.abertos.length > 0;
+  const movimentado = f.movimentos.reduce((s, l) => s + (l.informativa ? 0 : l.credito - l.debito), 0);
+  const anteriorAFaturar = Math.round((f.valorNota - movimentado) * 100) / 100;
+  if (comAbertos) corpo.push({ c: '', d: `Saldo anterior a faturar (até ${fmtData(vespera(desde))})`, v: sinal(anteriorAFaturar), estilo: 'negrito' });
+  else if (f.desde !== '0000-01-01') corpo.push({ c: '', d: `Saldo anterior (até ${fmtData(vespera(f.desde))})`, v: sinal(f.saldoAnterior), estilo: 'negrito' });
   if (!f.movimentos.length) corpo.push({ c: '', d: 'Sem movimentação no período.', v: '', estilo: 'mudo' });
   for (const l0 of f.movimentos) {
     const l = { ...l0, ...linhaParaImagem(l0, f) };
@@ -280,17 +286,8 @@ function escreverFechamentoConta(doc: Doc, autoTable: AutoTable, { f, caminhao, 
       estilo: l.tipo === 'pagamento' ? 'negrito' : undefined,
     });
   }
-  corpo.push({ c: '', d: `Saldo em ${fmtData(f.ate)}`, v: sinal(f.saldo), estilo: 'negrito' });
-  for (const p of f.abertos) {
-    const int = f.inteiradas?.[p.id];
-    const contempladas = int ? textoInteirar(int).map((s) => s.replace(/^• /, '')).join('; ') : '';
-    corpo.push({
-      c: '',
-      d: `(-) Nota já emitida, ainda não paga: cargas de ${fmtData(p.periodo.de).slice(0, 5)} a ${fmtData(p.periodo.ate).slice(0, 5)}${p.notaFiscal?.numero ? ` · nota ${p.notaFiscal.numero}` : ''}${int ? `\ntambém contempla as cargas: ${contempladas} (já descontadas do frete delas acima)` : ''}`,
-      v: `- ${real(valorEmAberto(p, int))}`,
-      estilo: 'mudo',
-    });
-  }
+  corpo.push({ c: '', d: comAbertos ? `A faturar em ${fmtData(f.ate)}` : `Saldo em ${fmtData(f.ate)}`, v: sinal(comAbertos ? f.valorNota : f.saldo), estilo: 'negrito' });
+  // as notas já emitidas e ainda não pagas não aparecem no PDF (a pedido); o valor da nota já as desconta
   const ajuste = Math.round((valorNota - f.valorNota) * 100) / 100;
   if (Math.abs(ajuste) >= 0.01) corpo.push({ c: '', d: ajuste > 0 ? '(+) Ajuste no valor da nota' : '(-) Ajuste no valor da nota', v: ajuste > 0 ? `+ ${real(ajuste)}` : `- ${real(-ajuste)}` });
   corpo.push({ c: '', d: 'Valor da nota', v: real(valorNota), estilo: 'total' });
