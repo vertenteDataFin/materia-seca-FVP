@@ -78,4 +78,13 @@ describe('relatório do Agro 1', () => {
     // o TL 18B não está no relatório: a carga dele fica
     expect(p.excluir).toEqual([]);
   });
+
+  it('romaneio repetido no mesmo dia em dois caminhões (14111): cada linha casa com a carga do seu caminhão', () => {
+    const l = (placa: string, hora: string, totalKg: number): LinhaAgro => ({ romaneio: '14111', dia: '2026-12-21', pesadoEm: `2026-12-21T${hora}`, totalKg, taraKg: 10000, liquidoKg: totalKg - 10000, talhaoAgro: 'TL 17C', textoTalhao: 'TL 17C', silo: '', deposito: '', placa, motoristaRelatorio: '' });
+    const c = (id: string, placa: string, hora: string, pesoBrutoKg: number): Carga => ({ id, romaneio: '14111', saidaEm: `2026-12-21T${hora}`, talhaoId: 't17c', placa, pesoBrutoKg, taraKg: 10000 });
+    // as linhas na ordem inversa das cargas: antes casava a primeira linha com a primeira carga do dia
+    const p = planoAgro([l('BXF7877', '12:56', 17340), l('CKZ3D25', '16:06', 18960)], [c('ckz', 'CKZ3D25', '16:06', 18960), c('bxf', 'BXF7877', '12:56', 17340)], () => 't17c');
+    expect(p.corrigir).toEqual([]);
+    expect([p.iguais, p.incluir.length, p.excluir.length]).toEqual([2, 0, 0]);
+  });
 });

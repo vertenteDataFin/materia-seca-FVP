@@ -161,9 +161,15 @@ export function planoAgro(
     const b = produtorDe(c.talhaoId);
     return !a || !b || a === b;
   };
-  for (const l of linhas) {
-    const c = noPeriodo.find((x) => !usadas.has(x.id) && x.romaneio === l.romaneio && diaDa(x) === l.dia && mesmoProdutor(l, x));
-    if (c) { usadas.add(c.id); par.set(l, c); }
+  // primeiro romaneio + dia + caminhão: a balança às vezes repete o nº no mesmo dia para caminhões diferentes
+  // (14111 em 21/12); sem olhar a placa, as duas cargas casavam cruzadas e pareciam ter o peso trocado
+  const mesmaPlaca = (l: LinhaAgro, x: Carga) => normalizarPlaca(x.placa) === l.placa;
+  for (const exigePlaca of [true, false]) {
+    for (const l of linhas) {
+      if (par.has(l)) continue;
+      const c = noPeriodo.find((x) => !usadas.has(x.id) && x.romaneio === l.romaneio && diaDa(x) === l.dia && (!exigePlaca || mesmaPlaca(l, x)) && mesmoProdutor(l, x));
+      if (c) { usadas.add(c.id); par.set(l, c); }
+    }
   }
   for (const l of linhas) {
     if (par.has(l)) continue;
